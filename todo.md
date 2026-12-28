@@ -33,7 +33,8 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
   - [x] S02a 官方未還原日 K：`daily_prices_raw` 每日同步與按日期回補（`backend/data/daily_prices_sync.py`），尚無畫面或指標讀取
   - [x] S02b 還原日 K（Fugle）存 `daily_prices_adjusted`，週、月 K 由日 K 彙整；K 線、指標與技術篩選已改讀新資料
   - [ ] 部署前在 server 的 `.env` 加 `FUGLE_API_KEY`；部署後跑 `daily_prices_raw` 歷史回補，再做還原日 K 缺日核對（C01）
-  - [ ] S03 以後各項（分鐘 K、漲跌停、估值、財報、月營收、股利、指數）尚未處理；股票清單與公司 API 的名稱交叉核對也待做
+  - [x] S03 分鐘 K（5／15／30／60 分）改用 Fugle 歷史＋日內行情，未還原、不落地
+  - [ ] S04 以後各項（漲跌停、估值、財報、月營收、股利、指數）尚未處理；股票清單與公司 API 的名稱交叉核對也待做
 
 ## 現在就可以做（不依賴隊友）
 

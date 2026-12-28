@@ -35,7 +35,7 @@ uv sync
 npm --prefix frontend ci
 ```
 
-需要時複製 `.env.example` 為 `.env`，日／週／月 K 必須填 `FUGLE_API_KEY`（[申請](https://developer.fugle.tw)），其餘 key 選填；未填 token 時 FinMind 使用匿名額度，限額或來源失敗會明確回報。`scripts/dev.sh` 會自動載入 `.env`；單獨啟動中台使用 `uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 8001`；Docker Compose 會自動傳入。
+需要時複製 `.env.example` 為 `.env`，個股 K 線必須填 `FUGLE_API_KEY`（[申請](https://developer.fugle.tw)），其餘 key 選填；未填 token 時 FinMind 使用匿名額度，限額或來源失敗會明確回報。`scripts/dev.sh` 會自動載入 `.env`；單獨啟動中台使用 `uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 8001`；Docker Compose 會自動傳入。
 
 ---
 
@@ -175,8 +175,8 @@ uv run python -m backend.data.universe
 | [FinMind](https://finmind.github.io/) | 三大法人、融資券、財務報表 |
 | [CasualMarket](https://github.com/sacahan/CasualMarket) | 選用 MCP 研究工具；執行期基本面資料改由 FinMind 取得 |
 | TWSE OpenAPI | 漲跌家數、官方行情 |
-| Fugle | 還原日 K、當日報價 |
-| yfinance | 分鐘 K、指數、USD/TWD 匯率、美債殖利率 |
+| Fugle | 還原日 K、分鐘 K、當日報價 |
+| yfinance | 分時、指數、USD/TWD 匯率、美債殖利率 |
 | data.gov.tw | 台灣景氣燈號 |
 
 ---

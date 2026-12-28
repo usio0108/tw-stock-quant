@@ -39,7 +39,7 @@ tw-stock-quant/
 │   ├── indicators/           # 共用數值指標、TA-Lib K 線型態、fundamental.py
 │   └── data_service/         # FastAPI raw 資料 API
 │       ├── main.py
-│       ├── sources/          # Fugle（adjusted.py）／yfinance／twstock／FinMind（fundamental.py）／官方年度財報
+│       ├── sources/          # Fugle（adjusted.py、minute.py）／yfinance／twstock／FinMind（fundamental.py）／官方年度財報
 │       ├── cache.py          # 記憶體 TTL
 │       └── store.py          # SQLite 歷史 K 線
 ├── data/                     # 執行期資料，data/cache.db 保留既有位置（gitignored）
@@ -206,16 +206,15 @@ scorer.py（四層加權評分）
 | `data/raw/`、`processed/`、`chip/`、`macro/`、`universe/`（Parquet） | ⬜ | 原藍圖的批次資料落地目錄；Parquet 降級為未來「回測批次匯出」的可選格式 |
 | 籌碼、總體、選股結果等資料表 | ⬜ | 尚未設計 schema，待 Phase 5／6 資料源接入時才定 |
 
-### 3.1 規劃中的資料表（⬜ 草案，對應 [stock-data-audit.md](docs/stock-data-audit.md) S03–S14）
+### 3.1 規劃中的資料表（⬜ 草案，對應 [stock-data-audit.md](docs/stock-data-audit.md) S04–S14）
 
-設計原則：每列都記 `source` 與 `fetched_at`，另存來源自身的 `trade_date`／`as_of`；單位寫進欄位名（`volume_shares`／`volume_lots`／`*_twd`／`*_pct`）；NULL＝未知、0＝真的零，不設 `DEFAULT 0`；週月 K 由日 K 彙整、3／5／15 分 K 由 1 分 K 彙整，指標即時計算不落地。價格建議以 INTEGER 存 0.01 元，避免浮點誤差。
+設計原則：每列都記 `source` 與 `fetched_at`，另存來源自身的 `trade_date`／`as_of`；單位寫進欄位名（`volume_shares`／`volume_lots`／`*_twd`／`*_pct`）；NULL＝未知、0＝真的零，不設 `DEFAULT 0`；週月 K 由日 K 彙整，指標即時計算不落地。價格建議以 INTEGER 存 0.01 元，避免浮點誤差。
 
 | 資料表 | 主鍵 | 主要欄位 | 對應 |
 |------|------|------|------|
 | `securities`（✅ 已上線於 market.db，欄位見上表） | ticker | 以 active／last_seen_on 取代 delisted_on | — |
 | `daily_prices_raw`（✅ 已上線於 market.db，欄位見上表） | ticker, trade_date | 官方未還原日行情 | — |
 | `daily_prices_adjusted`（✅ 已上線於 market.db，欄位見上表） | ticker, trade_date | Fugle 還原日 K | — |
-| `minute_bars` | ticker, ts | 只存 1 分 K、volume_lots（張）；無成交不補棒；ts 為來源標示時間，非精確成交時間 | S03 |
 | `daily_limits` | ticker, trade_date | reference_price, limit_up, limit_down, has_price_limit | S04 |
 | `valuation_daily` | ticker, trade_date, source | pe, pb, dividend_yield_pct, financial_period | S05 |
 | `share_capital` | ticker, as_of | issued_shares, paid_in_capital_twd | S05 |
@@ -225,7 +224,7 @@ scorer.py（四層加權評分）
 | `index_daily` | index_code, trade_date | close；國際指數用當地市場日期 | S08–S09 |
 | `fetch_log`（✅ 已上線於 market.db，尚無 params 欄） | id | source, endpoint, started_at, finished_at, status（ok／empty／error）, row_count, error | 解 R05 |
 
-五檔、盤中分時、盤中指數維持記憶體快取不落地。
+五檔、分鐘 K、盤中分時、盤中指數維持記憶體快取不落地。
 
 ## 四、`backend/` 目標目錄（Phase 逐步建立）
 
@@ -257,7 +256,7 @@ backend/
 | 加權指數、國際指數 | ✅ 真實 | yfinance `^TWII`／`^DJI`／`^IXIC`／`^N225`／`000001.SS` |
 | 櫃買指數 | ⬜ 無資料源 | yfinance `^TWOII` 已查不到（2026-07-29 實測 `^TWOII`／`^TWO`／`^TPEX` 全回 0 筆）。中台回 `null`、UI 顯示「—」，不捏造 0；要接真的得另找 TPEx OpenAPI |
 | 個股／大盤分時走勢（今日 1 分 K） | ✅ 真實 | yfinance `period=1d interval=1m` |
-| 個股 K 線（7 種週期） | ✅ 真實 | 日／週／月：中台 ← Fugle 還原日 K；分鐘線：中台 ← yfinance |
+| 個股 K 線（7 種週期） | ✅ 真實 | 中台 ← Fugle；日／週／月為還原價，分鐘線未還原 |
 | 個股 PE／PB／殖利率／市值／EPS／52 週高低／目標價 | ✅ 真實 | yfinance `Ticker.info` |
 | 產業別、上市／上櫃 | ✅ 真實 | market.db（證交所 ISIN 清單），無資料時退回 twstock 本地查表 |
 | 五檔報價 | ✅ 真實 | `twstock.realtime.get()`（盤後 asks／bids 可能空陣列） |
@@ -279,8 +278,8 @@ backend/
 | 工具 | 用途 | 備註 |
 |------|------|------|
 | `twstock` | 台股 K 線、即時報價、五檔 | PyPI 版；代碼表更新見 [NOTES.md](NOTES.md#python-環境) |
-| Fugle 行情 API | 還原日 K、當日報價 | 必填 `FUGLE_API_KEY`；歷史與日內各 60 次／分鐘；限制見 [NOTES.md](NOTES.md#資料層踩坑) |
-| `yfinance` | 分鐘 K、指數、匯率（`USDTWD=X`）、美債（`^TNX`）、`Ticker.info` | 免金鑰；NaN 坑見 [NOTES.md](NOTES.md#資料層踩坑) |
+| Fugle 行情 API | 還原日 K、分鐘 K、當日報價 | 必填 `FUGLE_API_KEY`；歷史與日內各 60 次／分鐘；限制見 [NOTES.md](NOTES.md#資料層踩坑) |
+| `yfinance` | 分時、指數、匯率（`USDTWD=X`）、美債（`^TNX`）、`Ticker.info` | 免金鑰；NaN 坑見 [NOTES.md](NOTES.md#資料層踩坑) |
 | `CasualMarket` | 選用 MCP 研究工具 | 執行期基本面改用 FinMind HTTP，不需另部署 MCP |
 | FinMind HTTP／`finmind` | 原始財報、月營收、股利已接入；三大法人、融資券、股東結構待 Phase 5 | 中台用標準函式庫，SDK 僅 research；免費額度約 600 req/hr，依帳號及來源政策 |
 | `fredapi` | 美債備援 | 需 `FRED_API_KEY` |

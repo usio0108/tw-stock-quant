@@ -25,7 +25,7 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | GET | `/market/indices` | 加權指數/櫃買指數/道瓊/那斯達克/日經/上證 | 30s |
 | GET | `/market/intraday` | 加權指數今日 1 分鐘分時走勢 | 30s |
 
-`period`/`interval` 是 yfinance 的字串格式，例如 `period=6mo&interval=1d`、`period=1d&interval=5m`。
+`interval` 支援 `1m`／`5m`／`15m`／`30m`／`60m`／`1d`／`1wk`／`1mo`；`period` 沿用 yfinance 的字串格式，例如 `period=6mo&interval=1d`、`period=1d&interval=5m`。
 
 ### 基本面原始資料
 
@@ -117,7 +117,7 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 1. **記憶體 TTL**（`cache.py`）：依資料更新頻率分三級——近即時資料（五檔/分時/大盤指數）30s、
    K 線 60s、基本面 1800s。重啟清空、多實例不共享。
 2. **SQLite 持久化**：`sources/adjusted.py` 把 Fugle 還原日 K 存進 `data/market.db`，週／月 K 由日 K 彙整。
-   最多每 10 分鐘核對一次最近幾根，價格不同就整檔重抓替換。分鐘 K 等即時資料不落地。
+   最多每 10 分鐘核對一次最近幾根，價格不同就整檔重抓替換。分鐘 K 不落地：昨天以前的部分快取 30 分鐘，今天的部分跟著 K 線快取。
    `sources/official.py` 另以 `data/cache.db` 的 `official_filings` 表儲存官方財報原件、SHA 與抓取時間，
    有效原件快取 24 小時，重啟保留。見下方[官方年度財報原件](#官方年度財報原件)。
 

@@ -22,8 +22,7 @@ import { buildIndicatorSignals, describeRsi, describeVolumeRatio, getIndicatorRe
 import { INDICATOR_HELP, IndicatorGuide } from "@/components/indicator-help"
 
 // ─── K 線週期 / 區間 ──────────────────────────────────────────────────────────
-// 日/週/月：可選資料區間。分鐘線（5/15/30/60分）：Yahoo/yfinance 只給得到近期資料，
-// 固定用一個夠用的區間，不額外讓使用者選，避免選了也抓不到資料。
+// 日/週/月：可選資料區間。分鐘線（5/15/30/60分）固定用一個夠用的近期區間，不額外讓使用者選。
 
 const DAY_PERIODS = [
   { label: "1M", value: "1mo" },

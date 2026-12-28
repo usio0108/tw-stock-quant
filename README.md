@@ -35,7 +35,7 @@ uv sync
 npm --prefix frontend ci
 ```
 
-Copy `.env.example` to `.env` if needed. `FUGLE_API_KEY` ([apply here](https://developer.fugle.tw)) is required for daily, weekly and monthly candles; other keys are optional. FinMind uses anonymous access without a token and reports quota or source failures explicitly. `scripts/dev.sh` loads `.env`; to start the data service alone, run `uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 8001`; Docker Compose passes it automatically.
+Copy `.env.example` to `.env` if needed. `FUGLE_API_KEY` ([apply here](https://developer.fugle.tw)) is required for all stock candles; other keys are optional. FinMind uses anonymous access without a token and reports quota or source failures explicitly. `scripts/dev.sh` loads `.env`; to start the data service alone, run `uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 8001`; Docker Compose passes it automatically.
 
 ---
 
@@ -189,8 +189,8 @@ See [technical screening v1](docs/reference/technical-screening.md) for rules an
 | [FinMind](https://finmind.github.io/) | Institutional flow, margin data, financial statements |
 | [CasualMarket](https://github.com/sacahan/CasualMarket) | Optional MCP research tool; runtime fundamental data uses FinMind |
 | TWSE OpenAPI | Market breadth, official price data |
-| Fugle | Adjusted daily candles, intraday quote |
-| yfinance | Minute candles, indices, USD/TWD exchange rate, US treasury yield |
+| Fugle | Adjusted daily candles, minute candles, intraday quote |
+| yfinance | Intraday line, indices, USD/TWD exchange rate, US treasury yield |
 | data.gov.tw | Taiwan business cycle indicators |
 
 ---

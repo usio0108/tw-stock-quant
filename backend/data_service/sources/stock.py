@@ -2,7 +2,6 @@
 （那些是後端該做的計算，見 ARCHITECTURE.md「一、三層架構：中台 / 前端 / 後端」）。
 搬自舊 backend/api/{get_stock_data,get_stock_profile,get_orderbook}.py。
 """
-import calendar
 import logging
 import math
 from datetime import date
@@ -15,7 +14,7 @@ import yfinance as yf
 from backend.data import market_db
 from backend.data.universe import security, stock_universe, yahoo_symbol
 from backend.data_service.cache import ttl_cache
-from backend.data_service.sources import adjusted
+from backend.data_service.sources import adjusted, minute
 
 logger = logging.getLogger("data_service.candles")
 if not logger.handlers:  # uvicorn 不會幫 app logger 接 handler，自己接一個
@@ -25,22 +24,13 @@ if not logger.handlers:  # uvicorn 不會幫 app logger 接 handler，自己接�
     logger.setLevel(logging.INFO)
     logger.propagate = False
 
-INTRADAY_INTERVALS = {"1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h"}
-
-# 日/週/月 K 走 Fugle 還原日 K（sources/adjusted.py）；分鐘 K 屬即時，維持 yfinance＋純記憶體
+# 日/週/月 K 走 Fugle 還原日 K（sources/adjusted.py）；分鐘 K 走 sources/minute.py，不落地
 DAILY_INTERVALS = {"1d", "1wk", "1mo"}
 
 _PERIOD_MONTHS = {"1mo": 1, "3mo": 3, "6mo": 6, "1y": 12, "2y": 24, "5y": 60, "10y": 120}
 # 台股慣例：紅漲綠跌（跟美股的 green-up / red-down 相反）
 STOCK_UP = "#EF5350"  # 漲：紅
 STOCK_DOWN = "#26A69A"  # 跌：綠
-
-
-def _fmt_time(ts, is_intraday: bool):
-    """Intraday → unix timestamp（假 UTC，見 get_stock_data.py 說明）; 日/週/月 → "YYYY-MM-DD"。"""
-    if is_intraday:
-        return calendar.timegm(ts.timetuple())
-    return ts.strftime("%Y-%m-%d")
 
 
 def _limit_prices(prev_close: float) -> tuple[float, float]:
@@ -52,26 +42,6 @@ def _limit_prices(prev_close: float) -> tuple[float, float]:
     limit_up = (raw_up / tick_up).to_integral_value(rounding=ROUND_FLOOR) * tick_up
     limit_down = (raw_down / tick_down).to_integral_value(rounding=ROUND_CEILING) * tick_down
     return float(limit_up), float(limit_down)
-
-
-def _yf_rows(ticker: str, interval: str, is_intraday: bool, **history_kwargs) -> list[dict]:
-    """打 yfinance，回傳統一的 row dicts（原始精度）。空資料回 []。"""
-    df = yf.Ticker(yahoo_symbol(ticker)).history(interval=interval, **history_kwargs)
-    # 交易日當天還沒收盤時，yfinance 會多回傳一筆 OHLC 全是 NaN 的列，留著會讓
-    # json.dumps 印出裸 NaN token，前端 JSON.parse 直接炸掉。
-    df = df.dropna(subset=["Open", "High", "Low", "Close"])
-    return [
-        {
-            "time": _fmt_time(idx, is_intraday),
-            "open": float(r["Open"]),
-            "high": float(r["High"]),
-            "low": float(r["Low"]),
-            "close": float(r["Close"]),
-            # 罕見的 Volume NaN 一律當 0：進 JSON 的裸 NaN 會炸掉前端 JSON.parse
-            "volume": int(r["Volume"]) if r["Volume"] == r["Volume"] else 0,
-        }
-        for idx, r in df.iterrows()
-    ]
 
 
 def _quote(ticker: str) -> dict | None:
@@ -182,15 +152,19 @@ def _fetch_candles_daily(ticker: str, period: str, interval: str) -> dict:
 @ttl_cache(seconds=60)
 def fetch_candles(ticker: str, period: str, interval: str) -> dict:
     """raw OHLCV + 成交量 + 漲跌停價，不含任何技術指標。
-    日/週/月 K 走 Fugle＋market.db；分鐘 K 等即時資料維持「每次現抓＋記憶體 TTL」。"""
-    is_intraday = interval in INTRADAY_INTERVALS
+    日/週/月 K 走 Fugle＋market.db；分鐘 K 走 Fugle 且未還原，不落地。"""
     if interval in DAILY_INTERVALS:
         return _fetch_candles_daily(ticker, period, interval)
+    if interval not in minute.TIMEFRAMES:
+        return {"error": f"不支援的週期：{interval}"}
 
-    rows = _yf_rows(ticker, interval, is_intraday, period=period)
+    symbol = yahoo_symbol(ticker)  # 查無代碼在此擋下，不拿去打 Fugle
+    days = int(period[:-1]) if period.endswith("d") and period[:-1].isdigit() else None
+    cutoff = _period_cutoff(period)
+    rows, source_status = minute.load(ticker, interval, cutoff.date() if cutoff is not None else None, days)
     if not rows:
-        return {"error": f"No data found for {yahoo_symbol(ticker)}"}
-    return _render(rows, _prev_close(_quote(ticker)))
+        return {"error": f"No data found for {symbol}"}
+    return _render(rows, _prev_close(_quote(ticker)), source_status=source_status)
 
 
 adjusted.on_basis_change = fetch_candles.cache_clear  # 其他週期的快取不可繼續回舊基準

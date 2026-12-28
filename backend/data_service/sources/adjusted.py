@@ -57,7 +57,7 @@ def _get(path: str) -> dict | None:
     """404（該區間或代碼沒有資料）回 None。"""
     key = os.environ.get("FUGLE_API_KEY", "").strip()
     if not key:
-        raise SourceError("未設定 FUGLE_API_KEY，無法取得日/週/月 K（見 .env.example）")
+        raise SourceError("未設定 FUGLE_API_KEY，無法取得個股 K 線（見 .env.example）")
     request = urllib.request.Request(BASE_URL + path,
                                      headers={"X-API-KEY": key, "User-Agent": "tw-stock-quant data-service"})
     try:

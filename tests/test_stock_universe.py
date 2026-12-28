@@ -82,16 +82,6 @@ def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, m
     assert len(raw["candles"]) == 80 and raw["stale_adjust"] is False
     assert raw["source_status"] == "fresh" and raw["limit_up"] == 198
     assert calls == []  # 日 K 不再打 Yahoo
-    assert main.get_candles(ticker, "1d", "5m")["candles"]  # 分鐘路徑仍走 Yahoo。
-
-    def offline(path):
-        raise adjusted.SourceError("offline")
-
-    monkeypatch.setattr(adjusted, "_get", offline)
-    stock.fetch_candles.cache_clear()
-    adjusted.quote.cache_clear()
-    minute = main.get_candles(ticker, "1d", "5m")
-    assert minute["candles"] and minute["limit_up"] is None and minute["limit_down"] is None
     profile = stock.fetch_profile.__wrapped__(ticker)
     assert profile["listed_market"] == market
     assert profile["market_cap"] == 1
