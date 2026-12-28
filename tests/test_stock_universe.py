@@ -78,7 +78,7 @@ def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, m
     monkeypatch.setattr(adjusted, "_get", fugle)
     stock.fetch_candles.cache_clear()
     adjusted.quote.cache_clear()
-    adjusted.limits.cache_clear()
+    adjusted.ticker_info.cache_clear()
     raw = main.get_candles(ticker, "1y")
     assert len(raw["candles"]) == 80 and raw["stale_adjust"] is False
     assert raw["source_status"] == "fresh" and raw["limit_up"] == 198
@@ -92,7 +92,7 @@ def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, m
     # 分時也必須通過同一市場解析；其餘分時格式化仍由原函式處理。
     with patch.object(main.intraday, "fetch_intraday", return_value={"points": []}) as intraday:
         main.get_stock_intraday(ticker)
-        intraday.assert_called_once_with(symbol)
+        intraday.assert_called_once_with(ticker)
     assert calls and set(calls) == {symbol}
     output = io.StringIO()
     with patch.object(get_stock_data, "_fetch_candles", return_value=raw), \

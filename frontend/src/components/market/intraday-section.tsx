@@ -35,6 +35,7 @@ export function MarketIntradaySection({ refreshKey }: { refreshKey: number }) {
       {!error && data && <>
         <p className="text-xs text-muted-foreground mb-2">資料時間 {lastPoint ? formatWallClockEpoch(lastPoint.time) : "—"}</p>
         <IntradayChart data={data} />
+        <p className="text-xs text-muted-foreground mt-1.5">灰色虛線是前一交易日收盤；下方柱狀是每分鐘成交金額（元），不是股數</p>
       </>}
     </div>
   )

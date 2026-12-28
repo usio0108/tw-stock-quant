@@ -222,9 +222,14 @@ def quote(ticker: str) -> dict | None:
 
 
 @ttl_cache(seconds=300)
+def ticker_info(symbol: str) -> dict | None:
+    """當日個股／指數基本資料原文（參考價、漲跌停價），供漲跌停與分時平盤線共用。"""
+    return _get(f"intraday/ticker/{symbol}")
+
+
 def limits(ticker: str) -> dict:
     """交易所當日漲跌停價；limit_date 是該限制適用的交易日，假日會是上一個交易日。"""
-    payload = _get(f"intraday/ticker/{ticker}")
+    payload = ticker_info(ticker)
     try:
         if payload is None or payload["symbol"] != ticker:
             raise ValueError("查無資料或代碼不符")

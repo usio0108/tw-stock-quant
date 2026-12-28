@@ -55,17 +55,17 @@ export interface MarketIndicesData {
 }
 
 // ─── /api/market/intraday、/api/stock/[ticker]/intraday ────────────────────────
-// [真實] yfinance period=1d interval=1m，個股與大盤共用同一支 python 腳本
+// [真實] Fugle 日內 1 分 K，個股與大盤共用
 
 export interface IntradayPoint {
   time: number // 假 UTC epoch（秒，台北壁鐘當 UTC）；格式化用 formatWallClockEpoch
   price: number
-  avg_price: number // 累計均價線
-  volume: number
+  avg_price: number | null // 來源計算的累計成交均價；指數沒有均價，為 null
+  volume: number // 個股：股；指數：成交金額（元）
 }
 
 export interface IntradaySeries {
-  prev_close: number | null // 分鐘資料所屬交易日的前一交易日收盤，畫平盤線；取不到為 null
+  prev_close: number | null // 平盤線：個股是當日參考價，指數是前一交易日收盤；取不到為 null
   points: IntradayPoint[]
 }
 

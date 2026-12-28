@@ -42,10 +42,10 @@ def fugle(monkeypatch):
 
     monkeypatch.setattr(adjusted, "_get", get)
     monkeypatch.setattr(market_db, "now", lambda: datetime(2026, 12, 28, 14, tzinfo=timezone(timedelta(hours=8))))
-    for cached in (stock.fetch_candles, adjusted.limits, minute._history):
+    for cached in (stock.fetch_candles, adjusted.ticker_info, minute._history):
         cached.cache_clear()
     yield fake
-    for cached in (stock.fetch_candles, adjusted.limits, minute._history):
+    for cached in (stock.fetch_candles, adjusted.ticker_info, minute._history):
         cached.cache_clear()
 
 

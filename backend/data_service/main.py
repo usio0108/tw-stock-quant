@@ -88,12 +88,20 @@ def get_orderbook(ticker: str):
     return data
 
 
-@app.get("/stocks/{ticker}/intraday")
-def get_stock_intraday(ticker: str):
-    data = intraday.fetch_intraday(_stock_symbol(ticker))
+def _intraday(symbol: str) -> dict:
+    try:
+        data = intraday.fetch_intraday(symbol)
+    except adjusted.SourceError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     if "error" in data:
         raise HTTPException(status_code=404, detail=data["error"])
     return data
+
+
+@app.get("/stocks/{ticker}/intraday")
+def get_stock_intraday(ticker: str):
+    _stock_symbol(ticker)
+    return _intraday(ticker)
 
 
 @app.get("/market/indices")
@@ -103,7 +111,4 @@ def get_market_indices():
 
 @app.get("/market/intraday")
 def get_market_intraday():
-    data = intraday.fetch_intraday("^TWII")
-    if "error" in data:
-        raise HTTPException(status_code=404, detail=data["error"])
-    return data
+    return _intraday("IX0001")  # 發行量加權股價指數

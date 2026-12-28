@@ -65,7 +65,7 @@ class Fugle:
     def restart(self):
         stock.fetch_candles.cache_clear()
         adjusted.quote.cache_clear()
-        adjusted.limits.cache_clear()
+        adjusted.ticker_info.cache_clear()
 
     def later(self):
         self.now += timedelta(minutes=11)

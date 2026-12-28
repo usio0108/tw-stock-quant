@@ -253,7 +253,7 @@ backend/
 |------|------|--------------|
 | 加權指數、國際指數 | ✅ 真實 | yfinance `^TWII`／`^DJI`／`^IXIC`／`^N225`／`000001.SS` |
 | 櫃買指數 | ⬜ 無資料源 | yfinance `^TWOII` 已查不到（2026-07-29 實測 `^TWOII`／`^TWO`／`^TPEX` 全回 0 筆）。中台回 `null`、UI 顯示「—」，不捏造 0；要接真的得另找 TPEx OpenAPI |
-| 個股／大盤分時走勢（今日 1 分 K） | ✅ 真實 | yfinance `period=1d interval=1m` |
+| 個股／大盤分時走勢（今日 1 分 K） | ✅ 真實 | 中台 ← Fugle 日內 1 分 K（加權指數 `IX0001`） |
 | 個股 K 線（7 種週期） | ✅ 真實 | 中台 ← Fugle；日／週／月為還原價，分鐘線未還原 |
 | 個股 PE／PB／殖利率／發行股數 | ✅ 真實 | 中台 ← 證交所／櫃買中心整批資料 |
 | 市值、52 週高低 | ✅ 真實 | 官方股數 × Fugle 收盤；Fugle 統計 |
@@ -278,8 +278,8 @@ backend/
 | 工具 | 用途 | 備註 |
 |------|------|------|
 | `twstock` | 股票清單備援（market.db 沒資料時） | PyPI 版；代碼表更新見 [NOTES.md](NOTES.md#python-環境) |
-| Fugle 行情 API | 還原日 K、分鐘 K、當日報價、五檔、漲跌停價、52 週高低 | 必填 `FUGLE_API_KEY`；歷史與日內各 60 次／分鐘；限制見 [NOTES.md](NOTES.md#資料層踩坑) |
-| `yfinance` | 分時、指數、匯率（`USDTWD=X`）、美債（`^TNX`）、`Ticker.info` | 免金鑰；NaN 坑見 [NOTES.md](NOTES.md#資料層踩坑) |
+| Fugle 行情 API | 還原日 K、分鐘 K、分時、當日報價、五檔、漲跌停價、52 週高低 | 必填 `FUGLE_API_KEY`；歷史與日內各 60 次／分鐘；限制見 [NOTES.md](NOTES.md#資料層踩坑) |
+| `yfinance` | 指數點位、匯率（`USDTWD=X`）、美債（`^TNX`）、`Ticker.info` | 免金鑰；NaN 坑見 [NOTES.md](NOTES.md#資料層踩坑) |
 | `CasualMarket` | 選用 MCP 研究工具 | 執行期基本面改用 FinMind HTTP，不需另部署 MCP |
 | FinMind HTTP／`finmind` | 原始財報、月營收、股利已接入；三大法人、融資券、股東結構待 Phase 5 | 中台用標準函式庫，SDK 僅 research；免費額度約 600 req/hr，依帳號及來源政策 |
 | `fredapi` | 美債備援 | 需 `FRED_API_KEY` |

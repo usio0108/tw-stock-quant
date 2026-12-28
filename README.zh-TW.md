@@ -176,7 +176,7 @@ uv run python -m backend.data.universe
 | [CasualMarket](https://github.com/sacahan/CasualMarket) | 選用 MCP 研究工具；執行期基本面資料改由 FinMind 取得 |
 | TWSE OpenAPI | 漲跌家數、官方行情 |
 | Fugle | 還原日 K、分鐘 K、報價、五檔、漲跌停價 |
-| yfinance | 分時、指數、USD/TWD 匯率、美債殖利率 |
+| yfinance | 指數、USD/TWD 匯率、美債殖利率 |
 | data.gov.tw | 台灣景氣燈號 |
 
 ---
