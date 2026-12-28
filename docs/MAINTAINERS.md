@@ -107,6 +107,14 @@ uv run python -m backend.data.universe
 `securities-sync` 服務在容器啟動時與每天台北 02:00 從證交所 ISIN 清單更新 `data/market.db`；失敗或觸發安全閥（某市場零股票列、單市場將下架超過 5%）時不改動證券資料，只在 `fetch_log` 記 error。
 market.db 是永久資料，和 `cache.db` 一樣放在 `stock-data` volume，同樣不可用 `down -v` 刪除。可手動執行：`docker compose exec -T securities-sync python -m backend.data.securities_sync`。
 
+同一服務接著跑 `daily_prices_sync`，補最近 14 天的官方未還原日行情（約 1 至 2 分鐘）；停機超過 14 天或要更早的歷史，須手動回補：
+
+```bash
+docker compose exec -T securities-sync python -m backend.data.daily_prices_sync --from 2025-12-28 --to 2026-12-14
+```
+
+中斷後重跑同一指令即可，已定案的日期會略過。輸出 `status` 為 `error` 時看 `errors` 與 `fetch_log`；某市場連續失敗 3 次會停止請求，稍後再重跑。
+
 上櫃來源支援不等於已補齊櫃買指數 `^TWOII`，後者仍是獨立資料來源待辦。
 不要使用 `down -v`，它會刪除正式 SQLite volume。
 可在 Actions → Test and deploy stock dashboard → Run workflow 選 main 手動重跑。

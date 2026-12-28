@@ -128,6 +128,13 @@ docker compose -p tw-stock-quant exec -T frontend python - < scripts/check_deplo
 快取鍵依市場選擇上市 `.TW`、上櫃 `.TWO`。搜尋與選股清單只含一般股票，已知 ETF
 仍可直接查詢；查無代碼或市場不支援時回 404，不猜後綴。新掛牌在下一次同步後出現。
 
+同一服務接著把兩個市場最近 14 天的官方未還原日行情存進 `daily_prices_raw` 表，
+目前圖表與指標尚未讀取這張表。要回補更早的日期，執行：
+
+```bash
+uv run python -m backend.data.daily_prices_sync --from 2026-10-01 --to 2026-10-31
+```
+
 ```bash
 uv run python -m backend.data.universe
 ```

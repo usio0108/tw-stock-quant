@@ -6,6 +6,7 @@ isin_listed_on 是 ISIN 清單上印的日期，不一定是首次掛牌日（�
 「從該日之後不在清單上」。
 """
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # repo 根目錄下的 data/market.db（測試以 monkeypatch 換掉，見根目錄 conftest.py）
@@ -47,6 +48,23 @@ CREATE TABLE IF NOT EXISTS fetch_log (
     row_count   INTEGER,
     error       TEXT
 );
+
+-- 官方原始（未還原權息）日行情；價格單位 0.01 元整數，NULL＝當日無成交價
+CREATE TABLE IF NOT EXISTS daily_prices_raw (
+    ticker        TEXT NOT NULL,
+    trade_date    TEXT NOT NULL,
+    open_cents    INTEGER,
+    high_cents    INTEGER,
+    low_cents     INTEGER,
+    close_cents   INTEGER,
+    volume_shares INTEGER NOT NULL,
+    turnover_twd  INTEGER NOT NULL,
+    trades        INTEGER NOT NULL,
+    source        TEXT NOT NULL,
+    fetched_at    TEXT NOT NULL,
+    PRIMARY KEY(ticker, trade_date)
+);
+CREATE INDEX IF NOT EXISTS daily_prices_raw_date ON daily_prices_raw(trade_date);
 """
 
 
@@ -57,3 +75,15 @@ def connect() -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout=5000")
     conn.executescript(_SCHEMA)
     return conn
+
+
+def now() -> datetime:
+    """台北時間（+08:00），秒為單位。"""
+    return datetime.now(timezone(timedelta(hours=8))).replace(microsecond=0)
+
+
+def log_fetch(conn: sqlite3.Connection, source: str, endpoint: str, started: str, finished: str,
+              status: str, rows: int | None, error: str | None) -> None:
+    """寫一筆 fetch_log；commit 由呼叫端決定。"""
+    conn.execute("INSERT INTO fetch_log(source, endpoint, started_at, finished_at, status, row_count, error)"
+                 " VALUES (?,?,?,?,?,?,?)", (source, endpoint, started, finished, status, rows, error))

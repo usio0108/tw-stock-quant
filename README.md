@@ -138,6 +138,14 @@ when that table is empty. Candles, intraday data, profiles and SQLite keys use `
 remain available through direct requests. Unknown or unsupported market codes
 return 404 instead of guessing an exchange. New listings appear after the next sync.
 
+The same service then stores official unadjusted daily quotes for both markets in the
+`daily_prices_raw` table, covering the last 14 days. Charts and indicators do not read this
+table yet. To backfill older dates, run:
+
+```bash
+uv run python -m backend.data.daily_prices_sync --from 2026-10-01 --to 2026-10-31
+```
+
 ```bash
 uv run python -m backend.data.universe
 ```

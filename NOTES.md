@@ -71,8 +71,15 @@
 - 同一支腳本遇到「已處理的已知錯誤」（如查無代碼）要 `sys.exit(0)` 並印 JSON，因為 `run-python.ts` 的 `execFile` 遇非 0 exit code 會丟掉 stdout。
 
 **股票清單**
-- `backend/data/universe.py` 優先讀 `data/market.db`（`securities_sync` 從證交所 ISIN 清單同步），沒有資料才退回已安裝的 twstock 代碼表（快照，曾為上市 1045、上櫃 880；與 ISIN 清單差距見稽核報告），退回時記一次 warning。
+- `backend/data/universe.py` 優先讀 `data/market.db`（`securities_sync` 從證交所 ISIN 清單同步），沒有資料才退回已安裝的 twstock 代碼表（快照，曾為上市 1045、上櫃 880；2026-11-13 與 ISIN 清單逐筆比對，上市缺 15 檔、上櫃缺 24 檔），退回時記一次 warning。
 - ETF／權證／特別股不進選股清單，但已知 ETF 等直接查詢保留；未知或不支援市場回 HTTP 404，不猜上市櫃別。舊的錯誤後綴快取不自動刪除或挪用。
+
+**官方日行情（`daily_prices_raw`）**
+- 未還原價遇除權息會出現假跌，只能當原始紀錄，不可直接拿去算指標或報酬率。
+- 含零股、盤後定價與鉅額交易，成交量會大於只算整股的來源。只有零股成交的股票會「有量無價」，價格存 NULL。
+- 交易日當天抓的資料可能缺盤後與鉅額，隔天會重抓；`fetched_at` 晚於 `trade_date` 才算定案並略過。
+- `fetch_log` 的 `empty` 代表官方回覆查無資料，可能是休市，也可能是當天尚未公布。
+- 上櫃行情約九成是權證，以「6 碼且 7 開頭」排除（2026-10-01 逐筆核對，無誤刪）。
 
 **基本面（FinMind 與官方財報）**
 - 月營收 `date` 與所屬月不同；`create_time` 是 FinMind 入庫日而非正式公告日，報表期末也不是公告日，所以 `end_date` 不能當歷史回測的「當時可知資料」保證。

@@ -34,7 +34,7 @@ tw-stock-quant/
 │       └── lib/              # 中台 client、Python 子程序、指標判讀與合約型別
 ├── backend/                  # Python 程式，與前端共用根目錄的 uv 環境
 │   ├── api/                  # get_stock_data.py（個股 JSON）、screen_stock.py、check_fundamentals.py、screen_fundamental.py
-│   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、universe.py（清單與市場代碼解析）
+│   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、daily_prices_sync.py（官方日行情）、universe.py（清單與市場代碼解析）
 │   ├── screening/            # technical.py、fundamental.py、fundamental_quality.py
 │   ├── indicators/           # 共用數值指標、TA-Lib K 線型態、fundamental.py
 │   └── data_service/         # FastAPI raw 資料 API
@@ -79,7 +79,7 @@ tw-stock-quant/
 ### 1.3 部署
 
 Docker image 同時包含 Node 與 Python，分成前端、中台與 `securities-sync` 三個服務（`docker-compose.yaml`）；
-`securities-sync` 在容器啟動時與每天台北 02:00 各跑一次 `python -m backend.data.securities_sync`，寫入 `stock-data` volume 的 `data/market.db`。
+`securities-sync` 在容器啟動時與每天台北 02:00 依序跑 `python -m backend.data.securities_sync` 與 `python -m backend.data.daily_prices_sync`，寫入 `stock-data` volume 的 `data/market.db`。
 對外僅發布前端 `BIND_ADDRESS:PORT`（預設 `127.0.0.1:3000`），中台透過 Compose 內網
 `http://data-service:8001` 存取，模組路徑 `backend.data_service.main:app`；SQLite 掛 `stock-data` volume。
 `.github/workflows/deploy.yml` 在雲端跑離線測試與 Docker build，main 通過後由
@@ -200,20 +200,21 @@ scorer.py（四層加權評分）
 | SQLite `data/market.db`：`securities`（ticker, name, isin, market, sec_type, industry, isin_listed_on, active, first_seen_on, last_seen_on, source, fetched_at） | ✅ | **永久資料**（與可重建的 cache.db 分開）。證交所 ISIN 上市／上櫃清單（不含權證）；下市不刪列，`active=0`＋`last_seen_on` 表示「自該日起不在清單上」 |
 | `securities_changes`（ticker, field, old_value, new_value, detected_on, source） | ✅ | 名稱／ISIN／市場／類型／產業／上市日變動與 active 轉換的歷史 |
 | `fetch_log`（source, endpoint, started_at, finished_at, status, row_count, error） | ✅ | 每次同步抓取結果（ok／empty／error），失敗時不改動其他表 |
+| `daily_prices_raw`（ticker, trade_date, open／high／low／close_cents, volume_shares, turnover_twd, trades, source, fetched_at） | ✅ | 官方未還原日行情（TWSE `MI_INDEX`、TPEx `dailyQuotes`，不含權證），由 `backend/data/daily_prices_sync.py` 寫入；價格為 0.01 元整數，NULL＝當日無成交價。每次補最近 14 天，更早的用 `--from` 回補。尚無讀取端 |
 | `securities-sync` 服務（`backend/data/securities_sync.py`） | ✅ | docker-compose 內於啟動時與每天台北 02:00 同步；任一市場抓取或解析失敗、某市場零股票列、或單市場將下架超過 5% 皆整批中止 |
 | 記憶體 TTL 快取（`cache.py`） | ✅ | 五檔／分時／指數 30 秒、K 線 60 秒、基本面 1800 秒 |
 | 人工核對 JSON（`fundamental_references.json`、`fundamental_supplements.json`） | ✅ | 公告參考值與官方財報補充，不覆寫 raw |
 | `data/raw/`、`processed/`、`chip/`、`macro/`、`universe/`（Parquet） | ⬜ | 原藍圖的批次資料落地目錄；Parquet 降級為未來「回測批次匯出」的可選格式 |
 | 籌碼、總體、選股結果等資料表 | ⬜ | 尚未設計 schema，待 Phase 5／6 資料源接入時才定 |
 
-### 3.1 規劃中的資料表（⬜ 草案，對應 [stock-data-audit.md](docs/stock-data-audit.md) S01–S14）
+### 3.1 規劃中的資料表（⬜ 草案，對應 [stock-data-audit.md](docs/stock-data-audit.md) S02–S14）
 
 設計原則：每列都記 `source` 與 `fetched_at`，另存來源自身的 `trade_date`／`as_of`；單位寫進欄位名（`volume_shares`／`volume_lots`／`*_twd`／`*_pct`）；NULL＝未知、0＝真的零，不設 `DEFAULT 0`；週月 K 由日 K 彙整、3／5／15 分 K 由 1 分 K 彙整，指標即時計算不落地。價格建議以 INTEGER 存 0.01 元，避免浮點誤差。
 
 | 資料表 | 主鍵 | 主要欄位 | 對應 |
 |------|------|------|------|
-| `securities`（✅ 已上線於 market.db，欄位見上表） | ticker | 以 active／last_seen_on 取代 delisted_on | S01 |
-| `daily_prices_raw` | ticker, trade_date | 官方未還原 OHLC、volume_shares、turnover_twd、trades | S02 |
+| `securities`（✅ 已上線於 market.db，欄位見上表） | ticker | 以 active／last_seen_on 取代 delisted_on | — |
+| `daily_prices_raw`（✅ 已上線於 market.db，欄位見上表） | ticker, trade_date | 官方未還原日行情 | — |
 | `daily_prices_adjusted` | ticker, trade_date | Fugle 還原 OHLC、volume_shares；事件後整檔重抓覆蓋 | S02 |
 | `minute_bars` | ticker, ts | 只存 1 分 K、volume_lots（張）；無成交不補棒；ts 為來源標示時間，非精確成交時間 | S03 |
 | `daily_limits` | ticker, trade_date | reference_price, limit_up, limit_down, has_price_limit | S04 |
