@@ -39,7 +39,7 @@ def on_basis_change() -> None:
 
 
 def tick_size(price: float) -> float:
-    """TWSE 股票最小跳動單位（簡化版，足夠估算漲跌停價用）。"""
+    """TWSE 股票最小跳動單位（簡化版，只用來判斷參考價是否對得上）。"""
     if price < 10:
         return 0.01
     if price < 50:
@@ -205,6 +205,24 @@ def quote(ticker: str) -> dict | None:
                 "reference": _price(payload["referencePrice"]), "bar": bar}
     except (KeyError, TypeError, ValueError, ArithmeticError) as error:
         raise SourceError(f"Fugle 報價回應格式異常：{ticker}") from error
+
+
+@ttl_cache(seconds=300)
+def limits(ticker: str) -> dict:
+    """交易所當日漲跌停價；limit_date 是該限制適用的交易日，假日會是上一個交易日。"""
+    payload = _get(f"intraday/ticker/{ticker}")
+    try:
+        if payload is None or payload["symbol"] != ticker:
+            raise ValueError("查無資料或代碼不符")
+        up, down = _price(payload["limitUpPrice"]), _price(payload["limitDownPrice"])
+        # 來源用 99999.95（或 9999.95）／0.01 表示無漲跌幅限制，例如含海外成分的 ETF
+        unlimited = up >= 9999 and down <= 0.01
+        if not unlimited and not 0.01 < down <= up < 99999:
+            raise ValueError("漲跌停價不合理")
+        return {"limit_up": None if unlimited else up, "limit_down": None if unlimited else down,
+                "no_price_limit": unlimited, "limit_date": date.fromisoformat(payload["date"]).isoformat()}
+    except (KeyError, TypeError, ValueError, ArithmeticError) as error:
+        raise SourceError(f"Fugle 漲跌停回應格式異常：{ticker}") from error
 
 
 def with_today(rows: list[dict], quote: dict | None) -> tuple[list[dict], str]:

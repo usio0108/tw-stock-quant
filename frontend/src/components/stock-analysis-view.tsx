@@ -280,7 +280,10 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
                 {fmtChange(latest.change, latest.change_pct)}
               </span>
               <span className="text-xs text-muted-foreground tabular-nums ml-auto">
-                漲停 <span className="text-red-400">{latest.limit_up ?? "—"}</span>　跌停 <span className="text-emerald-400">{latest.limit_down ?? "—"}</span>
+                {latest.no_price_limit ? "無漲跌幅限制" : (
+                  <>漲停 <span className="text-red-400">{latest.limit_up ?? "—"}</span>　跌停 <span className="text-emerald-400">{latest.limit_down ?? "—"}</span></>
+                )}
+                {latest.limit_date && `（${latest.limit_date.slice(5)}）`}
               </span>
             </>
           )}
@@ -365,7 +368,7 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
                       value={latest.price.toLocaleString()}
                       sub={fmtChange(latest.change, latest.change_pct)}
                       valueClassName={isUp ? "text-red-400" : "text-emerald-400"}
-                      hint="台股漲跌停限制 ±10%，無法保證以目標價成交"
+                      hint="多數台股一天最多漲跌 10%，無法保證以目標價成交"
                     />
                     <StatCard
                       label="RSI (14)"

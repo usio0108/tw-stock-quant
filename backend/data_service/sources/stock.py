@@ -5,7 +5,6 @@
 import logging
 import math
 from datetime import date
-from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 import pandas as pd
 import twstock
@@ -33,17 +32,6 @@ STOCK_UP = "#EF5350"  # 漲：紅
 STOCK_DOWN = "#26A69A"  # 跌：綠
 
 
-def _limit_prices(prev_close: float) -> tuple[float, float]:
-    """漲跌停價估算：前收盤 ±10%，再依跳動單位取整。"""
-    raw_up = Decimal(str(prev_close)) * Decimal("1.1")
-    raw_down = Decimal(str(prev_close)) * Decimal("0.9")
-    tick_up = Decimal(str(adjusted.tick_size(float(raw_up))))
-    tick_down = Decimal(str(adjusted.tick_size(float(raw_down))))
-    limit_up = (raw_up / tick_up).to_integral_value(rounding=ROUND_FLOOR) * tick_up
-    limit_down = (raw_down / tick_down).to_integral_value(rounding=ROUND_CEILING) * tick_down
-    return float(limit_up), float(limit_down)
-
-
 def _quote(ticker: str) -> dict | None:
     try:
         return adjusted.quote(ticker)
@@ -52,25 +40,18 @@ def _quote(ticker: str) -> dict | None:
         return None
 
 
-def _prev_close(quote: dict | None) -> float | None:
-    """漲跌停價的計算基準：前一交易日收盤價（不跟著顯示週期走）。
-
-    報價是今天的 → 參考價（除權息日已調整）；否則最近交易日的收盤本身就是基準。
-    取不到就回 None，寧可不顯示，也不要給一個看起來合理的錯價位。
-    """
-    if quote is None:
-        return None
-    if quote["date"] == market_db.now().date().isoformat() or quote["bar"] is None:
-        return quote["reference"]
-    return quote["bar"]["close"]
+def _limits(ticker: str) -> dict:
+    """取不到就全部留空：寧可不顯示，也不要給一個看起來合理的錯價位。"""
+    try:
+        return adjusted.limits(ticker)
+    except adjusted.SourceError as error:
+        logger.warning("%s: 取不到漲跌停價：%s", ticker, error)
+        return {"limit_up": None, "limit_down": None, "no_price_limit": False, "limit_date": None}
 
 
-def _render(rows: list[dict], prev_close: float | None, stale_adjust: bool = False,
+def _render(rows: list[dict], limits: dict, stale_adjust: bool = False,
             source_status: str = "fresh") -> dict:
     """row dicts → API 回傳 JSON。四捨五入到 2 位在這裡做（與舊行為一致）。
-
-    prev_close 由呼叫端傳入（前一交易日收盤價，見 _prev_close），不從 rows
-    推——rows 是依 period 過濾後的顯示用清單，它的倒數第二根不一定是前一交易日。
 
     stale_adjust=True 代表偵測到除權息但重抓失敗，這批價格仍是平移前的舊還原價，
     呼叫端（尤其是回測）應該知道這件事，不要當成正確資料用。
@@ -96,12 +77,10 @@ def _render(rows: list[dict], prev_close: float | None, stale_adjust: bool = Fal
         }
         for r in rows
     ]
-    limit_up, limit_down = _limit_prices(prev_close) if prev_close is not None else (None, None)
     return {
         "candles": candles,
         "volume": volume,
-        "limit_up": limit_up,
-        "limit_down": limit_down,
+        **limits,
         "stale_adjust": stale_adjust,
         "source_status": source_status,
     }
@@ -146,7 +125,7 @@ def _fetch_candles_daily(ticker: str, period: str, interval: str) -> dict:
         rows = [r for r in rows if r["time"] >= start]
     if not rows:
         return {"error": f"No data found for {symbol}"}
-    return _render(adjusted.aggregate(rows, interval), _prev_close(quote), stale_adjust, source_status)
+    return _render(adjusted.aggregate(rows, interval), _limits(ticker), stale_adjust, source_status)
 
 
 @ttl_cache(seconds=60)
@@ -164,7 +143,7 @@ def fetch_candles(ticker: str, period: str, interval: str) -> dict:
     rows, source_status = minute.load(ticker, interval, cutoff.date() if cutoff is not None else None, days)
     if not rows:
         return {"error": f"No data found for {symbol}"}
-    return _render(rows, _prev_close(_quote(ticker)), source_status=source_status)
+    return _render(rows, _limits(ticker), source_status=source_status)
 
 
 adjusted.on_basis_change = fetch_candles.cache_clear  # 其他週期的快取不可繼續回舊基準

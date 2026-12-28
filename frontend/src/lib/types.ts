@@ -108,7 +108,7 @@ export interface NewsItem {
 
 // ─── /api/stock/[ticker]?period=&interval= ─────────────────────────────────────
 // 日/週/月 → time 是 "YYYY-MM-DD"；分鐘線（5m/15m/30m/60m）→ time 是 unix timestamp（秒）
-// [真實] K 線來自中台；指標／漲跌停價由公式計算，K 線型態由 TA-Lib 辨識。
+// [真實] K 線來自中台；漲跌停價為交易所數字；指標由公式計算，K 線型態由 TA-Lib 辨識。
 
 export interface Candle {
   time: Time
@@ -142,10 +142,11 @@ export interface LatestMetrics {
   rsi: number
   macd_crossover: "golden" | "dead" // 舊欄位描述上下方，不是交叉事件；頁面以序列判讀位置。
   volume_ratio: number
-  // 漲跌停價：前一交易日收盤 ±10% 依跳動單位取整。基準一律是「前一交易日」，
-  // 跟目前看的是日線還是 5 分線無關。取不到前收盤時為 null（UI 顯示「—」，不猜數字）。
+  // 交易所當日漲跌停價（Fugle），跟目前看的週期無關。取不到，或該商品無漲跌幅限制時為 null。
   limit_up: number | null
   limit_down: number | null
+  no_price_limit: boolean // true＝沒有漲跌幅限制（例如含海外成分的 ETF），不是資料缺失
+  limit_date: string | null // 限制適用的交易日 YYYY-MM-DD
 }
 
 // K 線型態。[真實]：backend/indicators/pattern.py 用 TA-Lib 辨識，只回最近 5 根 K 棒內出現的

@@ -33,8 +33,8 @@ def fugle(monkeypatch):
         if fake.down and path.startswith(fake.down):
             raise adjusted.SourceError("offline")
         url = urlsplit(path)
-        if "quote" in url.path:
-            return {"symbol": "2330", "date": TODAY, "referencePrice": 100}
+        if "ticker" in url.path:
+            return {"symbol": "2330", "date": TODAY, "limitUpPrice": 110, "limitDownPrice": 90}
         if url.path.startswith("intraday/"):
             return {"symbol": "2330", "data": fake.live}
         query = parse_qs(url.query)
@@ -42,10 +42,10 @@ def fugle(monkeypatch):
 
     monkeypatch.setattr(adjusted, "_get", get)
     monkeypatch.setattr(market_db, "now", lambda: datetime(2026, 12, 28, 14, tzinfo=timezone(timedelta(hours=8))))
-    for cached in (stock.fetch_candles, adjusted.quote, minute._history):
+    for cached in (stock.fetch_candles, adjusted.limits, minute._history):
         cached.cache_clear()
     yield fake
-    for cached in (stock.fetch_candles, adjusted.quote, minute._history):
+    for cached in (stock.fetch_candles, adjusted.limits, minute._history):
         cached.cache_clear()
 
 

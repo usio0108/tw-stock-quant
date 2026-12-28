@@ -42,11 +42,14 @@ class Fugle:
         self.now = datetime(2026, 12, 28, 10, tzinfo=timezone(timedelta(hours=8)))
         self.bars = weekdays("2024-01-01", "2026-12-25")
         self.quote = {"symbol": "2330", "date": TODAY, "referencePrice": 100}
+        self.ticker = {"symbol": "2330", "date": TODAY, "limitUpPrice": 110, "limitDownPrice": 90}
         self.fails = lambda start, end: False
         self.asked = []  # 歷史查詢的 (from, to)
 
     def get(self, path):
         url = urlsplit(path)
+        if url.path.startswith("intraday/ticker/"):
+            return self.ticker
         if url.path.startswith("intraday/"):
             return self.quote
         query = parse_qs(url.query)
@@ -62,6 +65,7 @@ class Fugle:
     def restart(self):
         stock.fetch_candles.cache_clear()
         adjusted.quote.cache_clear()
+        adjusted.limits.cache_clear()
 
     def later(self):
         self.now += timedelta(minutes=11)
@@ -162,7 +166,7 @@ def test_todays_bar_appended_then_replaced_by_history(fugle):
     fugle.quote = traded(105, reference=100)
     data = get()
     assert data["candles"][-1] == {"time": TODAY, "open": 105, "high": 105, "low": 105, "close": 105}
-    assert data["volume"][-1]["value"] == 17000 and data["limit_up"] == 110
+    assert data["volume"][-1]["value"] == 17000
     assert all(row[1] != TODAY for row in stored())
     fugle.bars[TODAY] = bar(106, volume=20_000)
     fugle.later()
@@ -175,7 +179,20 @@ def test_ex_day_reference_mismatch_does_not_append_today(fugle):
     fugle.quote = traded(91, reference=90)  # 歷史尚未還原
     data = get()
     assert data["candles"][-1]["time"] == "2026-12-25"
-    assert data["source_status"] == "cache_only" and data["limit_up"] == 99
+    assert data["source_status"] == "cache_only"
+
+
+@pytest.mark.parametrize(("up", "down", "expected"), [
+    (98.15, 80.35, (98.15, 80.35, False, TODAY)),
+    (99999.95, 0.01, (None, None, True, TODAY)),  # 無漲跌幅限制，不是缺資料
+    (9999.95, 0.01, (None, None, True, TODAY)),
+    (99999.95, 80.35, (None, None, False, None)),  # 只有一邊是極端值：不可信，當成未知
+    (None, 80.35, (None, None, False, None)),
+])
+def test_exchange_price_limits(fugle, up, down, expected):
+    fugle.ticker |= {"limitUpPrice": up, "limitDownPrice": down}
+    data = get()
+    assert tuple(data[k] for k in ("limit_up", "limit_down", "no_price_limit", "limit_date")) == expected
 
 
 def test_interrupted_backward_extension_raises_then_resumes(fugle):

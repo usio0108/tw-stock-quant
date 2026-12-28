@@ -4,15 +4,6 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from backend.data_service import cache
-from backend.data_service.sources import stock
-
-
-@pytest.mark.parametrize("close,expected", [
-    (10, (11, 9)), (20, (22, 18)), (35, (38.5, 31.5)),
-    (42, (46.2, 37.8)), (60, (66, 54)), (100, (110, 90)),
-])
-def test_limit_prices_round_inward_without_losing_an_exact_tick(close, expected):
-    assert stock._limit_prices(close) == expected
 
 
 def test_ttl_expires_and_evicts_without_caching_exceptions(monkeypatch):

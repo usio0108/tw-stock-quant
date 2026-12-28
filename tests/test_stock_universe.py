@@ -66,7 +66,7 @@ def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, m
         assert url.path.endswith("/" + ticker)  # Fugle 用裸代碼，上市櫃同一路徑
         if url.path.startswith("intraday/"):
             today = market_db.now().date().isoformat()
-            return {"symbol": ticker, "date": today, "referencePrice": 180}
+            return {"symbol": ticker, "date": today, "referencePrice": 180, "limitUpPrice": 198, "limitDownPrice": 162}
         query = parse_qs(url.query)
         data = [{"date": day, "open": int(r.Open), "high": int(r.High), "low": int(r.Low),
                  "close": int(r.Close), "volume": int(r.Volume)}
@@ -78,6 +78,7 @@ def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, m
     monkeypatch.setattr(adjusted, "_get", fugle)
     stock.fetch_candles.cache_clear()
     adjusted.quote.cache_clear()
+    adjusted.limits.cache_clear()
     raw = main.get_candles(ticker, "1y")
     assert len(raw["candles"]) == 80 and raw["stale_adjust"] is False
     assert raw["source_status"] == "fresh" and raw["limit_up"] == 198

@@ -94,14 +94,14 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 **1. 拿不到的數值一律是 `null`，不會是 `0`。** 這個系統的產出會影響真實投資決策，捏造一個看起來合法的 `0` 比留白危險。目前已知會是 `null` 的欄位：
 
 - `/market/indices` 的 `otc`（櫃買指數整個物件）——yfinance 的 `^TWOII` 已查不到資料，在找到替代來源（TPEx OpenAPI）前一律 `null`
-- `/stocks/{ticker}/candles` 的 `limit_up` / `limit_down`——取不到前一交易日收盤價時
+- `/stocks/{ticker}/candles` 的 `limit_up` / `limit_down`——來源取不到，或 `no_price_limit` 為 `true`（該商品沒有漲跌幅限制）時
 - `/stocks/{ticker}/profile` 的各數值欄位（`market_cap`、`shares_outstanding`、`pe_ratio` 等）
 
 **2. `candles` 多了 `stale_adjust` 欄位（布林）。** `true` 代表偵測到除權息、但整段重抓失敗，**這批價格仍是平移前的舊還原價**。拿去跑回測會得到錯的績效，請當作「這次資料不可信、稍後重取」處理。正常情況是 `false`。
 
 重抓失敗時庫存不變，下次請求會重新偵測；成功時整檔一次替換，並清除行情記憶體快取。
 
-另外，`limit_up`/`limit_down` 的計算基準一律是**當日參考價**（非交易日用最近收盤），跟查詢的 `interval` 無關（看 5 分線和看日線拿到的漲跌停價相同）。
+另外，`limit_up`/`limit_down` 是交易所公布的價格，適用日期見 `limit_date`，跟查詢的 `interval` 無關。
 
 ## 給後端（計算層）的邊界
 
