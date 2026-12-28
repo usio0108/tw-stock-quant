@@ -108,12 +108,12 @@ def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, m
                                      main.get_stock_intraday, main.get_orderbook])
 def test_unknown_stock_is_404_without_network(endpoint):
     with patch.object(stock.yf, "Ticker") as source, \
-         patch.object(stock.twstock.realtime, "get") as realtime:
+         patch.object(adjusted, "_get") as fugle:
         with pytest.raises(HTTPException) as error:
             endpoint("not-a-stock")
         assert error.value.status_code == 404
         source.assert_not_called()
-        realtime.assert_not_called()
+        fugle.assert_not_called()
 
 
 def test_installed_universe_has_both_markets():

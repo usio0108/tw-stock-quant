@@ -20,7 +20,7 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | GET | `/stocks/{ticker}/candles?period=&interval=` | raw OHLCV + 成交量 + 漲跌停價（不含技術指標） | 60s |
 | GET | `/stocks/{ticker}/profile` | 產業別/上市櫃別/本益比/股價淨值比/殖利率（附財報季度與日期）/發行股數/資本額/市值/52週高低/EPS/分析師目標價；`partial: true` 代表有來源失敗 | 1800s，公司基本資料 6 小時 |
 | GET | `/stocks/{ticker}/fundamentals?dataset=&start_date=&end_date=` | FinMind 原始損益／資產負債／現金流／月營收／股利；各次查一類 | 1800s |
-| GET | `/stocks/{ticker}/orderbook` | 五檔委買委賣 | 30s |
+| GET | `/stocks/{ticker}/orderbook` | 五檔委買委賣（張）、來源報價時間、試撮／收盤狀態；`price: null` 是市價委託 | 30s |
 | GET | `/stocks/{ticker}/intraday` | 今日 1 分鐘分時走勢 | 30s |
 | GET | `/market/indices` | 加權指數/櫃買指數/道瓊/那斯達克/日經/上證 | 30s |
 | GET | `/market/intraday` | 加權指數今日 1 分鐘分時走勢 | 30s |
@@ -80,7 +80,7 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 
 個股路徑使用裸代碼，例如 `/stocks/2330/candles`、`/stocks/6488/candles`，不帶後綴。
 共用 `backend.data.universe.yahoo_symbol()` 依已安裝的 `twstock.codes` 選上市 `.TW`、
-上櫃 `.TWO`；K 線、前收盤、基本面、分時與 SQLite 鍵一致。五檔沿用 twstock 的裸代碼介面。
+上櫃 `.TWO`；K 線、前收盤、基本面、分時與 SQLite 鍵一致。Fugle 一律用裸代碼。
 成功回傳欄位與 endpoints 不變；未知、帶後綴或不支援市場的代碼回 404 + `{"detail":"..."}`，
 不再把未知代碼猜成上市或上櫃。新掛牌若不在本機表內，需先更新代碼表。
 

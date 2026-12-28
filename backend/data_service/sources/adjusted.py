@@ -187,9 +187,23 @@ def load(ticker: str, start: date | None) -> tuple[list[dict], bool, str]:
         return _rows(ticker), stale, status
 
 
+def _book(payload: dict) -> dict:
+    """五檔；空的一側代表沒有掛單（例如漲停鎖住時沒有委賣）。數量單位是張。"""
+    updated = payload.get("lastUpdated")  # 微秒
+    return {
+        # 價格 0 是市價委託，不是零元
+        **{side: [{"price": _price(level["price"]) or None, "volume": int(level["size"])}
+                  for level in payload.get(side) or []] for side in ("asks", "bids")},
+        "quoted_at": datetime.fromtimestamp(updated / 1e6, market_db.now().tzinfo).isoformat(timespec="seconds")
+        if updated else None,
+        "is_trial": payload.get("isTrial") is True,
+        "is_close": payload.get("isClose") is True,
+    }
+
+
 @ttl_cache(seconds=30)
 def quote(ticker: str) -> dict | None:
-    """即時報價 → {date, reference, bar}；bar 在今日無成交時為 None，查無代碼回 None。"""
+    """即時報價 → {date, reference, bar, book}；bar 在今日無成交時為 None，查無代碼回 None。"""
     payload = _get(f"intraday/quote/{ticker}")
     if payload is None:
         return None
@@ -202,7 +216,7 @@ def quote(ticker: str) -> dict | None:
             # 假設一張 1000 股、只含盤中整股；歷史資料有當日列後就換成全日股數
             bar["volume"] = int(payload["total"]["tradeVolume"]) * 1000
         return {"date": date.fromisoformat(payload["date"]).isoformat(),
-                "reference": _price(payload["referencePrice"]), "bar": bar}
+                "reference": _price(payload["referencePrice"]), "bar": bar, "book": _book(payload)}
     except (KeyError, TypeError, ValueError, ArithmeticError) as error:
         raise SourceError(f"Fugle 報價回應格式異常：{ticker}") from error
 

@@ -263,17 +263,20 @@ export interface StockChipData {
 }
 
 // ─── /api/stock/[ticker]/orderbook ──────────────────────────────────────────────
-// [真實] twstock.realtime 直接拿 TWSE/TPEx 即時五檔，免金鑰。盤前/盤後可能沒有掛單，
+// [真實] Fugle 日內報價，與今日 K 棒同一份資料。盤前/盤後可能沒有掛單，
 // asks/bids 長度可能小於 5（甚至是空陣列），UI 要處理這個狀況
 
 export interface OrderBookLevel {
-  price: number
+  price: number | null // null＝市價委託
   volume: number // 張
 }
 
 export interface OrderBookData {
   asks: OrderBookLevel[] // 委賣，由低到高 5 檔
   bids: OrderBookLevel[] // 委買，由高到低 5 檔
+  quoted_at: string | null // 來源報價時間，ISO +08:00
+  is_trial: boolean // 試撮中，尚未真正成交
+  is_close: boolean // 已收盤，是最後一刻的掛單
 }
 
 // ─── /api/stock/search ────────────────────────────────────────────────────────────

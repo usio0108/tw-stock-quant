@@ -7,7 +7,6 @@ import math
 from datetime import date
 
 import pandas as pd
-import twstock
 import yfinance as yf
 
 from backend.data import market_db
@@ -236,26 +235,7 @@ def fetch_profile(ticker: str) -> dict:
     }
 
 
-def _levels(prices: list, volumes: list) -> list:
-    out = []
-    for p, v in zip(prices, volumes, strict=False):
-        if p == "-" or v == "-":
-            continue
-        out.append({"price": round(float(p), 2), "volume": int(v)})
-    return out
-
-
-@ttl_cache(seconds=30)
 def fetch_orderbook(ticker: str) -> dict:
-    """五檔報價：twstock.realtime 直接拿 TWSE/TPEx 的即時委買委賣，免金鑰。
-    盤前/盤後可能沒有掛單，回傳的某幾檔會是 "-"，這裡濾掉。
-    """
-    quote = twstock.realtime.get(ticker)
-    if not quote.get("success"):
-        return {"error": f"No realtime quote for {ticker}"}
-
-    rt = quote["realtime"]
-    return {
-        "asks": _levels(rt["best_ask_price"], rt["best_ask_volume"]),
-        "bids": _levels(rt["best_bid_price"], rt["best_bid_volume"]),
-    }
+    """五檔報價，與今日 K 棒共用同一份 30 秒報價快取。"""
+    quote = adjusted.quote(ticker)
+    return quote["book"] if quote else {"error": f"No realtime quote for {ticker}"}

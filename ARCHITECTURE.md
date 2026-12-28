@@ -259,7 +259,7 @@ backend/
 | 市值、52 週高低 | ✅ 真實 | 官方股數 × Fugle 收盤；Fugle 統計 |
 | 近 12 個月 EPS、分析師目標價 | ✅ 真實 | yfinance `Ticker.info` |
 | 產業別、上市／上櫃 | ✅ 真實 | market.db（證交所 ISIN 清單），無資料時退回 twstock 本地查表 |
-| 五檔報價 | ✅ 真實 | `twstock.realtime.get()`（盤後 asks／bids 可能空陣列） |
+| 五檔報價 | ✅ 真實 | 中台 ← Fugle 日內報價（盤前或鎖漲跌停時單側可能是空陣列） |
 | 漲跌停價 | ✅ 真實 | 中台 ← Fugle 個股資料（交易所數字） |
 | K 線型態辨識 | ✅ 真實計算 | `backend/indicators/pattern.py` 用 TA-Lib 辨識晨星／黃昏星／錘子線／上吊線／吞噬，只回最近 5 根；沒有訊號時回空陣列 |
 | 月營收／三張財報／股利原始資料 | 🟡 真實，前端月營收已換真 | FinMind fundamentals 入口＋計算層；部分年度 F-score 輸入由官方財報人工核對，非全市場自動更新 |
@@ -277,8 +277,8 @@ backend/
 
 | 工具 | 用途 | 備註 |
 |------|------|------|
-| `twstock` | 台股 K 線、即時報價、五檔 | PyPI 版；代碼表更新見 [NOTES.md](NOTES.md#python-環境) |
-| Fugle 行情 API | 還原日 K、分鐘 K、當日報價、漲跌停價 | 必填 `FUGLE_API_KEY`；歷史與日內各 60 次／分鐘；限制見 [NOTES.md](NOTES.md#資料層踩坑) |
+| `twstock` | 股票清單備援（market.db 沒資料時） | PyPI 版；代碼表更新見 [NOTES.md](NOTES.md#python-環境) |
+| Fugle 行情 API | 還原日 K、分鐘 K、當日報價、五檔、漲跌停價、52 週高低 | 必填 `FUGLE_API_KEY`；歷史與日內各 60 次／分鐘；限制見 [NOTES.md](NOTES.md#資料層踩坑) |
 | `yfinance` | 分時、指數、匯率（`USDTWD=X`）、美債（`^TNX`）、`Ticker.info` | 免金鑰；NaN 坑見 [NOTES.md](NOTES.md#資料層踩坑) |
 | `CasualMarket` | 選用 MCP 研究工具 | 執行期基本面改用 FinMind HTTP，不需另部署 MCP |
 | FinMind HTTP／`finmind` | 原始財報、月營收、股利已接入；三大法人、融資券、股東結構待 Phase 5 | 中台用標準函式庫，SDK 僅 research；免費額度約 600 req/hr，依帳號及來源政策 |

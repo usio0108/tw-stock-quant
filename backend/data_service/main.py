@@ -79,7 +79,10 @@ def get_official_financials(ticker: str, year: int, refresh: bool = False):
 @app.get("/stocks/{ticker}/orderbook")
 def get_orderbook(ticker: str):
     _stock_symbol(ticker)
-    data = stock.fetch_orderbook(ticker)
+    try:
+        data = stock.fetch_orderbook(ticker)
+    except adjusted.SourceError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     if "error" in data:
         raise HTTPException(status_code=404, detail=data["error"])
     return data

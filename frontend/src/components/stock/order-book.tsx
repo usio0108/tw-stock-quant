@@ -8,7 +8,6 @@ import type { OrderBookData } from "@/lib/types"
 export function OrderBook({ ticker, refreshKey }: { ticker: string; refreshKey: number }) {
   const [data, setData] = useState<OrderBookData | null>(null)
   const [error, setError] = useState(false)
-  const [receivedAt, setReceivedAt] = useState<string | null>(null)
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -18,7 +17,6 @@ export function OrderBook({ ticker, refreshKey }: { ticker: string; refreshKey: 
         const json = await res.json()
         if (!res.ok || json.error) throw new Error("error")
         setData(json)
-        setReceivedAt(new Date().toISOString())
       })
       .catch((e: unknown) => {
         if (e instanceof Error && e.name === "AbortError") return
@@ -28,7 +26,7 @@ export function OrderBook({ ticker, refreshKey }: { ticker: string; refreshKey: 
   }, [ticker, refreshKey])
 
   if (error) {
-    return <p className="text-xs text-muted-foreground">查無即時報價</p>
+    return <p className="text-xs text-muted-foreground">暫時無法取得五檔報價</p>
   }
   if (!data) {
     return <Skeleton className="h-48 w-full bg-zinc-800" />
@@ -41,7 +39,10 @@ export function OrderBook({ ticker, refreshKey }: { ticker: string; refreshKey: 
 
   return (
     <div className="text-xs space-y-0.5">
-      <p className="text-muted-foreground">取得時間 {receivedAt ? formatTimeShort(receivedAt) : "—"}</p>
+      <p className="text-muted-foreground">
+        報價時間 {data.quoted_at ? formatTimeShort(data.quoted_at) : "—"}{data.is_close && "（已收盤，最後掛單）"}
+      </p>
+      {data.is_trial && <p className="text-amber-400">試撮中：價量是模擬撮合，尚未成交</p>}
       {[...data.asks].reverse().map((lvl, i) => (
         <Row key={`ask-${i}`} price={lvl.price} volume={lvl.volume} maxVol={maxVol} side="ask" />
       ))}
@@ -54,14 +55,14 @@ export function OrderBook({ ticker, refreshKey }: { ticker: string; refreshKey: 
 }
 
 // 台股慣例紅漲綠跌：委買（買方掛單，撐住股價）用紅、委賣（賣方掛單，壓低股價）用綠
-function Row({ price, volume, maxVol, side }: { price: number; volume: number; maxVol: number; side: "ask" | "bid" }) {
+function Row({ price, volume, maxVol, side }: { price: number | null; volume: number; maxVol: number; side: "ask" | "bid" }) {
   const pct = Math.round((volume / maxVol) * 100)
   const color = side === "bid" ? "text-red-400" : "text-emerald-400"
   const barColor = side === "bid" ? "bg-red-400/15" : "bg-emerald-400/15"
   return (
     <div className="relative flex items-center justify-between px-1.5 py-0.5 rounded-sm overflow-hidden">
       <div className={`absolute inset-y-0 ${side === "bid" ? "right-0" : "left-0"} ${barColor}`} style={{ width: `${pct}%` }} />
-      <span className={`relative tabular-nums ${color}`}>{price.toFixed(2)}</span>
+      <span className={`relative tabular-nums ${color}`}>{price?.toFixed(2) ?? "市價"}</span>
       <span className="relative tabular-nums text-zinc-400">{volume}</span>
     </div>
   )

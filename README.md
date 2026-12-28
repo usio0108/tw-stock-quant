@@ -185,11 +185,11 @@ See [technical screening v1](docs/reference/technical-screening.md) for rules an
 
 | Tool | Purpose |
 |------|---------|
-| [twstock](https://github.com/mlouielu/twstock) | Historical OHLCV, real-time quotes |
+| [twstock](https://github.com/mlouielu/twstock) | Fallback stock list |
 | [FinMind](https://finmind.github.io/) | Institutional flow, margin data, financial statements |
 | [CasualMarket](https://github.com/sacahan/CasualMarket) | Optional MCP research tool; runtime fundamental data uses FinMind |
 | TWSE OpenAPI | Market breadth, official price data |
-| Fugle | Adjusted daily candles, minute candles, intraday quote |
+| Fugle | Adjusted daily candles, minute candles, quotes, order book, price limits |
 | yfinance | Intraday line, indices, USD/TWD exchange rate, US treasury yield |
 | data.gov.tw | Taiwan business cycle indicators |
 
