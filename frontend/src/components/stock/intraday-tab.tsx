@@ -38,7 +38,7 @@ export function IntradayTab({ ticker, refreshKey }: { ticker: string; refreshKey
     <div className="space-y-1.5">
       <p className="text-xs text-muted-foreground">資料時間 {lastPoint ? formatWallClockEpoch(lastPoint.time) : "—"}</p>
       <IntradayChart data={data} />
-      <p className="text-xs text-muted-foreground">橘線是累計成交均價；灰色虛線是平盤（前一交易日收盤價）參考線{data.prev_close == null && "；目前取不到前一交易日收盤，不畫平盤線"}</p>
+      <p className="text-xs text-muted-foreground">橘線是累計成交均價；灰色虛線是平盤（當日參考價）{data.prev_close == null && "；目前取不到參考價，不畫平盤線"}</p>
     </div>
   )
 }

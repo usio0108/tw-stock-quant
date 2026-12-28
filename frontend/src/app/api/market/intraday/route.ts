@@ -3,7 +3,7 @@ import type { IntradaySeries } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-// 真實資料：中台 /market/intraday（yfinance ^TWII 1 分鐘 K）
+// 真實資料：中台 /market/intraday（Fugle 日內 1 分 K）
 export async function GET() {
   try {
     const data = await fetchFromDataService<IntradaySeries>("/market/intraday")

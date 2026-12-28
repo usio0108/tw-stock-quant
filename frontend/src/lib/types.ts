@@ -32,12 +32,13 @@ export interface MarketOverviewData {
 }
 
 // ─── /api/market/indices ────────────────────────────────────────────────────────
-// [真實] yfinance：^TWII（加權）、^TWOII（櫃買）、道瓊/那斯達克/日經/上證，免金鑰，現在就是真資料
+// [真實] Fugle：加權、櫃買；yfinance：道瓊/那斯達克/日經/上證
 
 export interface IndexQuote {
   value: number
   change: number
   change_pct: number
+  quoted_at: string | null // 來源報價時間，ISO +08:00
 }
 
 export interface GlobalIndex {
@@ -48,24 +49,24 @@ export interface GlobalIndex {
 
 export interface MarketIndicesData {
   taiex: IndexQuote | null // 加權指數（^TWII）
-  // 櫃買指數：yfinance 的 ^TWOII 已查不到資料，目前一律是 null，UI 顯示「—」。
+  // 取不到或開盤前還沒有點位時為 null，UI 顯示「—」。
   // 拿不到就回 null，不捏造 0——見 NOTES.md「資料誠實三條規則」。
   otc: IndexQuote | null
   global: GlobalIndex[]
 }
 
 // ─── /api/market/intraday、/api/stock/[ticker]/intraday ────────────────────────
-// [真實] yfinance period=1d interval=1m，個股與大盤共用同一支 python 腳本
+// [真實] Fugle 日內 1 分 K，個股與大盤共用
 
 export interface IntradayPoint {
   time: number // 假 UTC epoch（秒，台北壁鐘當 UTC）；格式化用 formatWallClockEpoch
   price: number
-  avg_price: number // 累計均價線
-  volume: number
+  avg_price: number | null // 來源計算的累計成交均價；指數沒有均價，為 null
+  volume: number // 個股：股；指數：成交金額（元）
 }
 
 export interface IntradaySeries {
-  prev_close: number | null // 分鐘資料所屬交易日的前一交易日收盤，畫平盤線；取不到為 null
+  prev_close: number | null // 平盤線：個股是當日參考價，指數是前一交易日收盤；取不到為 null
   points: IntradayPoint[]
 }
 
@@ -108,7 +109,7 @@ export interface NewsItem {
 
 // ─── /api/stock/[ticker]?period=&interval= ─────────────────────────────────────
 // 日/週/月 → time 是 "YYYY-MM-DD"；分鐘線（5m/15m/30m/60m）→ time 是 unix timestamp（秒）
-// [真實] K 線來自中台；指標／漲跌停價由公式計算，K 線型態由 TA-Lib 辨識。
+// [真實] K 線來自中台；漲跌停價為交易所數字；指標由公式計算，K 線型態由 TA-Lib 辨識。
 
 export interface Candle {
   time: Time
@@ -142,10 +143,11 @@ export interface LatestMetrics {
   rsi: number
   macd_crossover: "golden" | "dead" // 舊欄位描述上下方，不是交叉事件；頁面以序列判讀位置。
   volume_ratio: number
-  // 漲跌停價：前一交易日收盤 ±10% 依跳動單位取整。基準一律是「前一交易日」，
-  // 跟目前看的是日線還是 5 分線無關。取不到前收盤時為 null（UI 顯示「—」，不猜數字）。
+  // 交易所當日漲跌停價（Fugle），跟目前看的週期無關。取不到，或該商品無漲跌幅限制時為 null。
   limit_up: number | null
   limit_down: number | null
+  no_price_limit: boolean // true＝沒有漲跌幅限制（例如含海外成分的 ETF），不是資料缺失
+  limit_date: string | null // 限制適用的交易日 YYYY-MM-DD
 }
 
 // K 線型態。[真實]：backend/indicators/pattern.py 用 TA-Lib 辨識，只回最近 5 根 K 棒內出現的
@@ -177,7 +179,7 @@ export interface StockData {
 }
 
 // ─── /api/stock/[ticker]/profile ────────────────────────────────────────────────
-// [真實] 產業別/上市櫃別來自 twstock；本益比/股價淨值比/殖利率/市值/股本來自 yfinance .info
+// [真實] 產業別/上市櫃別來自 twstock；本益比/股價淨值比/殖利率/股數來自交易所，52 週高低來自 Fugle，目標價來自 yfinance
 // 月營收另由 /api/stock/[ticker]/fundamentals 回傳計算層結果。
 
 export interface MonthlyRevenue {
@@ -190,16 +192,23 @@ export interface StockProfile {
   industry: string // twstock group
   listed_market: "上市" | "上櫃"
   // 缺值一律 null；有效零 EPS／零殖利率保留 0。
-  market_cap: number | null // 億元
-  shares_outstanding: number | null // 億股
+  market_cap: number | null // 億元，發行股數 × price_date 收盤價
+  shares_outstanding: number | null // 已發行普通股數，億股
+  paid_in_capital: number | null // 實收資本額，億元
   pe_ratio: number | null
   pb_ratio: number | null
   dividend_yield: number | null // %
-  eps: number | null // 每股盈餘（近 12 個月）
+  dividend_year: number | null // 殖利率採用的股利所屬年度（西元）
+  valuation_period: string | null // 本益比／淨值比採用的財報，例如 2026Q3
+  valuation_date: string | null // 本益比／淨值比／殖利率的行情日期 YYYY-MM-DD
+  eps: number | null // 近四季每股盈餘，交易所口徑
+  eps_period: string | null // 近四季的最後一季，例如 2026Q3
   week52_high: number | null
   week52_low: number | null
+  price_date: string | null // 市值與 52 週高低的行情日期 YYYY-MM-DD
   analyst_target: number | null // 分析師平均目標價
   analyst_count: number | null // 提供目標價的分析師人數
+  partial: boolean // true＝至少一個來源這次失敗，空欄位可能是暫時取不到
 }
 
 export type FundamentalStatus = "calculated_unverified" | "incomplete" | "pending_update" | "needs_review" | "insufficient_data" | "invalid_data" | "missing_data" | "source_error" | "service_outdated" | "unverified"
@@ -256,17 +265,20 @@ export interface StockChipData {
 }
 
 // ─── /api/stock/[ticker]/orderbook ──────────────────────────────────────────────
-// [真實] twstock.realtime 直接拿 TWSE/TPEx 即時五檔，免金鑰。盤前/盤後可能沒有掛單，
+// [真實] Fugle 日內報價，與今日 K 棒同一份資料。盤前/盤後可能沒有掛單，
 // asks/bids 長度可能小於 5（甚至是空陣列），UI 要處理這個狀況
 
 export interface OrderBookLevel {
-  price: number
+  price: number | null // null＝市價委託
   volume: number // 張
 }
 
 export interface OrderBookData {
   asks: OrderBookLevel[] // 委賣，由低到高 5 檔
   bids: OrderBookLevel[] // 委買，由高到低 5 檔
+  quoted_at: string | null // 來源報價時間，ISO +08:00
+  is_trial: boolean // 試撮中，尚未真正成交
+  is_close: boolean // 已收盤，是最後一刻的掛單
 }
 
 // ─── /api/stock/search ────────────────────────────────────────────────────────────

@@ -35,7 +35,7 @@ uv sync
 npm --prefix frontend ci
 ```
 
-Copy `.env.example` to `.env` if needed. Keys are optional; FinMind uses anonymous access without a token and reports quota or source failures explicitly. For local token loading, run `uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 8001`; Docker Compose passes it automatically.
+Copy `.env.example` to `.env` if needed. `FUGLE_API_KEY` ([apply here](https://developer.fugle.tw)) is required for all stock candles; other keys are optional. FinMind uses anonymous access without a token and reports quota or source failures explicitly. `scripts/dev.sh` loads `.env`; to start the data service alone, run `uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 8001`; Docker Compose passes it automatically.
 
 ---
 
@@ -53,7 +53,7 @@ A web-based analysis dashboard built with **Next.js 16 + Tailwind v4 + shadcn/ui
 |------|------|--------|
 | 0 | Project scaffold (Next.js + shadcn + lightweight-charts) | ✅ Done |
 | 1 | App shell (sidebar + 3-page routing) | ✅ Done |
-| 2 | Stock analysis page — 6-pane chart (candles + SMA20/60, volume + MA5/10, RSI, MACD, KD, ATR), indicator help, 7 timeframes, intraday/fundamentals/chip/order-book/news tabs (real data where yfinance/twstock allow, mocked elsewhere) | ✅ Done |
+| 2 | Stock analysis page — 6-pane chart (candles + SMA20/60, volume + MA5/10, RSI, MACD, KD, ATR), indicator help, 7 timeframes, intraday/fundamentals/chip/order-book/news tabs (real data where Fugle/yfinance/twstock allow, mocked elsewhere) | ✅ Done |
 | 3 | Market overview page — indices (real), institutional flows/breadth/rankings/futures/news (mocked pending Phase 1/4/5/6 backend) | ✅ Done |
 | 4 | Weekly screening results page — sortable table, portfolio allocation pie chart, CSV export (mock data) | ✅ Done |
 | 5 | Polish pass — dark theme hardcoded (dropped `next-themes`, no light variant needed), responsive sidebar (mobile bottom nav / tablet icon-bar / desktop full width), mobile layout fixes at 375px, chart zoom lower-bound (can't zoom past the actual data span), unified `zh-TW` date/time formatting, red-up/green-down color audit; follow-up UI/UX accessibility audit — contrast fixes, 44px touch targets, aria-labels/aria-sort, restored the emerald brand accent color | ✅ Done |
@@ -78,7 +78,7 @@ Audit reports include two years of ordinary-share movements and opening/change/c
 
 The data tier provides raw income statements, balance sheets, cash flows, monthly revenue and dividends from FinMind: `/stocks/2330/fundamentals?dataset=income_statement`. See the [API contract](backend/data_service/README.md#基本面原始資料) for dataset names and date limitations. Verified full-market screening remains pending.
 
-The **data tier** (`backend/data_service/`, FastAPI) fetches external data. It uses in-memory TTL caches for realtime data and SQLite for historical daily, weekly, and monthly candles and versioned official filing originals. Candle updates use incremental fetches and dividend-adjustment detection. The frontend displays data; the backend calculates indicators and single-stock research results. Portfolio optimization remains planned, and backtesting is contributed from a teammate's branch. Both layers request raw data from the data tier. See [backend/data_service/README.md](backend/data_service/README.md) for the API contract.
+The **data tier** (`backend/data_service/`, FastAPI) fetches external data. It uses in-memory TTL caches for realtime data and SQLite for adjusted daily candles and versioned official filing originals. Weekly and monthly candles are built from the daily ones, and a stock's whole history is replaced when a dividend changes the adjustment basis. The frontend displays data; the backend calculates indicators and single-stock research results. Portfolio optimization remains planned, and backtesting is contributed from a teammate's branch. Both layers request raw data from the data tier. See [backend/data_service/README.md](backend/data_service/README.md) for the API contract.
 
 After installing both sets of dependencies, local dev needs the data tier and the frontend running. In Bash, `./scripts/dev.sh` starts both (Ctrl+C stops both). Alternatively, run these commands in separate terminals:
 
@@ -138,6 +138,14 @@ when that table is empty. Candles, intraday data, profiles and SQLite keys use `
 remain available through direct requests. Unknown or unsupported market codes
 return 404 instead of guessing an exchange. New listings appear after the next sync.
 
+The same service then stores official unadjusted daily quotes for both markets in the
+`daily_prices_raw` table, covering the last 14 days. Charts and indicators do not read this
+table yet. To backfill older dates, run:
+
+```bash
+uv run python -m backend.data.daily_prices_sync --from 2026-10-01 --to 2026-10-31
+```
+
 ```bash
 uv run python -m backend.data.universe
 ```
@@ -177,11 +185,12 @@ See [technical screening v1](docs/reference/technical-screening.md) for rules an
 
 | Tool | Purpose |
 |------|---------|
-| [twstock](https://github.com/mlouielu/twstock) | Historical OHLCV, real-time quotes |
+| [twstock](https://github.com/mlouielu/twstock) | Fallback stock list |
 | [FinMind](https://finmind.github.io/) | Institutional flow, margin data, financial statements |
 | [CasualMarket](https://github.com/sacahan/CasualMarket) | Optional MCP research tool; runtime fundamental data uses FinMind |
 | TWSE OpenAPI | Market breadth, official price data |
-| yfinance | USD/TWD exchange rate, US treasury yield |
+| Fugle | Adjusted daily candles, minute candles, quotes, order book, price limits |
+| yfinance | Indices, USD/TWD exchange rate, US treasury yield |
 | data.gov.tw | Taiwan business cycle indicators |
 
 ---

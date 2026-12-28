@@ -129,6 +129,8 @@ def main() -> None:
             "volume_ratio": round(volume_ratio(df["volume"]), 2),
             "limit_up": raw["limit_up"],
             "limit_down": raw["limit_down"],
+            "no_price_limit": raw["no_price_limit"],
+            "limit_date": raw["limit_date"],
         },
     }
 

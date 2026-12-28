@@ -3,7 +3,7 @@ import type { IntradaySeries } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-// 真實資料：中台 /stocks/{ticker}/intraday（yfinance 今日 1 分鐘 K）
+// 真實資料：中台 /stocks/{ticker}/intraday（Fugle 日內 1 分 K）
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ ticker: string }> }

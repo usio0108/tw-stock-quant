@@ -3,7 +3,7 @@ import type { OrderBookData } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-// 真實資料：中台 /stocks/{ticker}/orderbook（twstock.realtime 即時五檔，免金鑰）
+// 真實資料：中台 /stocks/{ticker}/orderbook（Fugle 日內報價）
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ ticker: string }> }

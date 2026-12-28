@@ -28,9 +28,18 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 
 ## 下一個任務
 
-- [ ] **股票資料來源稽核落地**：依 [docs/stock-data-audit.md](docs/stock-data-audit.md) 的盤點與建議逐項處理，並在動手前先確認哪些來源要換、哪些維持（稽核報告本身不改）。
+- [ ] **股票資料來源稽核落地**：依 [docs/stock-data-audit.md](docs/stock-data-audit.md) 的盤點與建議逐項處理，並在動手前先確認哪些來源要換、哪些維持（項目做完就從稽核報告刪掉）。
   - [x] S01 股票清單：改用證交所 ISIN 上市／上櫃清單，存 `data/market.db`（`securities`／`securities_changes`／`fetch_log`），`securities-sync` 服務每日更新，無資料時退回 twstock
-  - [ ] S02 以後各項（日 K、分鐘 K、漲跌停、估值、財報、月營收、股利、指數）尚未處理；公司 API 名稱交叉核對與 live 同步驗收也待做
+  - [x] S02a 官方未還原日 K：`daily_prices_raw` 每日同步與按日期回補（`backend/data/daily_prices_sync.py`），尚無畫面或指標讀取
+  - [x] S02b 還原日 K（Fugle）存 `daily_prices_adjusted`，週、月 K 由日 K 彙整；K 線、指標與技術篩選已改讀新資料
+  - [ ] 部署前在 server 的 `.env` 加 `FUGLE_API_KEY`；部署後跑 `daily_prices_raw` 歷史回補，再做還原日 K 缺日核對（C01）
+  - [x] S03 分鐘 K（5／15／30／60 分）改用 Fugle 歷史＋日內行情，未還原、不落地
+  - [x] S04 漲跌停改用 Fugle 個股資料的交易所數字，區分「無限制」與「未知」
+  - [x] S05 本益比／淨值比／殖利率、發行股數、資本額改用交易所資料，52 週高低改用 Fugle，近四季 EPS 改用交易所口徑；只剩分析師目標價用 Yahoo（無免費官方來源）
+  - [x] S06 五檔改用 Fugle 日內報價（與今日 K 棒共用），附來源報價時間與試撮／收盤狀態
+  - [x] S07 個股與加權指數分時改用 Fugle，均價用來源數字，平盤用當日參考價
+  - [x] S08 加權與櫃買指數改用 Fugle，附來源報價時間；櫃買指數不再空白
+  - [ ] S09 以後各項（財報、月營收、股利、國際指數）尚未處理；股票清單與公司 API 的名稱交叉核對也待做
 
 ## 現在就可以做（不依賴隊友）
 
@@ -41,7 +50,6 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 - [ ] 確認 PR #7、#9 合併版本的 main CI 與 server 部署結果（與功能測試分開驗收）；本機已合併的舊 technical-screening 分支尚待清理
 - [ ] 決定 `.agents/`（架構圖 skill 本體）與 `skills-lock.json` 要進版控還是 `.gitignore`；架構圖已刪除，若不再使用可直接移除
 - [ ] 基本面後續：擴大可靠年度資料來源與自動更新、金融業模型、全市場完整已驗證名單與 FCF 轉換率／Altman Z-score；公告自動追蹤目前只支援 2330／2409／6488／3481，Q3 業績摘要已公布但 FinMind 目前僅 Q2，最新期別條件仍暫不判定（見 [基本面資料核對](docs/reference/fundamental-data-review.md)）
-- [ ] 找櫃買指數的替代資料源（TPEx OpenAPI）——yfinance `^TWOII` 已失效，目前中台回 `null`、UI 顯示「—」
 - [ ] `main.py` 能單獨跑完整選股流程並推播 Telegram（依賴指標＋評分完成）
 - [ ] GitHub Actions workflow 骨架：建 `.github/workflows/weekly_scan.yml`
 

@@ -3,73 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from backend.data_service import cache, store
-from backend.data_service.sources import stock
-
-
-@pytest.mark.parametrize("close,expected", [
-    (10, (11, 9)), (20, (22, 18)), (35, (38.5, 31.5)),
-    (42, (46.2, 37.8)), (60, (66, 54)), (100, (110, 90)),
-])
-def test_limit_prices_round_inward_without_losing_an_exact_tick(close, expected):
-    assert stock._limit_prices(close) == expected
-
-
-def test_failed_adjustment_stays_blocked_until_full_history_is_restored(tmp_path, monkeypatch):
-    monkeypatch.setattr(store, "DB_PATH", tmp_path / "cache.db")
-    monkeypatch.setattr(stock, "_prev_daily_close", lambda ticker: 100)
-    old = [{"time": f"2026-10-{day:02d}", "open": 100, "high": 101,
-            "low": 99, "close": 100, "volume": 1000} for day in range(12, 17)]
-    adjusted = [{**row, "open": 90, "high": 91, "low": 89, "close": 90} for row in old]
-    store.upsert("2330.TW", "1d", old)
-    store.record_source_start("2330.TW", "1d", old[0]["time"])
-    responses = iter([adjusted, [], [], old, adjusted[-1:], adjusted, adjusted])
-    monkeypatch.setattr(stock, "_yf_rows", lambda *args, **kwargs: next(responses))
-    assert stock._fetch_candles_persistent("2330", "max", "1d")["stale_adjust"] is True
-    # A new callable represents a request after TTL expiry or a service restart.
-    fresh_service = cache.ttl_cache(60)(stock._fetch_candles_persistent)
-    assert fresh_service("2330", "max", "1d")["stale_adjust"] is True
-    partial = stock._fetch_candles_persistent("2330", "max", "1d")
-    assert partial["stale_adjust"] is True
-    assert partial["candles"][0]["close"] == 100
-    recovered = stock._fetch_candles_persistent("2330", "max", "1d")
-    assert recovered["stale_adjust"] is False
-    assert all(row["close"] == 90 for row in recovered["candles"])
-
-
-def test_empty_source_serves_cache_but_says_so(tmp_path, monkeypatch):
-    monkeypatch.setattr(store, "DB_PATH", tmp_path / "cache.db")
-    monkeypatch.setattr(stock, "_prev_daily_close", lambda ticker: 100)
-    old = [{"time": f"2026-10-{day:02d}", "open": 100, "high": 101,
-            "low": 99, "close": 100, "volume": 1000} for day in range(12, 17)]
-    store.upsert("2330.TW", "1d", old)
-    store.record_source_start("2330.TW", "1d", old[0]["time"])
-    responses = iter([old, []])
-    monkeypatch.setattr(stock, "_yf_rows", lambda *args, **kwargs: next(responses))
-    assert stock._fetch_candles_persistent("2330", "max", "1d")["source_status"] == "fresh"
-    cached = stock._fetch_candles_persistent("2330", "max", "1d")
-    assert cached["source_status"] == "cache_only"
-    assert cached["candles"][-1]["time"] == "2026-10-16"
-
-
-def test_adjustment_invalidates_other_cached_display_periods(tmp_path, monkeypatch):
-    monkeypatch.setattr(store, "DB_PATH", tmp_path / "cache.db")
-    monkeypatch.setattr(stock, "_prev_daily_close", lambda ticker: 100)
-    stock.fetch_candles.cache_clear()
-    old = [{"time": f"2026-10-{day:02d}", "open": 100, "high": 101,
-            "low": 99, "close": 100, "volume": 1000} for day in range(12, 17)]
-    adjusted = [{**row, "open": 90, "high": 91, "low": 89, "close": 90} for row in old]
-    store.upsert("2330.TW", "1d", old)
-    store.record_source_start("2330.TW", "1d", old[0]["time"])
-    responses = iter([old, adjusted, [], [], adjusted, adjusted, adjusted])
-    monkeypatch.setattr(stock, "_yf_rows", lambda *args, **kwargs: next(responses))
-    assert stock.fetch_candles("2330", "max", "1d")["stale_adjust"] is False
-    assert stock.fetch_candles("2330", "6mo", "1d")["stale_adjust"] is True
-    assert stock.fetch_candles("2330", "max", "1d")["stale_adjust"] is True
-    assert stock.fetch_candles("2330", "1y", "1d")["stale_adjust"] is False
-    restored = stock.fetch_candles("2330", "max", "1d")
-    assert restored["stale_adjust"] is False
-    assert all(row["close"] == 90 for row in restored["candles"])
+from backend.data_service import cache
 
 
 def test_ttl_expires_and_evicts_without_caching_exceptions(monkeypatch):

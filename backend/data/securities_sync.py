@@ -1,4 +1,4 @@
-"""證交所 ISIN 上市／上櫃證券清單 → data/market.db 的 securities（S01）。
+"""證交所 ISIN 上市／上櫃證券清單 → data/market.db 的 securities。
 
 python -m backend.data.securities_sync：印 JSON 摘要，失敗 exit 1。
 兩個市場一起抓、一個 transaction 寫入，任何一邊失敗都不寫半套資料。
@@ -9,9 +9,8 @@ import re
 import sqlite3
 import sys
 import urllib.request
-from datetime import datetime, timedelta, timezone
 
-from backend.data.market_db import connect
+from backend.data.market_db import connect, log_fetch, now
 
 SOURCE = "twse_isin"
 ENDPOINTS = {"TWSE": "https://isin.twse.com.tw/isin/C_public.jsp?strMode=2",
@@ -112,19 +111,9 @@ def _fetch(url: str) -> str:
         return resp.read().decode("cp950", errors="replace")
 
 
-def _log(conn: sqlite3.Connection, endpoint: str, started: str, finished: str,
-         status: str, rows: int | None, error: str | None) -> None:
-    conn.execute("INSERT INTO fetch_log(source, endpoint, started_at, finished_at, status, row_count, error)"
-                 " VALUES (?,?,?,?,?,?,?)", (SOURCE, endpoint, started, finished, status, rows, error))
-
-
-def _now() -> datetime:
-    return datetime.now(timezone(timedelta(hours=8))).replace(microsecond=0)
-
-
 def main() -> int:
     conn = connect()
-    started = _now().isoformat()
+    started = now().isoformat()
     try:
         pages = {}
         for market, url in ENDPOINTS.items():
@@ -132,18 +121,18 @@ def main() -> int:
                 pages[market] = _fetch(url)
             except Exception as error:
                 raise RuntimeError(f"{url} 抓取失敗：{error}") from error
-        now = _now()
-        summary = sync(conn, pages, now.date().isoformat(), now.isoformat())
+        fetched = now()
+        summary = sync(conn, pages, fetched.date().isoformat(), fetched.isoformat())
     except Exception as error:
         message = f"{type(error).__name__}: {error}"
         with conn:
             for url in ENDPOINTS.values():
-                _log(conn, url, started, _now().isoformat(), "error", None, message)
+                log_fetch(conn, SOURCE, url, started, now().isoformat(), "error", None, message)
         print(json.dumps({"status": "error", "error": message}, ensure_ascii=False))
         return 1
     with conn:
         for market, url in ENDPOINTS.items():
-            _log(conn, url, started, _now().isoformat(), "ok", summary["rows"][market], None)
+            log_fetch(conn, SOURCE, url, started, now().isoformat(), "ok", summary["rows"][market], None)
     print(json.dumps({"status": "ok", **summary}, ensure_ascii=False))
     return 0
 

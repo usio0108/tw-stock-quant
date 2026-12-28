@@ -3,6 +3,7 @@ import json
 from contextlib import redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import pandas as pd
 import pytest
@@ -10,9 +11,10 @@ import twstock
 from fastapi import HTTPException
 
 from backend.api import get_stock_data
+from backend.data import market_db
 from backend.data.universe import stock_universe, yahoo_symbol
-from backend.data_service import main, store
-from backend.data_service.sources import stock
+from backend.data_service import main
+from backend.data_service.sources import adjusted, stock
 
 
 def test_universe_filters_sorts_and_matches_search(monkeypatch):
@@ -47,43 +49,50 @@ def test_universe_filters_sorts_and_matches_search(monkeypatch):
     ("2330", "2330.TW", "上市"), ("6488", "6488.TWO", "上櫃"),
 ])
 def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, monkeypatch):
-    monkeypatch.setattr(store, "DB_PATH", tmp_path / "cache.db")
-    # 既有正確上市快取保持不動；同名錯誤後綴的庫存不可污染上櫃資料。
-    if market == "上櫃":
-        store.upsert(ticker + ".TW", "1d", [{"time": "2020-01-01", "open": 1,
-                     "high": 1, "low": 1, "close": 1, "volume": 1}])
+    monkeypatch.setattr(market_db, "DB_PATH", tmp_path / "market.db")
     index = pd.bdate_range(end=pd.Timestamp.now(tz="Asia/Taipei").normalize(), periods=80)
     frame = pd.DataFrame({"Open": range(100, 180), "High": range(102, 182),
                           "Low": range(99, 179), "Close": range(101, 181),
                           "Volume": [1000] * 80}, index=index)
-    client = SimpleNamespace(history=lambda **kwargs: frame.tail(5) if "start" in kwargs else frame,
-                             info={"marketCap": 100_000_000})
+    client = SimpleNamespace(history=lambda **kwargs: frame, info={"numberOfAnalystOpinions": 3})
     calls = []
 
     def source(name):
         calls.append(name)
         return client
 
+    def fugle(path):
+        url = urlsplit(path)
+        assert url.path.endswith("/" + ticker)  # Fugle 用裸代碼，上市櫃同一路徑
+        if url.path.startswith("intraday/"):
+            today = market_db.now().date().isoformat()
+            return {"symbol": ticker, "date": today, "referencePrice": 180, "limitUpPrice": 198, "limitDownPrice": 162}
+        query = parse_qs(url.query)
+        data = [{"date": day, "open": int(r.Open), "high": int(r.High), "low": int(r.Low),
+                 "close": int(r.Close), "volume": int(r.Volume)}
+                for day, r in zip(index.strftime("%Y-%m-%d"), frame.itertuples(), strict=True)
+                if query["from"][0] <= day <= query["to"][0]]
+        return {"symbol": ticker, "adjusted": True, "data": data}
+
     monkeypatch.setattr(stock.yf, "Ticker", source)
+    monkeypatch.setattr(adjusted, "_get", fugle)
     stock.fetch_candles.cache_clear()
-    # 避免既有 TTL 讓本測試略過前收盤的來源驗證。
-    monkeypatch.setattr(stock, "_prev_daily_close", stock._prev_daily_close.__wrapped__)
-    raw = main.get_candles(ticker)
+    adjusted.quote.cache_clear()
+    adjusted.ticker_info.cache_clear()
+    raw = main.get_candles(ticker, "1y")
     assert len(raw["candles"]) == 80 and raw["stale_adjust"] is False
-    assert store.coverage(symbol, "1d") is not None
-    stock.fetch_candles.cache_clear()
-    again = main.get_candles(ticker)
-    assert again == raw  # SQLite 增量重疊與首抓一致。
-    assert main.get_candles(ticker, "1d", "5m")["candles"]  # 非持久化路徑。
-    if market == "上櫃":
-        assert store.rows_since(ticker + ".TW", "1d", None)[0]["close"] == 1
-    profile = stock.fetch_profile.__wrapped__(ticker)
+    assert raw["source_status"] == "fresh" and raw["limit_up"] == 198
+    assert calls == []  # 日 K 不再打 Yahoo
+    monkeypatch.setattr(stock.valuation, "valuation", lambda *a: {})
+    monkeypatch.setattr(stock.valuation, "capital", lambda *a: None)
+    stock._yahoo_info.cache_clear()
+    profile = stock.fetch_profile(ticker)
     assert profile["listed_market"] == market
-    assert profile["market_cap"] == 1
+    assert profile["analyst_count"] == 3
     # 分時也必須通過同一市場解析；其餘分時格式化仍由原函式處理。
     with patch.object(main.intraday, "fetch_intraday", return_value={"points": []}) as intraday:
         main.get_stock_intraday(ticker)
-        intraday.assert_called_once_with(symbol)
+        intraday.assert_called_once_with(ticker)
     assert calls and set(calls) == {symbol}
     output = io.StringIO()
     with patch.object(get_stock_data, "_fetch_candles", return_value=raw), \
@@ -99,12 +108,12 @@ def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, m
                                      main.get_stock_intraday, main.get_orderbook])
 def test_unknown_stock_is_404_without_network(endpoint):
     with patch.object(stock.yf, "Ticker") as source, \
-         patch.object(stock.twstock.realtime, "get") as realtime:
+         patch.object(adjusted, "_get") as fugle:
         with pytest.raises(HTTPException) as error:
             endpoint("not-a-stock")
         assert error.value.status_code == 404
         source.assert_not_called()
-        realtime.assert_not_called()
+        fugle.assert_not_called()
 
 
 def test_installed_universe_has_both_markets():

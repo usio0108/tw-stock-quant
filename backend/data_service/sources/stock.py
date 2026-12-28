@@ -2,18 +2,17 @@
 （那些是後端該做的計算，見 ARCHITECTURE.md「一、三層架構：中台 / 前端 / 後端」）。
 搬自舊 backend/api/{get_stock_data,get_stock_profile,get_orderbook}.py。
 """
-import calendar
 import logging
 import math
-from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
+from datetime import date
 
 import pandas as pd
-import twstock
 import yfinance as yf
 
+from backend.data import market_db
 from backend.data.universe import security, stock_universe, yahoo_symbol
-from backend.data_service import store
 from backend.data_service.cache import ttl_cache
+from backend.data_service.sources import adjusted, minute, valuation
 
 logger = logging.getLogger("data_service.candles")
 if not logger.handlers:  # uvicorn 不會幫 app logger 接 handler，自己接一個
@@ -23,114 +22,40 @@ if not logger.handlers:  # uvicorn 不會幫 app logger 接 handler，自己接�
     logger.setLevel(logging.INFO)
     logger.propagate = False
 
-INTRADAY_INTERVALS = {"1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h"}
-
-# 只有「歷史」K 線落地 SQLite（設計見 NOTES.md 資料層踩坑）；分鐘 K 屬即時，維持純記憶體
-PERSIST_INTERVALS = {"1d", "1wk", "1mo"}
-
-# 增量抓取時故意往回多抓的重疊根數：重疊處 close 對不上 → 除權息還原價平移了
-TAIL_OVERLAP = 5
-ADJUST_TOLERANCE = 0.001  # 相對差 >0.1% 視為平移（浮點誤差遠小於此）
+# 日/週/月 K 走 Fugle 還原日 K（sources/adjusted.py）；分鐘 K 走 sources/minute.py，不落地
+DAILY_INTERVALS = {"1d", "1wk", "1mo"}
 
 _PERIOD_MONTHS = {"1mo": 1, "3mo": 3, "6mo": 6, "1y": 12, "2y": 24, "5y": 60, "10y": 120}
-# 「首根可以比切點晚多少天」的合理上限（月線首根最多晚一個月＋緩衝）；
-# 超過就代表資料源根本沒有更早的資料（新上市股），記進 source_meta 避免反覆全抓
-_SOURCE_START_MARGIN_DAYS = {"1d": 7, "1wk": 14, "1mo": 45}
-
 # 台股慣例：紅漲綠跌（跟美股的 green-up / red-down 相反）
 STOCK_UP = "#EF5350"  # 漲：紅
 STOCK_DOWN = "#26A69A"  # 跌：綠
 
 
-def _fmt_time(ts, is_intraday: bool):
-    """Intraday → unix timestamp（假 UTC，見 get_stock_data.py 說明）; 日/週/月 → "YYYY-MM-DD"。"""
-    if is_intraday:
-        return calendar.timegm(ts.timetuple())
-    return ts.strftime("%Y-%m-%d")
-
-
-def _tick_size(price: float) -> float:
-    """TWSE 股票最小跳動單位（簡化版，足夠估算漲跌停價用）。"""
-    if price < 10:
-        return 0.01
-    if price < 50:
-        return 0.05
-    if price < 100:
-        return 0.1
-    if price < 500:
-        return 0.5
-    if price < 1000:
-        return 1.0
-    return 5.0
-
-
-def _limit_prices(prev_close: float) -> tuple[float, float]:
-    """漲跌停價估算：前收盤 ±10%，再依跳動單位取整。"""
-    raw_up = Decimal(str(prev_close)) * Decimal("1.1")
-    raw_down = Decimal(str(prev_close)) * Decimal("0.9")
-    tick_up = Decimal(str(_tick_size(float(raw_up))))
-    tick_down = Decimal(str(_tick_size(float(raw_down))))
-    limit_up = (raw_up / tick_up).to_integral_value(rounding=ROUND_FLOOR) * tick_up
-    limit_down = (raw_down / tick_down).to_integral_value(rounding=ROUND_CEILING) * tick_down
-    return float(limit_up), float(limit_down)
-
-
-def _yf_rows(ticker: str, interval: str, is_intraday: bool, **history_kwargs) -> list[dict]:
-    """打 yfinance，回傳統一的 row dicts（原始精度）。空資料回 []。"""
-    df = yf.Ticker(yahoo_symbol(ticker)).history(interval=interval, **history_kwargs)
-    # 交易日當天還沒收盤時，yfinance 會多回傳一筆 OHLC 全是 NaN 的列，留著會讓
-    # json.dumps 印出裸 NaN token，前端 JSON.parse 直接炸掉。
-    df = df.dropna(subset=["Open", "High", "Low", "Close"])
-    return [
-        {
-            "time": _fmt_time(idx, is_intraday),
-            "open": float(r["Open"]),
-            "high": float(r["High"]),
-            "low": float(r["Low"]),
-            "close": float(r["Close"]),
-            # 罕見的 Volume NaN 一律當 0：進 JSON 的裸 NaN 會炸掉前端 JSON.parse
-            "volume": int(r["Volume"]) if r["Volume"] == r["Volume"] else 0,
-        }
-        for idx, r in df.iterrows()
-    ]
-
-
-@ttl_cache(seconds=300)
-def _prev_daily_close(ticker: str) -> float | None:
-    """漲跌停價的計算基準：前一交易日收盤價。
-
-    這是「日」的概念——看 5 分線、週線、月線時，當天的漲跌停價一樣是用前一交易日
-    收盤價算的，不是用前一根 K 棒。所以這裡固定抓日線，不跟著顯示週期走。
-
-    （原本 _render() 直接拿輸出清單的 rows[-2]，等於看 5 分線時用前一根 5 分 K、
-    看月線時用上個月收盤當基準，同一支股票同一天會因為選了不同週期而顯示四種
-    不同的漲跌停價，只有日線碰巧是對的。）
-
-    抓不到就回 None，呼叫端會讓 limit_up/limit_down 也是 null——寧可不顯示，
-    也不要給一個看起來合理的錯價位。
-    """
-    rows = _yf_rows(ticker, "1d", False, period="5d")
-    if not rows:
+def _quote(ticker: str) -> dict | None:
+    try:
+        return adjusted.quote(ticker)
+    except adjusted.SourceError as error:
+        logger.warning("%s: 取不到即時報價：%s", ticker, error)
         return None
-    today = pd.Timestamp.now(tz="Asia/Taipei").strftime("%Y-%m-%d")
-    if rows[-1]["time"] == today:
-        # 最後一根是今天（盤中或今日已收盤）→ 基準是前一個交易日
-        return rows[-2]["close"] if len(rows) >= 2 else None
-    # 最後一根不是今天（週末/假日/停牌）→ 那根就是最近的完整交易日，它自己是基準
-    return rows[-1]["close"]
 
 
-def _render(rows: list[dict], prev_close: float | None, stale_adjust: bool = False,
+def _limits(ticker: str) -> dict:
+    """取不到就全部留空：寧可不顯示，也不要給一個看起來合理的錯價位。"""
+    try:
+        return adjusted.limits(ticker)
+    except adjusted.SourceError as error:
+        logger.warning("%s: 取不到漲跌停價：%s", ticker, error)
+        return {"limit_up": None, "limit_down": None, "no_price_limit": False, "limit_date": None}
+
+
+def _render(rows: list[dict], limits: dict, stale_adjust: bool = False,
             source_status: str = "fresh") -> dict:
     """row dicts → API 回傳 JSON。四捨五入到 2 位在這裡做（與舊行為一致）。
-
-    prev_close 由呼叫端傳入（前一交易日收盤價，見 _prev_daily_close），不從 rows
-    推——rows 是依 period 過濾後的顯示用清單，它的倒數第二根不一定是前一交易日。
 
     stale_adjust=True 代表偵測到除權息但重抓失敗，這批價格仍是平移前的舊還原價，
     呼叫端（尤其是回測）應該知道這件事，不要當成正確資料用。
 
-    source_status="cache_only" 代表這次 yfinance 回空，回應全來自 SQLite 庫存：價格可能
+    source_status="cache_only" 代表這次沒拿到最新資料，回應只有 SQLite 庫存：價格可能
     停在上次成功抓取的那天，呼叫端不能把「取得回應的時間」當成資料更新時間。
     """
     candles = [
@@ -151,12 +76,10 @@ def _render(rows: list[dict], prev_close: float | None, stale_adjust: bool = Fal
         }
         for r in rows
     ]
-    limit_up, limit_down = _limit_prices(prev_close) if prev_close is not None else (None, None)
     return {
         "candles": candles,
         "volume": volume,
-        "limit_up": limit_up,
-        "limit_down": limit_down,
+        **limits,
         "stale_adjust": stale_adjust,
         "source_status": source_status,
     }
@@ -164,7 +87,7 @@ def _render(rows: list[dict], prev_close: float | None, stale_adjust: bool = Fal
 
 def _period_cutoff(period: str) -> pd.Timestamp | None:
     """period 字串 → 起算日（台北時區、當日 00:00）。'max' 或看不懂的 → None（永遠全抓）。"""
-    today = pd.Timestamp.now(tz="Asia/Taipei").normalize()
+    today = pd.Timestamp(market_db.now()).normalize()
     months = _PERIOD_MONTHS.get(period)
     if months is not None:
         return today - pd.DateOffset(months=months)
@@ -186,113 +109,43 @@ def _serve_start(cutoff: pd.Timestamp, interval: str) -> str:
     return cutoff.strftime("%Y-%m-%d")
 
 
-def _front_fill_impossible(ticker: str, interval: str, cov_first: str) -> bool:
-    """庫存起點已經是資料源的最早資料 → 想要更早的也抓不到，不用白抓。"""
-    known = store.source_start(ticker, interval)
-    return known is not None and cov_first <= known
-
-
-def _maybe_record_source_start(
-    ticker: str, interval: str, period: str, cutoff: pd.Timestamp | None, first_ts: str
-) -> None:
-    """全抓後首根比切點晚太多 → 資料源沒有更早的了（新上市股），記下來。"""
-    if period == "max":
-        store.record_source_start(ticker, interval, first_ts)  # max 的首根就是最早資料，確定
-        return
-    if cutoff is None:
-        return
-    margin = pd.Timedelta(days=_SOURCE_START_MARGIN_DAYS[interval])
-    if pd.Timestamp(first_ts, tz="Asia/Taipei") > cutoff + margin:
-        store.record_source_start(ticker, interval, first_ts)
-
-
-def _fetch_candles_persistent(ticker: str, period: str, interval: str) -> dict:
-    """日/週/月 K 的三步查找：SQLite 查已存區間 → 只跟 yfinance 要缺口 → upsert 回存。
-    設計（含除權息偵測）見 NOTES.md 資料層踩坑。"""
-    yft = yahoo_symbol(ticker)
+def _fetch_candles_daily(ticker: str, period: str, interval: str) -> dict:
+    """日/週/月 K：還原日 K（庫存＋增量）＋今日報價，再聚合成顯示週期。"""
+    symbol = yahoo_symbol(ticker)  # 查無代碼在此擋下，不拿去打 Fugle
     cutoff = _period_cutoff(period)
-    start_str = _serve_start(cutoff, interval) if cutoff is not None else None
-    cov = store.coverage(yft, interval)
-    pending = store.adjustment_pending(yft, interval)
-
-    # 庫存起點已是資料源的最早資料 → 不管要多早（含 period=max）都不必全抓
-    have_all_history = cov is not None and _front_fill_impossible(yft, interval, cov[0])
-    wants_earlier = start_str is None or (cov is not None and start_str < cov[0])
-
-    if cov is None or (wants_earlier and not have_all_history):
-        # 全抓：庫是空的／要的區間比庫存更早（含首次 period=max）。直接回抓到的內容
-        # （跟改動前的行為逐 byte 一致），寫入 SQLite 是順手的副作用。
-        rows = _yf_rows(ticker, interval, False, period=period)
-        if not rows:
-            return {"error": f"No data found for {yft}"}
-        if pending and cov and (rows[0]["time"] > cov[0] or rows[-1]["time"] < cov[1]):
-            return _render(store.rows_since(yft, interval, start_str), _prev_daily_close(ticker), stale_adjust=True)
-        store.upsert(yft, interval, rows, clear_adjustment_pending=True)
-        _maybe_record_source_start(yft, interval, period, cutoff, rows[0]["time"])
-        logger.info("%s %s %s: 全抓 %d 根（%s）", yft, interval, period, len(rows),
-                    "庫空" if cov is None else "要補更早區間")
-        return _render(rows, _prev_daily_close(ticker))
-
-    # 增量：從庫存倒數第 TAIL_OVERLAP 根抓起（故意重疊，用來偵測除權息）
-    overlap_start = store.tail_ts(yft, interval, TAIL_OVERLAP)
-    new_rows = _yf_rows(ticker, interval, False, start=overlap_start)
-
-    if not new_rows:
-        # 增量請求故意往回重疊 TAIL_OVERLAP 根，非交易日也會拿回舊棒；回空就是來源異常。
-        # 保留庫存的已知品質狀態（待還原價格不能恢復為可用），並標明這次沒有新資料。
-        rows = store.rows_since(yft, interval, start_str)
-        if not rows:
-            return {"error": f"No data found for {yft}"}
-        logger.warning("%s %s: yfinance 回空，以庫存 %d 根回應", yft, interval, len(rows))
-        return _render(rows, _prev_daily_close(ticker), stale_adjust=pending, source_status="cache_only")
-
-    stored_closes = store.closes_since(yft, interval, overlap_start)
-    adjusted = any(
-        r["time"] in stored_closes
-        and stored_closes[r["time"]] != 0
-        and abs(r["close"] / stored_closes[r["time"]] - 1) > ADJUST_TOLERANCE
-        for r in new_rows
-    )
-    stale_adjust = False
-    if adjusted or pending:
-        store.mark_adjustment_pending(yft, interval)
-        fetch_candles.cache_clear()
-        # 除權息：還原價整條平移了，庫存跟新資料對不上 → 已存區間整段重抓覆寫
-        logger.info("%s %s: 重疊處 close 對不上（除權息還原），整段重抓", yft, interval)
-        full_rows = _yf_rows(ticker, interval, False, start=cov[0])
-        if full_rows and full_rows[0]["time"] <= cov[0] and full_rows[-1]["time"] >= cov[1]:
-            store.upsert(yft, interval, full_rows, clear_adjustment_pending=True)
-            fetch_candles.cache_clear()
-        else:
-            # 重抓失敗不能裝沒事：本次回應仍是平移前的舊還原價。除了記 log，回應本身
-            # 也要帶 stale_adjust 標記——只寫 server log 的話，呼叫端（含隊友的回測
-            # 系統）根本無從得知這批價格是錯的，可能拿去跑出錯的回測績效。
-            logger.warning("%s %s: 除權息整段重抓失敗（yfinance 回空），本次回應仍為舊還原價",
-                           yft, interval)
-            stale_adjust = True
-    else:
-        store.upsert(yft, interval, new_rows)
-
-    rows = store.rows_since(yft, interval, start_str)
+    start = _serve_start(cutoff, interval) if cutoff is not None else None
+    rows, stale_adjust, source_status = adjusted.load(ticker, date.fromisoformat(start) if start else None)
+    quote = _quote(ticker) if rows else None
+    if rows and not stale_adjust:  # 舊基準庫存不可接上今日的新基準價
+        rows, today_status = adjusted.with_today(rows, quote)
+        if today_status == "cache_only":
+            source_status = today_status
+    if start is not None:
+        rows = [r for r in rows if r["time"] >= start]
     if not rows:
-        return {"error": f"No data found for {yft}"}
-    logger.info("%s %s %s: 庫存命中，向 yfinance 只要了 %d 根，回 %d 根",
-                yft, interval, period, len(new_rows), len(rows))
-    return _render(rows, _prev_daily_close(ticker), stale_adjust=stale_adjust)
+        return {"error": f"No data found for {symbol}"}
+    return _render(adjusted.aggregate(rows, interval), _limits(ticker), stale_adjust, source_status)
 
 
 @ttl_cache(seconds=60)
 def fetch_candles(ticker: str, period: str, interval: str) -> dict:
     """raw OHLCV + 成交量 + 漲跌停價，不含任何技術指標。
-    日/週/月 K 走 SQLite 持久化路徑；分鐘 K 等即時資料維持「每次現抓＋記憶體 TTL」。"""
-    is_intraday = interval in INTRADAY_INTERVALS
-    if not is_intraday and interval in PERSIST_INTERVALS:
-        return _fetch_candles_persistent(ticker, period, interval)
+    日/週/月 K 走 Fugle＋market.db；分鐘 K 走 Fugle 且未還原，不落地。"""
+    if interval in DAILY_INTERVALS:
+        return _fetch_candles_daily(ticker, period, interval)
+    if interval not in minute.TIMEFRAMES:
+        return {"error": f"不支援的週期：{interval}"}
 
-    rows = _yf_rows(ticker, interval, is_intraday, period=period)
+    symbol = yahoo_symbol(ticker)  # 查無代碼在此擋下，不拿去打 Fugle
+    days = int(period[:-1]) if period.endswith("d") and period[:-1].isdigit() else None
+    cutoff = _period_cutoff(period)
+    rows, source_status = minute.load(ticker, interval, cutoff.date() if cutoff is not None else None, days)
     if not rows:
-        return {"error": f"No data found for {yahoo_symbol(ticker)}"}
-    return _render(rows, _prev_daily_close(ticker))
+        return {"error": f"No data found for {symbol}"}
+    return _render(rows, _limits(ticker), source_status=source_status)
+
+
+adjusted.on_basis_change = fetch_candles.cache_clear  # 其他週期的快取不可繼續回舊基準
 
 
 @ttl_cache(seconds=3600)
@@ -326,66 +179,68 @@ def search_stocks(query: str, limit: int = 8) -> list[dict]:
 
 
 @ttl_cache(seconds=1800)
+def _yahoo_info(symbol: str) -> dict:
+    return yf.Ticker(symbol).info
+
+
 def fetch_profile(ticker: str) -> dict:
-    """產業別/上市櫃別來自 universe.security()（本地查表），其餘來自 yfinance .info。
-    月營收與研究結果由獨立 fundamentals 入口提供。
+    """估值與股本來自交易所，52 週高低來自 Fugle，只有分析師目標價來自 yfinance。
+    各來源分開快取；任一失敗只留空自己的欄位並標 partial，下次請求會重試。
     """
     symbol = yahoo_symbol(ticker)
     code_info = security(ticker)
-    industry = code_info["industry"]
-    listed_market = code_info["market"]
+    market = code_info["market"]
+    partial = False
 
-    info = yf.Ticker(symbol).info
+    def attempt(source, *args):
+        nonlocal partial
+        try:
+            return source(*args)
+        except Exception as error:
+            partial = True
+            logger.warning("%s: 基本資料來源 %s 失敗：%s", ticker, source.__name__, error)
+            return None
+
+    values = attempt(valuation.valuation, ticker, market) or {}
+    stats = attempt(adjusted.stats, ticker) or {}
+    info = attempt(_yahoo_info, symbol) or {}
+    # 存託憑證列的是海外原股股數與外幣資本額，乘台灣股價會得到錯的市值
+    is_receipt = "存託憑證" in code_info["sec_type"]
+    shares, paid_in = (None if is_receipt else attempt(valuation.capital, ticker, market)) or (None, None)
+
+    eps, eps_period = values.get("eps"), values.get("valuation_period")
+    if eps is None:
+        eps, eps_period = (attempt(valuation.trailing_eps, ticker, shares) if shares else None) or (None, None)
 
     def numeric(key: str):
         value = info.get(key)
         if type(value) not in (int, float) or not math.isfinite(value):
             return None
-        if value == 0 and key not in ("trailingEps", "dividendYield", "numberOfAnalystOpinions"):
+        if value == 0 and key == "targetMeanPrice":
             return None
         return round(value, 2)
 
-    market_cap = numeric("marketCap")
-    shares = numeric("sharesOutstanding")
-
     return {
-        "industry": industry,
-        "listed_market": listed_market,
-        # 缺值一律 None（跟本函式其餘欄位一致）。原本回 0 會被畫面顯示成「市值 0 億」，
-        # 看起來像真的查到了一個極小的市值，而不是「查不到」。
-        "market_cap": round(market_cap / 1e8, 1) if market_cap else None,
+        "industry": code_info["industry"],
+        "listed_market": market,
+        # 缺值一律 None：回 0 會被畫面顯示成「市值 0 億」，看起來像真的查到了
+        "market_cap": round(shares * stats["close"] / 1e8, 1) if shares and stats else None,
         "shares_outstanding": round(shares / 1e8, 2) if shares else None,
-        "pe_ratio": numeric("trailingPE"),
-        "pb_ratio": numeric("priceToBook"),
-        "dividend_yield": numeric("dividendYield"),
-        "eps": numeric("trailingEps"),
-        "week52_high": numeric("fiftyTwoWeekHigh"),
-        "week52_low": numeric("fiftyTwoWeekLow"),
+        "paid_in_capital": round(paid_in / 1e8, 1) if paid_in else None,
+        **{key: values.get(key) for key in ("pe_ratio", "pb_ratio", "dividend_yield", "dividend_year",
+                                            "valuation_period", "valuation_date")},
+        "eps": eps,
+        "eps_period": eps_period,
+        "week52_high": stats.get("week52_high"),
+        "week52_low": stats.get("week52_low"),
+        "price_date": stats.get("date"),
         "analyst_target": numeric("targetMeanPrice"),
         "analyst_count": numeric("numberOfAnalystOpinions"),
+        "partial": partial,
     }
 
 
-def _levels(prices: list, volumes: list) -> list:
-    out = []
-    for p, v in zip(prices, volumes, strict=False):
-        if p == "-" or v == "-":
-            continue
-        out.append({"price": round(float(p), 2), "volume": int(v)})
-    return out
-
-
-@ttl_cache(seconds=30)
 def fetch_orderbook(ticker: str) -> dict:
-    """五檔報價：twstock.realtime 直接拿 TWSE/TPEx 的即時委買委賣，免金鑰。
-    盤前/盤後可能沒有掛單，回傳的某幾檔會是 "-"，這裡濾掉。
-    """
-    quote = twstock.realtime.get(ticker)
-    if not quote.get("success"):
-        return {"error": f"No realtime quote for {ticker}"}
-
-    rt = quote["realtime"]
-    return {
-        "asks": _levels(rt["best_ask_price"], rt["best_ask_volume"]),
-        "bids": _levels(rt["best_bid_price"], rt["best_bid_volume"]),
-    }
+    """五檔報價，與今日 K 棒共用同一份 30 秒報價快取。"""
+    quote = adjusted.quote(ticker)
+    return quote["book"] if quote else {"error": f"No realtime quote for {ticker}"}

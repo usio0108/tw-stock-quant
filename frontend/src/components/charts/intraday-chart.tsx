@@ -22,8 +22,7 @@ const SUB_H = 100
 
 export function IntradayChart({ data }: { data: IntradaySeries }) {
   const containerRef = useRef<HTMLDivElement>(null)
-  // 指數（如 ^TWII）yfinance 沒有有意義的每分鐘成交量，全部是 0；
-  // 這種情況不畫成交量子圖，畫出來也只是一條沒有意義的空白線。
+  // 整段沒有成交量就不畫子圖，畫出來也只是一條沒有意義的空白線。
   const hasVolume = data.points.some((p) => p.volume > 0)
 
   useEffect(() => {
@@ -31,7 +30,7 @@ export function IntradayChart({ data }: { data: IntradaySeries }) {
 
     const { prev_close: prevClose } = data
     const lastPrice = data.points[data.points.length - 1].price
-    // 沒有前一交易日收盤就判斷不了漲跌，用中性色，不拿今日價當基準
+    // 沒有平盤價就判斷不了漲跌，用中性色，不拿今日價當基準
     const colorFor = (price: number) =>
       prevClose == null ? NEUTRAL : price >= prevClose ? STOCK_UP : STOCK_DOWN
     const lineColor = colorFor(lastPrice)
@@ -80,15 +79,20 @@ export function IntradayChart({ data }: { data: IntradaySeries }) {
       })
     }
 
-    const avgSeries = chart.addSeries(LineSeries, {
-      color: "#F59E0B",
-      lineWidth: 1,
-      priceLineVisible: false,
-      lastValueVisible: false,
-    }, 0)
-    avgSeries.setData(data.points.map((p) => ({ time: p.time as UTCTimestamp, value: p.avg_price })))
+    // 指數沒有成交均價，不畫橘線
+    const averages = data.points.flatMap((p) =>
+      p.avg_price == null ? [] : [{ time: p.time as UTCTimestamp, value: p.avg_price }])
+    if (averages.length) {
+      const avgSeries = chart.addSeries(LineSeries, {
+        color: "#F59E0B",
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+      }, 0)
+      avgSeries.setData(averages)
+    }
 
-    // Pane 1 — 成交量（指數沒有成交量資料時不畫）
+    // Pane 1 — 成交量（指數畫的是成交金額）
     if (hasVolume) {
       const volumeSeries = chart.addSeries(HistogramSeries, {
         priceFormat: { type: "volume" },

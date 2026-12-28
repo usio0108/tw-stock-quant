@@ -35,7 +35,7 @@ uv sync
 npm --prefix frontend ci
 ```
 
-需要時複製 `.env.example` 為 `.env`，API key 均為選填；未填 token 時 FinMind 使用匿名額度，限額或來源失敗會明確回報。本機載入 token 使用 `uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 8001`；Docker Compose 會自動傳入。
+需要時複製 `.env.example` 為 `.env`，個股 K 線必須填 `FUGLE_API_KEY`（[申請](https://developer.fugle.tw)），其餘 key 選填；未填 token 時 FinMind 使用匿名額度，限額或來源失敗會明確回報。`scripts/dev.sh` 會自動載入 `.env`；單獨啟動中台使用 `uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 8001`；Docker Compose 會自動傳入。
 
 ---
 
@@ -53,7 +53,7 @@ npm --prefix frontend ci
 |------|------|------|
 | 0 | 專案初始化（Next.js + shadcn + lightweight-charts） | ✅ 完成 |
 | 1 | app 框架（側欄 + 三頁路由） | ✅ 完成 |
-| 2 | 個股分析頁 — 六層圖表（K 線＋SMA20/60、成交量＋MA5/10、RSI、MACD、KD、ATR）、指標說明、7 種時間週期、分時/基本面/籌碼面/五檔/新聞 Tabs（yfinance/twstock 拿得到的用真資料，拿不到的先 mock） | ✅ 完成 |
+| 2 | 個股分析頁 — 六層圖表（K 線＋SMA20/60、成交量＋MA5/10、RSI、MACD、KD、ATR）、指標說明、7 種時間週期、分時/基本面/籌碼面/五檔/新聞 Tabs（Fugle/yfinance/twstock 拿得到的用真資料，拿不到的先 mock） | ✅ 完成 |
 | 3 | 市場總覽頁 — 大盤/國際指數（真資料）、三大法人/市場廣度/排行榜/期貨/新聞（mock，待 Phase 1/4/5/6 後端） | ✅ 完成 |
 | 4 | 每週選股結果頁 — 可排序表格、投組配置圓餅圖、CSV 下載（mock 資料） | ✅ 完成 |
 | 5 | 收尾細節 — 深色主題寫死（拿掉 `next-themes`，本來就沒有亮色 variant）、Sidebar 響應式（手機底部 nav／平板 icon bar／桌面完整版）、375px 版面修正、圖表縮放下限（不能縮出資料範圍外）、日期時間格式統一成 `zh-TW`、紅漲綠跌色彩審查；後續 UI/UX 無障礙稽核——對比度修正、觸控目標放大到 44px、aria-label／aria-sort、補回 emerald 品牌強調色 | ✅ 完成 |
@@ -128,6 +128,13 @@ docker compose -p tw-stock-quant exec -T frontend python - < scripts/check_deplo
 快取鍵依市場選擇上市 `.TW`、上櫃 `.TWO`。搜尋與選股清單只含一般股票，已知 ETF
 仍可直接查詢；查無代碼或市場不支援時回 404，不猜後綴。新掛牌在下一次同步後出現。
 
+同一服務接著把兩個市場最近 14 天的官方未還原日行情存進 `daily_prices_raw` 表，
+目前圖表與指標尚未讀取這張表。要回補更早的日期，執行：
+
+```bash
+uv run python -m backend.data.daily_prices_sync --from 2026-10-01 --to 2026-10-31
+```
+
 ```bash
 uv run python -m backend.data.universe
 ```
@@ -164,11 +171,12 @@ uv run python -m backend.data.universe
 
 | 工具 | 用途 |
 |------|------|
-| [twstock](https://github.com/mlouielu/twstock) | 台股歷史 OHLCV、即時報價 |
+| [twstock](https://github.com/mlouielu/twstock) | 股票清單備援 |
 | [FinMind](https://finmind.github.io/) | 三大法人、融資券、財務報表 |
 | [CasualMarket](https://github.com/sacahan/CasualMarket) | 選用 MCP 研究工具；執行期基本面資料改由 FinMind 取得 |
 | TWSE OpenAPI | 漲跌家數、官方行情 |
-| yfinance | USD/TWD 匯率、美債殖利率 |
+| Fugle | 還原日 K、分鐘 K、報價、五檔、漲跌停價 |
+| yfinance | 指數、USD/TWD 匯率、美債殖利率 |
 | data.gov.tw | 台灣景氣燈號 |
 
 ---

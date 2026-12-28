@@ -1,7 +1,12 @@
-"""大盤 + 國際指數，全部來自 yfinance，免金鑰。搬自舊 backend/api/get_market_indices.py。"""
+"""大盤（Fugle）＋國際指數（yfinance）。"""
+import logging
+
 import yfinance as yf
 
 from backend.data_service.cache import ttl_cache
+from backend.data_service.sources import adjusted
+
+logger = logging.getLogger("data_service.candles")  # handler 由 stock.py 接上
 
 GLOBAL_INDICES = [
     ("道瓊工業", "^DJI"),
@@ -27,17 +32,37 @@ def _quote(symbol: str) -> dict | None:
     }
 
 
+def _taiwan_quote(symbol: str) -> dict | None:
+    """Fugle 指數報價；開盤前還沒有點位時回 None。"""
+    payload = adjusted._get(f"intraday/quote/{symbol}")
+    if payload is None or "closePrice" not in payload:
+        return None
+    last, prev = float(payload["closePrice"]), float(payload["previousClose"])
+    return {
+        "value": round(last, 2),
+        "change": round(last - prev, 2),
+        "change_pct": round((last - prev) / prev * 100, 2),
+        "quoted_at": adjusted.quoted_at(payload),
+    }
+
+
+def _attempt(source, symbol: str) -> dict | None:
+    """單一指數失敗只留空自己，不拖垮其他指數。"""
+    try:
+        return source(symbol)
+    except Exception as error:
+        logger.warning("指數 %s 取得失敗：%s", symbol, error)
+        return None
+
+
 @ttl_cache(seconds=30)
 def fetch_market_indices() -> dict:
-    # 櫃買指數：yfinance 的 ^TWOII 已查不到資料（2026-07-29 實測 ^TWOII/^TWO/^TPEX
-    # 全部回 0 筆），所以 otc 目前一律是 None，前端會顯示「—」。要拿到真的櫃買指數
-    # 得另找來源（TPEx OpenAPI），見 todo.md。
     return {
-        "taiex": _quote("^TWII"),
-        "otc": _quote("^TWOII"),
+        "taiex": _attempt(_taiwan_quote, "IX0001"),
+        "otc": _attempt(_taiwan_quote, "IX0043"),
         "global": [
-            {"name": name, **{k: v for k, v in (q or {}).items() if k != "change"}}
+            {"name": name, **{k: v for k, v in q.items() if k != "change"}}
             for name, symbol in GLOBAL_INDICES
-            if (q := _quote(symbol)) is not None
+            if (q := _attempt(_quote, symbol)) is not None
         ],
     }
