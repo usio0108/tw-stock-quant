@@ -39,7 +39,7 @@ tw-stock-quant/
 │   ├── indicators/           # 共用數值指標、TA-Lib K 線型態、fundamental.py
 │   └── data_service/         # FastAPI raw 資料 API
 │       ├── main.py
-│       ├── sources/          # Fugle（adjusted.py、minute.py）／yfinance／twstock／FinMind（fundamental.py）／官方年度財報
+│       ├── sources/          # Fugle（adjusted.py、minute.py）／官方估值（valuation.py）／yfinance／twstock／FinMind（fundamental.py）／官方年度財報
 │       ├── cache.py          # 記憶體 TTL
 │       └── store.py          # SQLite 歷史 K 線
 ├── data/                     # 執行期資料，data/cache.db 保留既有位置（gitignored）
@@ -215,8 +215,7 @@ scorer.py（四層加權評分）
 | `securities`（✅ 已上線於 market.db，欄位見上表） | ticker | 以 active／last_seen_on 取代 delisted_on | — |
 | `daily_prices_raw`（✅ 已上線於 market.db，欄位見上表） | ticker, trade_date | 官方未還原日行情 | — |
 | `daily_prices_adjusted`（✅ 已上線於 market.db，欄位見上表） | ticker, trade_date | Fugle 還原日 K | — |
-| `valuation_daily` | ticker, trade_date, source | pe, pb, dividend_yield_pct, financial_period | S05 |
-| `share_capital` | ticker, as_of | issued_shares, paid_in_capital_twd | S05 |
+| `valuation_daily` | ticker, trade_date, source | pe, pb, dividend_yield_pct, financial_period；個股頁已直接用整批快取，等選股需要歷史時再建 | — |
 | `financial_items`（長表） | ticker, statement, period_end, period_type, item, source | value, scope, published_on；period_type 分 Q／YTD／FY | S10–S12 |
 | `monthly_revenue` | ticker, revenue_month, source | revenue_twd, published_on（所屬月≠公告日） | S13 |
 | `dividends` | — | fiscal_year, 現金／股票股利, 除權息日, 發放日, raw_json | S14 |
@@ -256,7 +255,9 @@ backend/
 | 櫃買指數 | ⬜ 無資料源 | yfinance `^TWOII` 已查不到（2026-07-29 實測 `^TWOII`／`^TWO`／`^TPEX` 全回 0 筆）。中台回 `null`、UI 顯示「—」，不捏造 0；要接真的得另找 TPEx OpenAPI |
 | 個股／大盤分時走勢（今日 1 分 K） | ✅ 真實 | yfinance `period=1d interval=1m` |
 | 個股 K 線（7 種週期） | ✅ 真實 | 中台 ← Fugle；日／週／月為還原價，分鐘線未還原 |
-| 個股 PE／PB／殖利率／市值／EPS／52 週高低／目標價 | ✅ 真實 | yfinance `Ticker.info` |
+| 個股 PE／PB／殖利率／發行股數 | ✅ 真實 | 中台 ← 證交所／櫃買中心整批資料 |
+| 市值、52 週高低 | ✅ 真實 | 官方股數 × Fugle 收盤；Fugle 統計 |
+| 近 12 個月 EPS、分析師目標價 | ✅ 真實 | yfinance `Ticker.info` |
 | 產業別、上市／上櫃 | ✅ 真實 | market.db（證交所 ISIN 清單），無資料時退回 twstock 本地查表 |
 | 五檔報價 | ✅ 真實 | `twstock.realtime.get()`（盤後 asks／bids 可能空陣列） |
 | 漲跌停價 | ✅ 真實 | 中台 ← Fugle 個股資料（交易所數字） |

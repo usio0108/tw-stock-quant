@@ -3,8 +3,8 @@ import type { StockProfile } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-// 真實資料（中台 /stocks/{ticker}/profile）：產業別/上市櫃別來自 twstock，本益比/
-// 股價淨值比/殖利率/市值/股本來自 yfinance .info；月營收改由 fundamentals 研究入口取得。
+// 真實資料（中台 /stocks/{ticker}/profile）：估值與股數來自交易所，52 週高低來自 Fugle，
+// EPS 與分析師目標價來自 yfinance；月營收改由 fundamentals 研究入口取得。
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ ticker: string }> }

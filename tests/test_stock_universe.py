@@ -54,7 +54,7 @@ def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, m
     frame = pd.DataFrame({"Open": range(100, 180), "High": range(102, 182),
                           "Low": range(99, 179), "Close": range(101, 181),
                           "Volume": [1000] * 80}, index=index)
-    client = SimpleNamespace(history=lambda **kwargs: frame, info={"marketCap": 100_000_000})
+    client = SimpleNamespace(history=lambda **kwargs: frame, info={"trailingEps": 2.5})
     calls = []
 
     def source(name):
@@ -83,9 +83,12 @@ def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, m
     assert len(raw["candles"]) == 80 and raw["stale_adjust"] is False
     assert raw["source_status"] == "fresh" and raw["limit_up"] == 198
     assert calls == []  # 日 K 不再打 Yahoo
-    profile = stock.fetch_profile.__wrapped__(ticker)
+    monkeypatch.setattr(stock.valuation, "valuation", lambda *a: {})
+    monkeypatch.setattr(stock.valuation, "capital", lambda *a: None)
+    stock._yahoo_info.cache_clear()
+    profile = stock.fetch_profile(ticker)
     assert profile["listed_market"] == market
-    assert profile["market_cap"] == 1
+    assert profile["eps"] == 2.5
     # 分時也必須通過同一市場解析；其餘分時格式化仍由原函式處理。
     with patch.object(main.intraday, "fetch_intraday", return_value={"points": []}) as intraday:
         main.get_stock_intraday(ticker)

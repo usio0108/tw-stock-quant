@@ -225,6 +225,21 @@ def limits(ticker: str) -> dict:
         raise SourceError(f"Fugle 漲跌停回應格式異常：{ticker}") from error
 
 
+@ttl_cache(seconds=1800)
+def stats(ticker: str) -> dict | None:
+    """最近交易日收盤與 52 週高低（都是未還原價，盤中高低）；查無代碼回 None。"""
+    payload = _get(f"historical/stats/{ticker}")
+    if payload is None:
+        return None
+    try:
+        if payload["symbol"] != ticker:
+            raise ValueError("代碼不符")
+        return {"date": date.fromisoformat(payload["date"]).isoformat(), "close": _price(payload["closePrice"]),
+                "week52_high": _price(payload["week52High"]), "week52_low": _price(payload["week52Low"])}
+    except (KeyError, TypeError, ValueError, ArithmeticError) as error:
+        raise SourceError(f"Fugle 統計回應格式異常：{ticker}") from error
+
+
 def with_today(rows: list[dict], quote: dict | None) -> tuple[list[dict], str]:
     """歷史還沒有今天時用報價補今日 K 棒。回 (rows, source_status)。"""
     if quote is None:

@@ -13,7 +13,7 @@ import yfinance as yf
 from backend.data import market_db
 from backend.data.universe import security, stock_universe, yahoo_symbol
 from backend.data_service.cache import ttl_cache
-from backend.data_service.sources import adjusted, minute
+from backend.data_service.sources import adjusted, minute, valuation
 
 logger = logging.getLogger("data_service.candles")
 if not logger.handlers:  # uvicorn 不會幫 app logger 接 handler，自己接一個
@@ -180,43 +180,59 @@ def search_stocks(query: str, limit: int = 8) -> list[dict]:
 
 
 @ttl_cache(seconds=1800)
+def _yahoo_info(symbol: str) -> dict:
+    return yf.Ticker(symbol).info
+
+
 def fetch_profile(ticker: str) -> dict:
-    """產業別/上市櫃別來自 universe.security()（本地查表），其餘來自 yfinance .info。
-    月營收與研究結果由獨立 fundamentals 入口提供。
+    """估值與股本來自交易所，52 週高低來自 Fugle，EPS 與分析師目標價來自 yfinance。
+    各來源分開快取；任一失敗只留空自己的欄位並標 partial，下次請求會重試。
     """
     symbol = yahoo_symbol(ticker)
     code_info = security(ticker)
-    industry = code_info["industry"]
-    listed_market = code_info["market"]
+    market = code_info["market"]
+    partial = False
 
-    info = yf.Ticker(symbol).info
+    def attempt(source, *args):
+        nonlocal partial
+        try:
+            return source(*args)
+        except Exception as error:
+            partial = True
+            logger.warning("%s: 基本資料來源 %s 失敗：%s", ticker, source.__name__, error)
+            return None
+
+    values = attempt(valuation.valuation, ticker, market) or {}
+    stats = attempt(adjusted.stats, ticker) or {}
+    info = attempt(_yahoo_info, symbol) or {}
+    # 存託憑證列的是海外原股股數與外幣資本額，乘台灣股價會得到錯的市值
+    is_receipt = "存託憑證" in code_info["sec_type"]
+    shares, paid_in = (None if is_receipt else attempt(valuation.capital, ticker, market)) or (None, None)
 
     def numeric(key: str):
         value = info.get(key)
         if type(value) not in (int, float) or not math.isfinite(value):
             return None
-        if value == 0 and key not in ("trailingEps", "dividendYield", "numberOfAnalystOpinions"):
+        if value == 0 and key == "targetMeanPrice":
             return None
         return round(value, 2)
 
-    market_cap = numeric("marketCap")
-    shares = numeric("sharesOutstanding")
-
     return {
-        "industry": industry,
-        "listed_market": listed_market,
-        # 缺值一律 None（跟本函式其餘欄位一致）。原本回 0 會被畫面顯示成「市值 0 億」，
-        # 看起來像真的查到了一個極小的市值，而不是「查不到」。
-        "market_cap": round(market_cap / 1e8, 1) if market_cap else None,
+        "industry": code_info["industry"],
+        "listed_market": market,
+        # 缺值一律 None：回 0 會被畫面顯示成「市值 0 億」，看起來像真的查到了
+        "market_cap": round(shares * stats["close"] / 1e8, 1) if shares and stats else None,
         "shares_outstanding": round(shares / 1e8, 2) if shares else None,
-        "pe_ratio": numeric("trailingPE"),
-        "pb_ratio": numeric("priceToBook"),
-        "dividend_yield": numeric("dividendYield"),
+        "paid_in_capital": round(paid_in / 1e8, 1) if paid_in else None,
+        **{key: values.get(key) for key in ("pe_ratio", "pb_ratio", "dividend_yield", "dividend_year",
+                                            "valuation_period", "valuation_date")},
         "eps": numeric("trailingEps"),
-        "week52_high": numeric("fiftyTwoWeekHigh"),
-        "week52_low": numeric("fiftyTwoWeekLow"),
+        "week52_high": stats.get("week52_high"),
+        "week52_low": stats.get("week52_low"),
+        "price_date": stats.get("date"),
         "analyst_target": numeric("targetMeanPrice"),
         "analyst_count": numeric("numberOfAnalystOpinions"),
+        "partial": partial,
     }
 
 

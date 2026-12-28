@@ -18,7 +18,7 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | GET | `/health` | 存活檢查 | — |
 | GET | `/stocks/search?q=` | 依代碼前綴或名稱關鍵字搜尋股票（只回一般股票，排除權證/ETF），回 `[{ticker, name}]` | 3600s |
 | GET | `/stocks/{ticker}/candles?period=&interval=` | raw OHLCV + 成交量 + 漲跌停價（不含技術指標） | 60s |
-| GET | `/stocks/{ticker}/profile` | 產業別/上市櫃別/本益比/股價淨值比/殖利率/EPS/52週高低/市值/股本/分析師目標價 | 1800s |
+| GET | `/stocks/{ticker}/profile` | 產業別/上市櫃別/本益比/股價淨值比/殖利率（附財報季度與日期）/發行股數/資本額/市值/52週高低/EPS/分析師目標價；`partial: true` 代表有來源失敗 | 1800s，公司基本資料 6 小時 |
 | GET | `/stocks/{ticker}/fundamentals?dataset=&start_date=&end_date=` | FinMind 原始損益／資產負債／現金流／月營收／股利；各次查一類 | 1800s |
 | GET | `/stocks/{ticker}/orderbook` | 五檔委買委賣 | 30s |
 | GET | `/stocks/{ticker}/intraday` | 今日 1 分鐘分時走勢 | 30s |

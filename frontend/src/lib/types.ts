@@ -178,7 +178,7 @@ export interface StockData {
 }
 
 // ─── /api/stock/[ticker]/profile ────────────────────────────────────────────────
-// [真實] 產業別/上市櫃別來自 twstock；本益比/股價淨值比/殖利率/市值/股本來自 yfinance .info
+// [真實] 產業別/上市櫃別來自 twstock；本益比/股價淨值比/殖利率/股數來自交易所，52 週高低來自 Fugle，EPS/目標價來自 yfinance
 // 月營收另由 /api/stock/[ticker]/fundamentals 回傳計算層結果。
 
 export interface MonthlyRevenue {
@@ -191,16 +191,22 @@ export interface StockProfile {
   industry: string // twstock group
   listed_market: "上市" | "上櫃"
   // 缺值一律 null；有效零 EPS／零殖利率保留 0。
-  market_cap: number | null // 億元
-  shares_outstanding: number | null // 億股
+  market_cap: number | null // 億元，發行股數 × price_date 收盤價
+  shares_outstanding: number | null // 已發行普通股數，億股
+  paid_in_capital: number | null // 實收資本額，億元
   pe_ratio: number | null
   pb_ratio: number | null
   dividend_yield: number | null // %
+  dividend_year: number | null // 殖利率採用的股利所屬年度（西元）
+  valuation_period: string | null // 本益比／淨值比採用的財報，例如 2026Q3
+  valuation_date: string | null // 本益比／淨值比／殖利率的行情日期 YYYY-MM-DD
   eps: number | null // 每股盈餘（近 12 個月）
   week52_high: number | null
   week52_low: number | null
+  price_date: string | null // 市值與 52 週高低的行情日期 YYYY-MM-DD
   analyst_target: number | null // 分析師平均目標價
   analyst_count: number | null // 提供目標價的分析師人數
+  partial: boolean // true＝至少一個來源這次失敗，空欄位可能是暫時取不到
 }
 
 export type FundamentalStatus = "calculated_unverified" | "incomplete" | "pending_update" | "needs_review" | "insufficient_data" | "invalid_data" | "missing_data" | "source_error" | "service_outdated" | "unverified"

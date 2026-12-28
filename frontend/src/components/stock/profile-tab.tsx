@@ -50,28 +50,37 @@ function ProfileSummary({ ticker }: { ticker: string }) {
     )
   }
 
+  const reportBasis = data.valuation_period && data.valuation_date
+    ? `${data.valuation_period} 財報・${data.valuation_date.slice(5)}` : undefined
+
   return (
     <div className="space-y-4">
+      {data.partial && (
+        <p role="status" className="text-xs text-amber-400">部分資料來源暫時無回應，顯示「—」的欄位可能不是真的沒有資料。</p>
+      )}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard
           label="本益比（PE）"
           value={data.pe_ratio != null ? data.pe_ratio.toFixed(1) : "—"}
-          hint="股價 ÷ 每股盈餘，數字越低代表用越便宜的價格買到獲利"
+          sub={reportBasis}
+          hint="股價 ÷ 最近四季每股盈餘，數字越低代表用越便宜的價格買到獲利；虧損公司沒有本益比"
         />
         <StatCard
           label="股價淨值比（PB）"
           value={data.pb_ratio != null ? data.pb_ratio.toFixed(2) : "—"}
+          sub={reportBasis}
           hint="股價 ÷ 每股淨值，PB < 1 代表股價低於公司帳面價值"
         />
         <StatCard
           label="殖利率"
           value={data.dividend_yield != null ? `${data.dividend_yield.toFixed(2)}%` : "—"}
-          hint="股息 ÷ 股價，數字越高代表領股息的報酬率越高"
+          sub={data.dividend_year != null ? `${data.dividend_year} 年度股利` : undefined}
+          hint="已公告的年度股利（含盈餘配股）÷ 股價，股利是過去的，不保證未來照發"
         />
         <StatCard
           label="每股盈餘（近 12 個月）"
           value={data.eps != null ? data.eps.toFixed(2) : "—"}
-          hint="近 12 個月公司每股賺多少錢，是本益比的計算基礎"
+          hint="近 12 個月公司每股賺多少錢；來源是 Yahoo，與交易所本益比的計算可能略有不同"
         />
         <StatCard
           label="52 週高低"
@@ -82,12 +91,14 @@ function ProfileSummary({ ticker }: { ticker: string }) {
         <StatCard
           label="市值"
           value={data.market_cap != null ? `${data.market_cap.toLocaleString()} 億` : "—"}
+          sub={data.price_date ? `${data.price_date.slice(5)} 收盤` : undefined}
           hint="公司現在市場上值多少錢，數字越大通常代表越穩定、波動較小"
         />
         <StatCard
-          label="股本"
+          label="發行股數"
           value={data.shares_outstanding != null ? `${data.shares_outstanding.toFixed(2)} 億股` : "—"}
-          hint="公司發行的股票總數，股本越大、股價要上漲所需資金越多"
+          sub={data.paid_in_capital != null ? `實收資本額 ${data.paid_in_capital.toLocaleString()} 億元` : undefined}
+          hint="公司已發行的普通股總數，股數越多、股價要上漲所需資金越多"
         />
         <StatCard
           label="產業別 / 上市櫃"
@@ -99,7 +110,7 @@ function ProfileSummary({ ticker }: { ticker: string }) {
           label="分析師目標價"
           value={data.analyst_target != null ? data.analyst_target.toLocaleString() : "—"}
           sub={data.analyst_count != null ? `${data.analyst_count} 位分析師` : undefined}
-          hint="華爾街分析師對股價的平均預期，僅供參考、不是保證"
+          hint="分析師對股價的平均預期，僅供參考、不是保證"
         />
       </div>
 
