@@ -87,7 +87,6 @@
 人工參考保留在 `reviewed_announcement`；`latest_announcement` 合併人工與自動公告，僅採公告日不晚於查詢迄日的期間。
 來源落後時標示 `pending_update`；追上公告仍為未全面驗證，`can_screen` 不會變成 true。
 業績摘要不等同完整核閱財報，不替換原始數值、null 或人工科目參考；此新聞視窗沒有歷史完整性保證。
-離線解析與品質檢查可執行 `uv run python -m scripts.check_announcements`。
 
 新增來源與限制：
 
@@ -101,7 +100,7 @@
 
 驗證界線：parent 已實際確認 AUO 兩類來源及 Innolux API 成功回應；Innolux Q2 正文亦確認 3481.TW。GWC 官方列表約 3.40 MB、兩篇正文約 3.36 MB，超出舊 2 MB 上限；parent 已證實讀取上限 4,000,000 bytes 時既有 parser 可辨識 Q2 2026-06-30（2026-08-04 公布）及 September 2026（2026-10-07 公布）。GWC Q1 正文寫法與 Q2 不同（「GlobalWafers held its board meeting … first quarter ended on March 31, 2026」，無 (6488) 字樣）；確認規則接受兩種寫法，但須同一句內、季別序數與期間一致，SAS 主詞不算。離線 checker 驗證 API／HTML 解析、欄位型別、白名單、錯公司／來源／期間／季別、公告截止日、null／missing、source_error 與讀取大小邊界。
 
-2026-10-22 驗證：`uv run pytest`（152 passed）與 `uv run python -m scripts.check_announcements` 通過；實際 `fetch_announcements` 對 2330／2409／6488／3481 的財報及月營收八組皆 available、`can_screen` 均為 false。6488 財報取得 2026-06-30（08-04 公布）與 2026-03-31（05-05 公布）；3481 財報取得 2026-06-30（08-14）與 2026-03-31（05-11），月營收 2026-06～09（最新 10-12 公布）。
+2026-10-22 驗證：`uv run pytest`（152 passed）與 當時的離線檢查腳本 `scripts/check_announcements.py`（2026-12-28 移除）通過；實際 `fetch_announcements` 對 2330／2409／6488／3481 的財報及月營收八組皆 available、`can_screen` 均為 false。6488 財報取得 2026-06-30（08-04 公布）與 2026-03-31（05-05 公布）；3481 財報取得 2026-06-30（08-14）與 2026-03-31（05-11），月營收 2026-06～09（最新 10-12 公布）。
 
 ## 計算層品質檢查
 

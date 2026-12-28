@@ -91,10 +91,9 @@ Server 上建置 image 成功後才替換容器；健康檢查失敗不會自動
 cd /mnt/ssd/self-proj/tw-stock-quant
 docker compose -p tw-stock-quant ps
 docker compose -p tw-stock-quant logs --tail 100
-docker compose -p tw-stock-quant exec -T frontend python - < scripts/check_deployment.py
 ```
 
-最後一個檢查會抓上市 2330 與上櫃 6488 的搜尋、K 線／指標與基本面市場別，需兩市場來源都可達，只在需要驗證外部來源時手動跑。它不取代離線 CI，也不代表已掃描所有股票。
+部署後手動打開上市 2330 與上櫃 6488，確認搜尋、K 線與基本面都有資料；容器健康檢查不會驗證外部行情來源。
 
 清單與市場解析可在根目錄離線驗證：
 

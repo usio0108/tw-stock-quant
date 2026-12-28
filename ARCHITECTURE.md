@@ -44,7 +44,7 @@ tw-stock-quant/
 │       └── store.py          # SQLite 歷史 K 線
 ├── data/                     # 執行期資料，data/cache.db 保留既有位置（gitignored）
 ├── tests/                    # 指標數值、離線合約、品質阻擋與資料位置驗證
-├── scripts/                  # 本機啟動及部署 smoke check
+├── scripts/                  # 本機啟動
 ├── docs/                     # MAINTAINERS.md、stock-data-audit.md、reference/
 ├── .github/workflows/        # CI 與 self-hosted runner 部署
 ├── Dockerfile

@@ -117,12 +117,6 @@ SSH tunnel 或 HTTPS reverse proxy。SQLite 存於 `stock-data` volume，`down -
 所有 push 都跑雲端 CI；main 通過後，由 server 的 `tw-stock` self-hosted runner
 部署到 `/mnt/ssd/self-proj/tw-stock-quant`。設定與驗收見 [MAINTAINERS.md](docs/MAINTAINERS.md)。
 
-```bash
-docker compose -p tw-stock-quant exec -T frontend python - < scripts/check_deployment.py
-```
-
-此選用的完整檢查需要連到真實行情來源。
-
 股票清單與市場代碼共用同一份清單：證交所 ISIN 上市／上櫃清單由 `securities-sync` 服務每日同步到
 永久 SQLite 檔 `data/market.db`，該表沒資料時才退回已安裝的 `twstock.codes` 快照。K 線、分時、基本面與 SQLite
 快取鍵依市場選擇上市 `.TW`、上櫃 `.TWO`。搜尋與選股清單只含一般股票，已知 ETF
@@ -140,8 +134,7 @@ uv run python -m backend.data.universe
 ```
 
 此離線指令印出上市／上櫃檔數；Python 可呼叫 `backend.data.universe.stock_universe()`，
-取得按代碼排序的 `ticker`、`name`、`market`、`symbol` 記錄。真實部署 smoke check
-涵蓋上市 2330 與上櫃 6488；批次掃描尚未實作。
+取得按代碼排序的 `ticker`、`name`、`market`、`symbol` 記錄。批次掃描尚未實作。
 
 ---
 

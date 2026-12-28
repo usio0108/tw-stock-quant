@@ -124,12 +124,6 @@ All pushes run cloud CI. Successful main runs deploy through the server's
 self-hosted runner labelled `tw-stock`, at `/mnt/ssd/self-proj/tw-stock-quant`.
 See [MAINTAINERS.md](docs/MAINTAINERS.md) for setup and verification.
 
-```bash
-docker compose -p tw-stock-quant exec -T frontend python - < scripts/check_deployment.py
-```
-
-This optional full smoke check requires a reachable market data source.
-
 The stock universe and market suffix resolver share one list: the official TWSE ISIN
 lists (listed and OTC) synced daily by the `securities-sync` service into the permanent
 SQLite file `data/market.db`, falling back to the installed `twstock.codes` snapshot
@@ -152,8 +146,8 @@ uv run python -m backend.data.universe
 
 This offline command prints the listed/OTC counts. Python callers can use
 `stock_universe()` from `backend.data.universe` to obtain sorted
-`ticker`, `name`, `market` and `symbol` records. The live deployment smoke check
-covers both 2330 (TWSE) and 6488 (TPEX); bulk scanning is a later step.
+`ticker`, `name`, `market` and `symbol` records.
+Bulk scanning is a later step.
 
 ---
 
