@@ -115,7 +115,6 @@ docker compose exec -T securities-sync python -m backend.data.daily_prices_sync 
 
 中斷後重跑同一指令即可，已定案的日期會略過。輸出 `status` 為 `error` 時看 `errors` 與 `fetch_log`；某市場連續失敗 3 次會停止請求，稍後再重跑。
 
-上櫃來源支援不等於已補齊櫃買指數 `^TWOII`，後者仍是獨立資料來源待辦。
 不要使用 `down -v`，它會刪除正式 SQLite volume。
 可在 Actions → Test and deploy stock dashboard → Run workflow 選 main 手動重跑。
 CI／部署是否可用以 GitHub 實際執行結果為準；workflow 推送成功不代表 server 已部署。

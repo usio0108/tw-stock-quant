@@ -32,12 +32,13 @@ export interface MarketOverviewData {
 }
 
 // ─── /api/market/indices ────────────────────────────────────────────────────────
-// [真實] yfinance：^TWII（加權）、^TWOII（櫃買）、道瓊/那斯達克/日經/上證，免金鑰，現在就是真資料
+// [真實] Fugle：加權、櫃買；yfinance：道瓊/那斯達克/日經/上證
 
 export interface IndexQuote {
   value: number
   change: number
   change_pct: number
+  quoted_at: string | null // 來源報價時間，ISO +08:00
 }
 
 export interface GlobalIndex {
@@ -48,7 +49,7 @@ export interface GlobalIndex {
 
 export interface MarketIndicesData {
   taiex: IndexQuote | null // 加權指數（^TWII）
-  // 櫃買指數：yfinance 的 ^TWOII 已查不到資料，目前一律是 null，UI 顯示「—」。
+  // 取不到或開盤前還沒有點位時為 null，UI 顯示「—」。
   // 拿不到就回 null，不捏造 0——見 NOTES.md「資料誠實三條規則」。
   otc: IndexQuote | null
   global: GlobalIndex[]

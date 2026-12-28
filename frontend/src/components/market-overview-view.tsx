@@ -12,8 +12,8 @@ import { FuturesCard } from "@/components/market/futures-card"
 import { RankingsSection } from "@/components/market/rankings-section"
 import { MarketNewsSection } from "@/components/market/news-section"
 import { MockBadge } from "@/components/mock-badge"
-import type { BusinessCycleLight, MarketIndicesData, MarketOverviewData } from "@/lib/types"
-import { formatDateTime } from "@/lib/utils"
+import type { BusinessCycleLight, IndexQuote, MarketIndicesData, MarketOverviewData } from "@/lib/types"
+import { formatDateTime, formatTimeShort } from "@/lib/utils"
 
 // 國發會官方景氣對策信號燈的 5 色分級，跟頁面其他地方的「紅漲綠跌」是不同的顏色系統
 // （紅燈＝過熱，不等於「漲」；綠燈＝穩定，不等於「跌」），所以用色點而不是文字顏色，
@@ -38,6 +38,10 @@ const BREADTH_ITEMS: Array<{ key: keyof MarketOverviewData["breadth"]; label: st
   { key: "limit_up", label: "漲停家數" },
   { key: "limit_down", label: "跌停家數" },
 ]
+
+function quoteTime(quote: IndexQuote | null) {
+  return quote?.quoted_at ? `（報價 ${formatTimeShort(quote.quoted_at)}）` : ""
+}
 
 export function MarketOverviewView() {
   const [data, setData] = useState<MarketOverviewData | null>(null)
@@ -139,7 +143,7 @@ export function MarketOverviewView() {
               valueClassName={
                 indices.taiex ? (indices.taiex.change >= 0 ? "text-red-400" : "text-emerald-400") : "text-zinc-500"
               }
-              hint="台股大盤的整體溫度計，反映上市公司平均表現"
+              hint={`台股大盤的整體溫度計，反映上市公司平均表現${quoteTime(indices.taiex)}`}
             />
             <StatCard
               label="櫃買指數"
@@ -147,12 +151,12 @@ export function MarketOverviewView() {
               sub={
                 indices.otc
                   ? `${fmtChange(indices.otc.change)} (${fmtChange(indices.otc.change_pct)}%)`
-                  : "暫無資料來源"
+                  : "暫時取不到資料"
               }
               valueClassName={
                 indices.otc ? (indices.otc.change >= 0 ? "text-red-400" : "text-emerald-400") : "text-zinc-500"
               }
-              hint="上櫃公司（規模通常較小）的大盤指數。yfinance 已查不到櫃買指數，正在找替代來源，所以這裡先留白而不是給你一個假數字"
+              hint={`上櫃公司的大盤指數，公司規模通常較小、波動較大${quoteTime(indices.otc)}`}
             />
             <StatCard
               label="景氣燈號"

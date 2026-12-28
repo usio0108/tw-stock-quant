@@ -187,15 +187,19 @@ def load(ticker: str, start: date | None) -> tuple[list[dict], bool, str]:
         return _rows(ticker), stale, status
 
 
+def quoted_at(payload: dict) -> str | None:
+    """來源報價時間（微秒）→ 台北時間 ISO 字串。"""
+    updated = payload.get("lastUpdated")
+    return datetime.fromtimestamp(updated / 1e6, market_db.now().tzinfo).isoformat(timespec="seconds") if updated else None
+
+
 def _book(payload: dict) -> dict:
     """五檔；空的一側代表沒有掛單（例如漲停鎖住時沒有委賣）。數量單位是張。"""
-    updated = payload.get("lastUpdated")  # 微秒
     return {
         # 價格 0 是市價委託，不是零元
         **{side: [{"price": _price(level["price"]) or None, "volume": int(level["size"])}
                   for level in payload.get(side) or []] for side in ("asks", "bids")},
-        "quoted_at": datetime.fromtimestamp(updated / 1e6, market_db.now().tzinfo).isoformat(timespec="seconds")
-        if updated else None,
+        "quoted_at": quoted_at(payload),
         "is_trial": payload.get("isTrial") is True,
         "is_close": payload.get("isClose") is True,
     }

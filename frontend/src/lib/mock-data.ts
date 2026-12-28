@@ -10,7 +10,7 @@ import type {
 // 建皮期間用的假資料，形狀對齊各 interface（見 types.ts 開頭說明，每個 interface
 // 上方都標註哪些欄位現在是真資料、哪些是 mock）。
 
-// 加權指數/櫃買指數已搬到 /api/market/indices（yfinance 真資料），這裡只剩還沒接後端的部分。
+// 加權指數/櫃買指數已搬到 /api/market/indices（真資料），這裡只剩還沒接後端的部分。
 export const mockMarketData: MarketOverviewData = {
   updated_at: "2026-06-30T13:30:00+08:00",
   business_cycle: { light: "green", label: "綠燈" },

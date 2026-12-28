@@ -3,7 +3,7 @@ import type { MarketIndicesData } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-// 真實資料：中台 /market/indices（yfinance ^TWII / ^TWOII / 國際指數，免金鑰）
+// 真實資料：中台 /market/indices（加權／櫃買：Fugle；國際指數：yfinance）
 export async function GET() {
   try {
     const data = await fetchFromDataService<MarketIndicesData>("/market/indices")

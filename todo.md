@@ -38,7 +38,8 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
   - [x] S05 本益比／淨值比／殖利率、發行股數、資本額改用交易所資料，52 週高低改用 Fugle，近四季 EPS 改用交易所口徑；只剩分析師目標價用 Yahoo（無免費官方來源）
   - [x] S06 五檔改用 Fugle 日內報價（與今日 K 棒共用），附來源報價時間與試撮／收盤狀態
   - [x] S07 個股與加權指數分時改用 Fugle，均價用來源數字，平盤用當日參考價
-  - [ ] S08 以後各項（財報、月營收、股利、指數）尚未處理；股票清單與公司 API 的名稱交叉核對也待做
+  - [x] S08 加權與櫃買指數改用 Fugle，附來源報價時間；櫃買指數不再空白
+  - [ ] S09 以後各項（財報、月營收、股利、國際指數）尚未處理；股票清單與公司 API 的名稱交叉核對也待做
 
 ## 現在就可以做（不依賴隊友）
 
@@ -49,7 +50,6 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 - [ ] 確認 PR #7、#9 合併版本的 main CI 與 server 部署結果（與功能測試分開驗收）；本機已合併的舊 technical-screening 分支尚待清理
 - [ ] 決定 `.agents/`（架構圖 skill 本體）與 `skills-lock.json` 要進版控還是 `.gitignore`；架構圖已刪除，若不再使用可直接移除
 - [ ] 基本面後續：擴大可靠年度資料來源與自動更新、金融業模型、全市場完整已驗證名單與 FCF 轉換率／Altman Z-score；公告自動追蹤目前只支援 2330／2409／6488／3481，Q3 業績摘要已公布但 FinMind 目前僅 Q2，最新期別條件仍暫不判定（見 [基本面資料核對](docs/reference/fundamental-data-review.md)）
-- [ ] 找櫃買指數的替代資料源（TPEx OpenAPI）——yfinance `^TWOII` 已失效，目前中台回 `null`、UI 顯示「—」
 - [ ] `main.py` 能單獨跑完整選股流程並推播 Telegram（依賴指標＋評分完成）
 - [ ] GitHub Actions workflow 骨架：建 `.github/workflows/weekly_scan.yml`
 
