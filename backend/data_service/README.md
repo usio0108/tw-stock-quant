@@ -1,6 +1,6 @@
 # 資料中台（data_service）
 
-負責向外部來源（yfinance、twstock、FinMind）抓取 + 記憶體 TTL 快取資料，前端與後端都跟這裡要資料，
+負責向外部來源（Fugle、yfinance、twstock、FinMind）抓取 + 記憶體 TTL 快取資料，前端與後端都跟這裡要資料，
 不要自己重打外部 API。完整背景見 [../../ARCHITECTURE.md](../../ARCHITECTURE.md)「一、三層架構：中台 / 前端 / 後端」。
 
 ## 啟動
@@ -99,17 +99,16 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 
 **2. `candles` 多了 `stale_adjust` 欄位（布林）。** `true` 代表偵測到除權息、但整段重抓失敗，**這批價格仍是平移前的舊還原價**。拿去跑回測會得到錯的績效，請當作「這次資料不可信、稍後重取」處理。正常情況是 `false`。
 
-待還原狀態保存於 SQLite 的 `adjustment_pending`，服務重啟及後續來源回空仍會保留。
-只有重抓涵蓋全部既有歷史區間，才在同一筆交易更新價格並清除狀態；發現或修復還原時，也會清除行情記憶體快取。
+重抓失敗時庫存不變，下次請求會重新偵測；成功時整檔一次替換，並清除行情記憶體快取。
 
-另外，`limit_up`/`limit_down` 的計算基準一律是**前一交易日收盤價**，跟查詢的 `interval` 無關（看 5 分線和看日線拿到的漲跌停價相同）。
+另外，`limit_up`/`limit_down` 的計算基準一律是**當日參考價**（非交易日用最近收盤），跟查詢的 `interval` 無關（看 5 分線和看日線拿到的漲跌停價相同）。
 
 ## 給後端（計算層）的邊界
 
 中台**只做抓取 + 快取**，不算任何技術指標或評分。SMA/RSI/MACD、K 線型態辨識、選股評分、
 投組優化這些「計算」都是後端的工作——跟中台要 raw candles，自己算完再回傳給前端。
 
-錯誤一律回傳標準 HTTP 狀態碼（例如查無資料是 404 + `{"detail": "..."}`），不是 200 + `{"error": ...}`。
+錯誤一律回傳標準 HTTP 狀態碼（例如 Fugle 失敗或未設金鑰是 503，查無資料是 404 + `{"detail": "..."}`），不是 200 + `{"error": ...}`。
 
 ## 快取
 
@@ -117,10 +116,9 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 
 1. **記憶體 TTL**（`cache.py`）：依資料更新頻率分三級——近即時資料（五檔/分時/大盤指數）30s、
    K 線 60s、基本面 1800s。重啟清空、多實例不共享。
-2. **SQLite 持久化**（`data/cache.db`，gitignored）：`store.py` 儲存歷史日／週／月 K 線。
-   重啟不掉；請求時只向 yfinance 增量要缺口（從庫存倒數 5 根重疊抓起），重疊處 close
-   相對差 >0.1% 視為除權息還原價平移，該股整段重抓覆寫。分鐘 K 等即時資料不落地。
-   `sources/official.py` 另以同一資料庫的 `official_filings` 表儲存官方財報原件、SHA 與抓取時間，
+2. **SQLite 持久化**：`sources/adjusted.py` 把 Fugle 還原日 K 存進 `data/market.db`，週／月 K 由日 K 彙整。
+   最多每 10 分鐘核對一次最近幾根，價格不同就整檔重抓替換。分鐘 K 等即時資料不落地。
+   `sources/official.py` 另以 `data/cache.db` 的 `official_filings` 表儲存官方財報原件、SHA 與抓取時間，
    有效原件快取 24 小時，重啟保留。見下方[官方年度財報原件](#官方年度財報原件)。
 
 對外 HTTP contract 不受快取層影響，回傳格式與純現抓完全一致。

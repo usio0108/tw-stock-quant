@@ -9,6 +9,7 @@ services:
     command: ["uvicorn", "backend.data_service.main:app", "--host", "0.0.0.0", "--port", "8001"]
     environment:
       FINMIND_TOKEN: ${FINMIND_TOKEN:-}
+      FUGLE_API_KEY: ${FUGLE_API_KEY:-}
     volumes:
       - stock-data:/app/data
     healthcheck:

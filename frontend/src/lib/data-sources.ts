@@ -41,6 +41,7 @@ const FUNDAMENTALS_UPDATE = "中台 FinMind 查詢快取 1800 秒（30 分鐘）
 const PROFILE_UPDATE = "中台快取 1800 秒（30 分鐘）；切換股票時才載入，不自動輪詢"
 const CANDLES_UPDATE = "中台 K 線快取 60 秒；頁面每 60 秒（分鐘線每 30 秒）背景刷新，分頁在背景時暫停"
 const YF_NOTE = "yfinance 是 Yahoo 的非官方抓取工具，不是交易所資料；延遲與穩定性未逐項核對（待確認）。"
+const FUGLE_NOTE = "Fugle 是券商（富果）的行情 API，不是交易所資料；還原價只抽查過部分股票，且不還原現金增資。"
 const MOCK_STOCK_NOTE = "不是這檔股票的資料，所有代碼看到的數字都一樣。"
 
 export const DATA_SECTIONS: DataSection[] = [
@@ -243,13 +244,14 @@ export const DATA_SECTIONS: DataSection[] = [
         name: "標題列現價與漲跌",
         where: "個股分析 > 標題列；速查指標「現價／漲跌」",
         meaning: "目前載入的 K 線最後一根的收盤價，以及它比前一根 K 線漲跌多少。",
-        source: "yfinance 該股 K 線（日／週／月／分鐘）：最後一根收盤 − 前一根收盤",
+        source: "該股 K 線（日／週／月來自 Fugle，分鐘線來自 yfinance）：最後一根收盤 − 前一根收盤",
         status: "真實",
         unit: "元；漲跌為元與 %",
         update: CANDLES_UPDATE,
         caveats: [
           "漲跌基準是「前一根 K 棒」：切到週 K 就是本週相對上週，切到 5 分 K 就是 5 分鐘的漲跌，不一定是今天相對昨天。",
           "來源回空時會改用本機庫存，並顯示「行情來源暫無回應」與最後一根日期，這時價格不是最新行情。",
+          FUGLE_NOTE,
           YF_NOTE,
         ],
       },
@@ -258,10 +260,10 @@ export const DATA_SECTIONS: DataSection[] = [
         name: "漲停／跌停價",
         where: "個股分析 > 標題列右側",
         meaning: "台股一天最多漲跌 10%，這是估出來的當日上下限價位。",
-        source: "前一交易日日 K 收盤（yfinance）±10%，再依簡化的最小跳動單位（<10 元 0.01、<50 元 0.05、<100 元 0.1、<500 元 0.5、<1000 元 1、其餘 5）取整",
+        source: "Fugle 當日參考價（非交易日用最近收盤）±10%，再依簡化的最小跳動單位（<10 元 0.01、<50 元 0.05、<100 元 0.1、<500 元 0.5、<1000 元 1、其餘 5）取整",
         status: "估算",
         unit: "元",
-        update: "前收盤基準中台快取 300 秒；不論看哪個週期，基準都是前一交易日收盤",
+        update: "基準報價中台快取 30 秒；不論看哪個週期，基準都相同",
         caveats: [
           "不是交易所公布的參考價；所有已知代碼（含 ETF）都套同一個股票模型，除權息、特殊交易狀態可能不適用。",
           "取不到前收盤時顯示「—」，不猜數字。不代表可以用這個價位成交。",
@@ -272,7 +274,7 @@ export const DATA_SECTIONS: DataSection[] = [
         name: "K 線圖",
         where: "個股分析 > K 線圖 > 最上方窗格",
         meaning: "每一根 K 棒記錄一段時間內的開盤、最高、最低、收盤。台股紅 K 是收盤高於開盤（紅漲綠跌，與美股相反）。",
-        source: "yfinance history：日／週／月 K 由中台落地 SQLite（data/cache.db）並增量補缺口；5／15／30／60 分 K 每次現抓",
+        source: "Fugle 還原日 K，存 data/market.db，週／月 K 由日 K 彙整，今天這根用 Fugle 當日報價；5／15／30／60 分 K 由 yfinance 每次現抓",
         status: "真實",
         unit: "元",
         update: `${CANDLES_UPDATE}；日／週／月 K 另存 SQLite，重啟不掉`,
@@ -280,6 +282,9 @@ export const DATA_SECTIONS: DataSection[] = [
           "歷史價格是還原價：除權息後，過去的價格會被整段平移，與當時實際成交價不同；偵測到平移時中台會整段重抓。",
           "還原重抓失敗時，API 回 503，頁面隱藏舊價格與指標並自動重試。",
           "分鐘線只涵蓋近期：5／15 分約近 5 個交易日、30 分近 1 個月、60 分近 3 個月。",
+          "日／週／月 K 最早到 2008 年：來源在 2008 年以前沒有還原除權息，所以不採用。",
+          "除權息當天，來源還沒更新還原價時不會顯示今天這根，避免出現假跌。",
+          FUGLE_NOTE,
           YF_NOTE,
         ],
       },
@@ -288,9 +293,9 @@ export const DATA_SECTIONS: DataSection[] = [
         name: "成交量柱",
         where: "個股分析 > K 線圖 > 第二個窗格",
         meaning: "每根 K 棒期間的成交數量，量越大代表交易越熱絡。柱子顏色跟隨該根 K 棒：收盤≥開盤為紅、否則為綠。",
-        source: "yfinance 的 Volume 欄位（缺值當 0）",
+        source: "日／週／月 K：Fugle 成交股數；分鐘線：yfinance 的 Volume 欄位（缺值當 0）",
         status: "真實",
-        unit: "來源回傳的原始數值，單位推測為股（1 張＝1,000 股），待確認",
+        unit: "日／週／月 K 為股（1 張＝1,000 股）；分鐘線推測為股，待確認",
         update: CANDLES_UPDATE,
         caveats: ["與五檔報價的「張」單位不同；成交量不是成交金額。尚未收完的 K 棒量偏小，不宜與完整 K 棒直接比較。"],
       },
@@ -679,11 +684,11 @@ export const DATA_SECTIONS: DataSection[] = [
         name: "自選股價格與漲跌",
         where: "自選股 > 每列右側",
         meaning: "最新日 K 的收盤價，以及相對前一個交易日的漲跌（紅漲綠跌）。",
-        source: "個股 K 線（period=1mo、interval=1d，yfinance 經中台）：最後一根收盤 − 前一根收盤",
+        source: "個股 K 線（period=1mo、interval=1d，Fugle 經中台）：最後一根收盤 − 前一根收盤",
         status: "真實",
         unit: "元；漲跌為元與 %",
         update: "中台 K 線快取 60 秒；頁面每 30 秒背景刷新，分頁在背景時暫停",
-        caveats: ["來源暫無回應時會顯示本機庫存的最後一筆，並出現「不是最新行情」的提示。", YF_NOTE],
+        caveats: ["來源暫無回應時會顯示本機庫存的最後一筆，並出現「不是最新行情」的提示。", FUGLE_NOTE],
       },
       {
         id: "watchlist-sparkline",

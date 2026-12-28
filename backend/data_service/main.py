@@ -1,4 +1,4 @@
-"""資料中台：唯一負責向外部來源（yfinance/twstock/FinMind）抓取＋快取資料的服務。
+"""資料中台：唯一負責向外部來源（yfinance/twstock/FinMind/Fugle）抓取＋快取資料的服務。
 
 前端（顯示）和後端（計算，隊友另開 branch 開發）都跟這個服務要資料，不各自
 重新打外部 API——避免 API 延遲，也避免抓取邏輯重複造輪子。詳見
@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI, HTTPException
 
 from backend.data.universe import yahoo_symbol
-from backend.data_service.sources import fundamental, intraday, market, official, stock
+from backend.data_service.sources import adjusted, fundamental, intraday, market, official, stock
 
 app = FastAPI(title="tw-stock-quant data service")
 
@@ -37,7 +37,10 @@ def search_stocks(q: str = ""):
 @app.get("/stocks/{ticker}/candles")
 def get_candles(ticker: str, period: str = "6mo", interval: str = "1d"):
     _stock_symbol(ticker)
-    data = stock.fetch_candles(ticker, period, interval)
+    try:
+        data = stock.fetch_candles(ticker, period, interval)
+    except adjusted.SourceError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     if "error" in data:
         raise HTTPException(status_code=404, detail=data["error"])
     return data

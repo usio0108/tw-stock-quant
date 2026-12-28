@@ -65,6 +65,25 @@ CREATE TABLE IF NOT EXISTS daily_prices_raw (
     PRIMARY KEY(ticker, trade_date)
 );
 CREATE INDEX IF NOT EXISTS daily_prices_raw_date ON daily_prices_raw(trade_date);
+
+-- Fugle 還原日行情；同一 ticker 永遠只有單一還原基準（除權息時整檔替換）
+CREATE TABLE IF NOT EXISTS daily_prices_adjusted (
+    ticker        TEXT NOT NULL,
+    trade_date    TEXT NOT NULL,
+    open_cents    INTEGER NOT NULL,
+    high_cents    INTEGER NOT NULL,
+    low_cents     INTEGER NOT NULL,
+    close_cents   INTEGER NOT NULL,
+    volume_shares INTEGER NOT NULL,
+    PRIMARY KEY(ticker, trade_date)
+) WITHOUT ROWID;
+
+-- covered_from＝已向來源要過的最早日期；fetched_at＝上次成功核對尾端的時間
+CREATE TABLE IF NOT EXISTS adjusted_history (
+    ticker       TEXT PRIMARY KEY,
+    covered_from TEXT NOT NULL,
+    fetched_at   TEXT NOT NULL
+);
 """
 
 

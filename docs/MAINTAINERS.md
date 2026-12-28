@@ -76,7 +76,7 @@ sudo ./svc.sh start
 sudo ./svc.sh status
 ```
 
-`.env` 可選，用來設定 PORT/BIND_ADDRESS；預設綁 `127.0.0.1:3000`。
+`.env` 必須有 `FUGLE_API_KEY`，否則日／週／月 K 端點回 503；也可設定 PORT/BIND_ADDRESS，預設綁 `127.0.0.1:3000`。
 同一台 server 上先確認 3000 未被其他服務使用。對外使用 HTTPS reverse proxy 或 SSH tunnel；
 公開前先升級 Next.js 16.2.9，現有版本在 npm audit 有 critical 安全告警。
 
