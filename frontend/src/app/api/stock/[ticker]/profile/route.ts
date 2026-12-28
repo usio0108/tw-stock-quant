@@ -4,7 +4,7 @@ import type { StockProfile } from "@/lib/types"
 export const dynamic = "force-dynamic"
 
 // 真實資料（中台 /stocks/{ticker}/profile）：估值與股數來自交易所，52 週高低來自 Fugle，
-// EPS 與分析師目標價來自 yfinance；月營收改由 fundamentals 研究入口取得。
+// 分析師目標價來自 yfinance；月營收改由 fundamentals 研究入口取得。
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ ticker: string }> }

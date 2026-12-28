@@ -78,9 +78,10 @@ function ProfileSummary({ ticker }: { ticker: string }) {
           hint="已公告的年度股利（含盈餘配股）÷ 股價，股利是過去的，不保證未來照發"
         />
         <StatCard
-          label="每股盈餘（近 12 個月）"
+          label="每股盈餘（近四季）"
           value={data.eps != null ? data.eps.toFixed(2) : "—"}
-          hint="近 12 個月公司每股賺多少錢；來源是 Yahoo，與交易所本益比的計算可能略有不同"
+          sub={data.eps_period ? `至 ${data.eps_period}` : undefined}
+          hint="最近四季歸屬母公司的獲利，除以目前發行股數；負數代表虧損"
         />
         <StatCard
           label="52 週高低"

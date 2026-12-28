@@ -184,7 +184,7 @@ def _yahoo_info(symbol: str) -> dict:
 
 
 def fetch_profile(ticker: str) -> dict:
-    """估值與股本來自交易所，52 週高低來自 Fugle，EPS 與分析師目標價來自 yfinance。
+    """估值與股本來自交易所，52 週高低來自 Fugle，只有分析師目標價來自 yfinance。
     各來源分開快取；任一失敗只留空自己的欄位並標 partial，下次請求會重試。
     """
     symbol = yahoo_symbol(ticker)
@@ -208,6 +208,10 @@ def fetch_profile(ticker: str) -> dict:
     is_receipt = "存託憑證" in code_info["sec_type"]
     shares, paid_in = (None if is_receipt else attempt(valuation.capital, ticker, market)) or (None, None)
 
+    eps, eps_period = values.get("eps"), values.get("valuation_period")
+    if eps is None:
+        eps, eps_period = (attempt(valuation.trailing_eps, ticker, shares) if shares else None) or (None, None)
+
     def numeric(key: str):
         value = info.get(key)
         if type(value) not in (int, float) or not math.isfinite(value):
@@ -225,7 +229,8 @@ def fetch_profile(ticker: str) -> dict:
         "paid_in_capital": round(paid_in / 1e8, 1) if paid_in else None,
         **{key: values.get(key) for key in ("pe_ratio", "pb_ratio", "dividend_yield", "dividend_year",
                                             "valuation_period", "valuation_date")},
-        "eps": numeric("trailingEps"),
+        "eps": eps,
+        "eps_period": eps_period,
         "week52_high": stats.get("week52_high"),
         "week52_low": stats.get("week52_low"),
         "price_date": stats.get("date"),

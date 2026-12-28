@@ -3,6 +3,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
 from backend.data_service import main
 from backend.data_service.sources import adjusted, stock, valuation
@@ -21,8 +22,8 @@ OTC = [{"SecuritiesCompanyCode": "6488", "IssueShares": "528113725", "Paidin.Cap
 
 @pytest.fixture
 def sources(monkeypatch):
-    fake = SimpleNamespace(down=set(), asked=[], info={"trailingEps": 97.47, "targetMeanPrice": 3422.7144,
-                                                       "numberOfAnalystOpinions": 35})
+    fake = SimpleNamespace(down=set(), asked=[], income={}, info={"targetMeanPrice": 3422.7144, "numberOfAnalystOpinions": 35})
+    fake.income = {"2025-12-31": 1e9, "2026-03-31": 2e9, "2026-06-30": 3e9, "2026-09-30": 4e9}
     pages = dict(zip([*valuation.VALUATION_URLS.values(), *valuation.COMPANY_URLS.values()],
                      [TWSE, TPEX, LISTED, OTC], strict=True))
 
@@ -43,13 +44,23 @@ def sources(monkeypatch):
             raise OSError("offline")
         return SimpleNamespace(info=fake.info)
 
+    def finmind(ticker, dataset, start, end):
+        if "finmind" in fake.down:
+            raise HTTPException(503, "offline")
+        if not fake.income:
+            raise HTTPException(404, "no data")
+        return {"records": [{"date": d, "type": "EquityAttributableToOwnersOfParent", "value": v}
+                            for d, v in fake.income.items()] + [{"date": "2026-09-30", "type": "EPS", "value": 9}]}
+
     def clear():
-        for cached in (valuation._valuations, valuation._companies, adjusted.stats, stock._yahoo_info):
+        for cached in (valuation._valuations, valuation._companies, adjusted.stats, stock._yahoo_info,
+                       valuation._parent_income):
             cached.cache_clear()
 
     monkeypatch.setattr(valuation, "_fetch", fetch)
     monkeypatch.setattr(adjusted, "_get", fugle)
     monkeypatch.setattr(stock.yf, "Ticker", yahoo)
+    monkeypatch.setattr(valuation.fundamental, "fetch_fundamentals", finmind)
     fake.clear = clear
     clear()
     yield fake
@@ -63,10 +74,11 @@ def test_profile_combines_sources_with_their_dates(sources):
     assert (data["shares_outstanding"], data["paid_in_capital"]) == (259.32, 2593.2)
     assert data["market_cap"] == round(25932364970 * 2120 / 1e8, 1)
     assert (data["week52_high"], data["week52_low"], data["price_date"]) == (2590, 1510, "2026-12-28")
-    assert (data["eps"], data["analyst_count"], data["partial"]) == (97.47, 35, False)
+    assert (data["eps"], data["eps_period"], data["analyst_count"], data["partial"]) == (98.24, "2026Q3", 35, False)
     otc = main.get_profile("6488")
     assert (otc["pe_ratio"], otc["valuation_period"], otc["valuation_date"]) == (29.5, "2026Q3", "2026-12-24")
     assert otc["shares_outstanding"] == 5.28
+    assert (otc["eps"], otc["eps_period"]) == (round(10e9 / 528113725, 2), "2026Q3")
 
 
 def test_missing_values_stay_null_without_being_a_failure(sources):
@@ -83,7 +95,7 @@ def test_depositary_receipt_does_not_get_a_market_cap(sources):
 
 
 @pytest.mark.parametrize(("down", "lost", "kept"), [
-    ("official", "pe_ratio", "eps"), ("fugle", "market_cap", "pe_ratio"), ("yahoo", "eps", "market_cap")])
+    ("official", "eps", "week52_high"), ("fugle", "market_cap", "pe_ratio"), ("yahoo", "analyst_target", "eps")])
 def test_one_failed_source_only_blanks_its_own_fields_and_is_retried(sources, down, lost, kept):
     sources.down = {down}
     data = main.get_profile("2330")
@@ -99,10 +111,23 @@ def test_market_tables_are_shared_between_stocks(sources):
     assert len(sources.asked) == 2
 
 
-@pytest.mark.parametrize(("value", "expected"), [
-    (0, 0), (-1.25, -1.25), (None, None), (float("nan"), None), (True, None)])
-def test_eps_keeps_zero_and_negative_but_rejects_invalid_numbers(sources, value, expected):
-    sources.info = {"trailingEps": value, "numberOfAnalystOpinions": float("inf"), "targetMeanPrice": 0}
+@pytest.mark.parametrize(("income", "expected"), [
+    ({"2025-12-31": -1e9, "2026-03-31": 0, "2026-06-30": 0, "2026-09-30": 0}, -1.89),
+    ({"2025-09-30": 1e9, "2026-03-31": 1e9, "2026-06-30": 1e9, "2026-09-30": 1e9}, None),  # 缺 2025Q4
+    ({"2026-06-30": 1e9, "2026-09-30": 1e9}, None),
+    ({}, None)])
+def test_eps_needs_four_consecutive_quarters_and_may_be_negative(sources, income, expected):
+    sources.income = income
+    data = main.get_profile("6488")
+    assert data["eps"] == expected and data["partial"] is False
+    sources.down = {"finmind"}
+    sources.clear()
+    data = main.get_profile("6488")
+    assert data["eps"] is None and data["partial"] is True
+
+
+def test_invalid_analyst_numbers_become_null(sources):
+    sources.info = {"numberOfAnalystOpinions": float("inf"), "targetMeanPrice": 0}
     data = main.get_profile("2330")
-    assert data["eps"] == expected and data["analyst_count"] is None and data["analyst_target"] is None
+    assert data["analyst_count"] is None and data["analyst_target"] is None
     json.dumps(data, allow_nan=False)

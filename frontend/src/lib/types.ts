@@ -178,7 +178,7 @@ export interface StockData {
 }
 
 // ─── /api/stock/[ticker]/profile ────────────────────────────────────────────────
-// [真實] 產業別/上市櫃別來自 twstock；本益比/股價淨值比/殖利率/股數來自交易所，52 週高低來自 Fugle，EPS/目標價來自 yfinance
+// [真實] 產業別/上市櫃別來自 twstock；本益比/股價淨值比/殖利率/股數來自交易所，52 週高低來自 Fugle，目標價來自 yfinance
 // 月營收另由 /api/stock/[ticker]/fundamentals 回傳計算層結果。
 
 export interface MonthlyRevenue {
@@ -200,7 +200,8 @@ export interface StockProfile {
   dividend_year: number | null // 殖利率採用的股利所屬年度（西元）
   valuation_period: string | null // 本益比／淨值比採用的財報，例如 2026Q3
   valuation_date: string | null // 本益比／淨值比／殖利率的行情日期 YYYY-MM-DD
-  eps: number | null // 每股盈餘（近 12 個月）
+  eps: number | null // 近四季每股盈餘，交易所口徑
+  eps_period: string | null // 近四季的最後一季，例如 2026Q3
   week52_high: number | null
   week52_low: number | null
   price_date: string | null // 市值與 52 週高低的行情日期 YYYY-MM-DD
