@@ -12,6 +12,7 @@ def ids(*args):
 
 
 def test_streaks_count_back_from_the_latest_day():
+    assert chip.evaluate([-1, 1, 1, 1, 1, 1], [0] * 6, [None] * 6, None)[0]["label"] == "外資連買 5 日"
     assert ids([-1, 1, 1, 1, 1, 1], [0] * 6, [None] * 6, None) == ["foreign_streak"]
     assert ids([1, 1, 1, 1, 1, -1], [0] * 6, [None] * 6, None) == []
     assert ids([1, 1, 0, 1, 1, 1], [0, 0, 0, 1, 1, 1], [None] * 6, None) == ["trust_streak", "both_buying"]
@@ -40,5 +41,5 @@ def test_latest_uses_the_last_day_both_markets_and_both_tables_have(tmp_path, mo
         conn.execute("INSERT INTO chip_daily VALUES ('2330','2026-12-07',-1,0,0,NULL,NULL,'x')")  # 融資還沒公布
     result = TestClient(app).get("/screening/chip").json()
     assert result["as_of"] == "2026-12-06"
-    assert [s["label"] for s in result["stocks"]["2330"]] == ["外資連買 6 日"]
+    assert [s["label"] for s in result["stocks"]["2330"]] == ["外資連買 6 日以上"]
     assert [s["id"] for s in result["stocks"]["1101"]] == ["both_buying"]

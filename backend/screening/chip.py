@@ -23,15 +23,19 @@ def _streak(values: list[int]) -> int:
     return count
 
 
+def _days(streak: int, history: int) -> str:
+    return f"{streak} 日" + ("以上" if streak == history else "")  # 整段都在買，更早的還沒有資料
+
+
 def evaluate(foreign: list[int], trust: list[int], margin: list[int | None], shares: int | None) -> list[dict]:
     """單一股票的籌碼訊號。各清單舊到新、同一組交易日；margin 為 None 代表當天沒有融資資料（不能信用交易）。"""
     signals = []
     days = _streak(foreign)
     if days >= FOREIGN_STREAK:
-        signals.append({"id": "foreign_streak", "positive": True, "label": f"外資連買 {days} 日"})
+        signals.append({"id": "foreign_streak", "positive": True, "label": f"外資連買 {_days(days, len(foreign))}"})
     days = _streak(trust)
     if days >= TRUST_STREAK:
-        signals.append({"id": "trust_streak", "positive": True, "label": f"投信連買 {days} 日"})
+        signals.append({"id": "trust_streak", "positive": True, "label": f"投信連買 {_days(days, len(trust))}"})
     if foreign and trust and foreign[-1] > 0 and trust[-1] > 0:
         signals.append({"id": "both_buying", "positive": True, "label": "外資投信同買"})
     now = margin[-1] if margin else None

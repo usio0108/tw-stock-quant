@@ -25,7 +25,7 @@ export function FundamentalScanSection({ data, failed, chip }: { data: Fundament
       </div>
       <p className="text-xs leading-relaxed text-zinc-400">
         四項條件：最近四季都賺錢；近四季 ROE 超過 12%；最近三個月營收都比去年同月成長；年度 F-score 至少 6 分（滿分 9）。
-        金融業不適用 F-score，都列為無法判定。這是研究用的初步篩選，還沒有回測驗證，不是買進建議。
+        金融業不適用 F-score，所以不會出現在名單裡，不代表體質不好。這是研究用的初步篩選，還沒有回測驗證，不是買進建議。
       </p>
       {failed ? (
         <p role="alert" className="text-sm text-amber-400">暫時無法載入基本面名單（資料服務可能未啟動）</p>
