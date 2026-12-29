@@ -45,7 +45,7 @@ export const DATA_SECTIONS: DataSection[] = [
     entries: [
       {
         id: "market-context",
-        name: "市場環境（多頭／盤整／空頭）",
+        name: "中期環境（多頭／盤整／空頭）",
         href: "/market#context",
         meaning: "大盤現在的風險高不高。加權指數在季線上、風險不超過 1 項是多頭；在季線下、風險 2 項以上是空頭；其餘是盤整。",
         source: "加權指數來自 Fugle，外資買賣超來自 FinMind，匯率與美債來自 Yahoo，站上季線的比例由全市場還原日 K 計算",
@@ -67,7 +67,7 @@ export const DATA_SECTIONS: DataSection[] = [
         status: "真實",
         unit: "指數點；漲跌為點數與 %",
         caveats: [
-          "卡片右上角的時鐘圖示標示來源的報價時間；盤中是當下點位，收盤後才是官方收盤值。",
+          "右上角的時鐘圖示標示來源的報價時間；盤中是當下點位，收盤後才是官方收盤值。",
           "抓不到資料或開盤前還沒有點位時顯示「—」，不會用 0 取代。",
         ],
       },
@@ -79,7 +79,7 @@ export const DATA_SECTIONS: DataSection[] = [
         source: "Fugle 指數報價，代碼 IX0043；漲跌＝目前點位減前一交易日收盤",
         status: "真實",
         unit: "指數點",
-        caveats: ["卡片右上角的時鐘圖示標示來源的報價時間；抓不到資料或開盤前還沒有點位時顯示「—」。"],
+        caveats: ["右上角的時鐘圖示標示來源的報價時間；抓不到資料或開盤前還沒有點位時顯示「—」。"],
       },
       {
         id: "market-global",
@@ -112,20 +112,20 @@ export const DATA_SECTIONS: DataSection[] = [
       {
         id: "market-cycle",
         name: "景氣燈號",
-        href: "/market#cards",
+        href: "/market#global",
         meaning: "國發會每月公布的景氣對策信號：紅燈過熱、黃紅燈轉熱、綠燈穩定、黃藍燈轉弱、藍燈衰退。顏色是獨立色系，與「紅漲綠跌」無關。",
         source: "國發會景氣指標與燈號（政府資料開放平臺 #6099）",
         status: "真實",
         unit: "燈號與綜合分數（9–45 分）",
         caveats: [
-          "公布時間落後約一個月，卡片上標示的是資料所屬月份。",
+          "公布時間落後約一個月，畫面上標示的是資料所屬月份。",
           "國發會每月會回溯修正部分指標。",
         ],
       },
       {
         id: "market-usdtwd",
         name: "USD/TWD",
-        href: "/market#cards",
+        href: "/market#global",
         meaning: "一美元換多少新台幣。數字變大代表台幣貶值，外資較容易撤出；台積電等美元計價收入的公司則較受惠。",
         source: "yfinance USDTWD=X 日收盤，與前一筆相減",
         status: "真實",
@@ -137,8 +137,8 @@ export const DATA_SECTIONS: DataSection[] = [
       },
       {
         id: "market-us10y",
-        name: "美債 10Y",
-        href: "/market#cards",
+        name: "美債 10 年",
+        href: "/market#global",
         meaning: "美國 10 年期公債殖利率，代表資金成本。快速走升時，高本益比的成長股估值容易被壓縮。",
         source: "yfinance ^TNX 日收盤，與前一筆相減",
         status: "真實",
@@ -164,7 +164,7 @@ export const DATA_SECTIONS: DataSection[] = [
       {
         id: "market-breadth",
         name: "市場廣度與成交值／成交量",
-        href: "/market#breadth",
+        href: "/market#cards",
         meaning: "上漲、下跌、平盤、漲停、跌停各有幾家，以及今天全市場花了多少錢買賣。多數股票一起漲才是健康的行情；只有少數權值股在撐，常是行情末段的警訊。",
         source: "證交所每日收盤行情（MI_INDEX）的漲跌證券數與成交統計",
         status: "真實",

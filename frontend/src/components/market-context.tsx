@@ -1,73 +1,77 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ChevronDown, TriangleAlert } from "lucide-react"
+import { LoadError } from "@/components/panel"
 import { UpdatedAt } from "@/components/updated-at"
+import { Skeleton } from "@/components/ui/skeleton"
 import type { MarketContext, MarketEnvironment, MarketRisk } from "@/lib/types"
+import { useApi } from "@/lib/use-api"
 import { formatDate } from "@/lib/utils"
 
 // 台股慣例：紅漲綠跌，多頭用紅、空頭用綠
 const STATE_TEXT: Record<MarketEnvironment, string> = { 多頭: "text-red-400", 盤整: "text-amber-400", 空頭: "text-emerald-400" }
 
 const signed = (value: number, digits: number) => `${value > 0 ? "+" : ""}${value.toFixed(digits)}`
-const RISKS: Record<MarketRisk["id"], { label: string; rule: string; format: (value: number) => string }> = {
-  foreign: { label: "外資近 20 日買賣超", rule: "賣超算風險", format: (v) => `${signed(v / 1e8, 0)} 億` },
-  usdtwd: { label: "美元兌台幣 20 日變化", rule: "台幣貶值超過 1.5% 算風險", format: (v) => `${signed(v, 2)}%` },
-  us10y: { label: "美債 10 年殖利率 20 日變化", rule: "上升超過 0.3 個百分點算風險", format: (v) => `${signed(v, 2)} 個百分點` },
-  breadth: { label: "站上季線的股票比例", rule: "不到 30% 算風險", format: (v) => `${(v * 100).toFixed(0)}%` },
+const RISKS: Record<MarketRisk["id"], { short: string; label: string; rule: string; format: (value: number) => string }> = {
+  foreign: { short: "外資賣超", label: "外資近 20 日買賣超", rule: "賣超算風險", format: (v) => `${signed(v / 1e8, 0)} 億` },
+  usdtwd: { short: "台幣急貶", label: "美元兌台幣 20 日變化", rule: "台幣貶值超過 1.5% 算風險", format: (v) => `${signed(v, 2)}%` },
+  us10y: { short: "美債利率急升", label: "美債 10 年殖利率 20 日變化", rule: "上升超過 0.3 個百分點算風險", format: (v) => `${signed(v, 2)} 個百分點` },
+  breadth: { short: "多數股票跌破季線", label: "站上季線的股票比例", rule: "不到 30% 算風險", format: (v) => `${(v * 100).toFixed(0)}%` },
 }
 
-export function MarketContextCard() {
-  const [data, setData] = useState<MarketContext | null>(null)
-  const [failed, setFailed] = useState(false)
+export function MarketContextCard({ refreshKey = 0 }: { refreshKey?: number }) {
+  const { data, failed, retry } = useApi<MarketContext>("/api/market/context", refreshKey)
 
-  useEffect(() => {
-    fetch("/api/market/context")
-      .then(async (res) => {
-        if (!res.ok) throw new Error()
-        setData(await res.json())
-      })
-      .catch(() => setFailed(true))
-  }, [])
-
-  if (!failed && !data) return <Skeleton className="h-32 w-full bg-zinc-900" />
+  if (!data) {
+    return failed
+      ? <section id="context" className="rounded-md border border-zinc-800 bg-zinc-900"><LoadError what="市場環境" retry={retry} /></section>
+      : <Skeleton className="h-14 w-full bg-zinc-900" />
+  }
+  if (!data.as_of) {
+    return (
+      <section id="context" className="rounded-md border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-zinc-300">
+        市場環境還沒有計算結果，每天凌晨更新行情後會自動產生。
+      </section>
+    )
+  }
+  const active = data.risks.filter((risk) => risk.active)
+  const gap = (data.taiex! / data.ma60! - 1) * 100
   return (
-    <section id="context" className="scroll-mt-4 rounded-md border border-zinc-800 bg-zinc-900 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm text-zinc-400">市場環境</h2>
-        {data?.as_of && <UpdatedAt value={data.as_of} />}
-      </div>
-      {failed ? (
-        <p role="alert" className="mt-2 text-sm text-amber-400">暫時無法載入市場環境（資料服務可能未啟動）</p>
-      ) : !data?.as_of ? (
-        <p className="mt-2 text-sm text-muted-foreground">還沒有計算結果，每天凌晨更新行情後會自動產生。</p>
-      ) : (
-        <>
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className={`text-2xl font-semibold ${data.state ? STATE_TEXT[data.state] : "text-zinc-400"}`}>{data.state ?? "無法判定"}</span>
-            <span className="text-xs text-zinc-400">
-              {data.state ? `從 ${formatDate(data.since!)} 開始` : "部分資料還沒取得"}
-              {data.pending && `；最近一天的條件是「${data.pending}」，連續 3 天才會切換`}
-            </span>
-          </div>
-          <p className="mt-2 text-xs text-zinc-300">
-            加權指數 {data.taiex!.toLocaleString()}，在季線 {data.ma60!.toLocaleString(undefined, { maximumFractionDigits: 0 })} 之{data.taiex! > data.ma60! ? "上" : "下"}（{signed((data.taiex! / data.ma60! - 1) * 100, 1)}%）
-          </p>
-          <ul className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+    <section id="context" className="relative scroll-mt-4 rounded-md border border-zinc-800 bg-zinc-900">
+      <div className="absolute right-4 top-4 z-10"><UpdatedAt value={data.as_of} /></div>
+      <details className="group">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-5 gap-y-1.5 rounded-md py-3 pl-4 pr-12 hover:bg-zinc-800/40 [&::-webkit-details-marker]:hidden">
+          <span className="flex items-baseline gap-2">
+            <span className="text-[0.8125rem] text-zinc-400">中期環境</span>
+            <span className={`text-xl font-semibold ${data.state ? STATE_TEXT[data.state] : "text-zinc-300"}`}>{data.state ?? "無法判定"}</span>
+          </span>
+          <span className="text-sm tabular-nums text-zinc-200">收盤在季線{gap > 0 ? "上" : "下"} {Math.abs(gap).toFixed(1)}%</span>
+          <span className={`flex items-center gap-1.5 text-sm ${active.length ? "text-amber-300" : "text-zinc-200"}`}>
+            {active.length > 0 && <TriangleAlert size={14} aria-hidden="true" />}
+            風險 {active.length}/{data.risks.length}{active.length > 0 && `：${active.map((risk) => RISKS[risk.id].short).join("、")}`}
+          </span>
+          <span className="ml-auto flex items-center gap-1 text-[0.8125rem] text-zinc-400">
+            怎麼判斷<ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180" />
+          </span>
+        </summary>
+        <div className="border-t border-zinc-800 px-4 py-3">
+          <dl className="grid gap-x-8 sm:grid-cols-2">
             {data.risks.map((risk) => (
-              <li key={risk.id} className="text-xs">
-                <span className={risk.active ? "text-amber-400" : "text-zinc-300"}>
-                  {risk.active ? "⚠ " : ""}{RISKS[risk.id].label}：<span className="tabular-nums">{risk.value == null ? "—" : RISKS[risk.id].format(risk.value)}</span>
-                </span>
-                <span className="ml-1.5 text-zinc-500">{RISKS[risk.id].rule}</span>
-              </li>
+              <div key={risk.id} className="flex items-baseline justify-between gap-3 border-b border-zinc-800/70 py-1.5 text-sm">
+                <dt className="text-zinc-300">{RISKS[risk.id].label}<span className="ml-2 text-[0.8125rem] text-zinc-400">{RISKS[risk.id].rule}</span></dt>
+                <dd className={`shrink-0 tabular-nums ${risk.active ? "text-amber-300" : "text-zinc-100"}`}>{risk.value == null ? "—" : RISKS[risk.id].format(risk.value)}</dd>
+              </div>
             ))}
-          </ul>
-          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-            指數在季線上、風險不超過 1 項是多頭；在季線下、風險 2 項以上是空頭；其餘是盤整。這是風險提醒，不是漲跌預測，也不會自動改變選股名單。
+          </dl>
+          <p className="mt-3 max-w-[70ch] text-[0.8125rem] leading-relaxed text-zinc-400">
+            看的是最近一季的趨勢，不是今天的漲跌：加權指數收盤 {data.taiex!.toLocaleString()}，季線（60 日均線）{Math.round(data.ma60!).toLocaleString()}。
+            在季線上、風險不超過 1 項是多頭；在季線下、風險 2 項以上是空頭；其餘是盤整。
+            {data.since && `目前狀態從 ${formatDate(data.since)} 開始。`}
+            {data.pending && `最近一天的條件是「${data.pending}」，連續 3 天才會切換。`}
+            這是風險提醒，不是漲跌預測，也不會自動改變選股名單。
           </p>
-        </>
-      )}
+        </div>
+      </details>
     </section>
   )
 }
