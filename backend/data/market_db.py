@@ -153,6 +153,37 @@ CREATE TABLE IF NOT EXISTS fundamental_scan (
     scanned_at TEXT NOT NULL
 );
 
+-- 每日籌碼；_net 是買賣超股數，外資不含外資自營商；餘額單位是張。
+-- 法人欄 NULL＝當天沒有法人買賣或還沒抓；融資欄 NULL＝不能信用交易或還沒抓
+CREATE TABLE IF NOT EXISTS chip_daily (
+    ticker         TEXT NOT NULL,
+    trade_date     TEXT NOT NULL,
+    foreign_net    INTEGER,
+    trust_net      INTEGER,
+    dealer_net     INTEGER,
+    margin_balance INTEGER,
+    short_balance  INTEGER,
+    fetched_at     TEXT NOT NULL,
+    PRIMARY KEY(ticker, trade_date)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS chip_daily_date ON chip_daily(trade_date);
+
+-- 最近一次抓到的已發行普通股數（股），只留最新
+CREATE TABLE IF NOT EXISTS issued_shares (
+    ticker     TEXT PRIMARY KEY,
+    shares     INTEGER NOT NULL,
+    fetched_at TEXT NOT NULL
+);
+
+-- 每週千張大戶占集保庫存比例（%）；官方只給最新一週，歷史補不回來
+CREATE TABLE IF NOT EXISTS big_holders (
+    ticker     TEXT NOT NULL,
+    as_of      TEXT NOT NULL,
+    ratio      REAL NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY(ticker, as_of)
+) WITHOUT ROWID;
+
 -- Fugle 還原日行情；同一 ticker 永遠只有單一還原基準（除權息時整檔替換）
 CREATE TABLE IF NOT EXISTS daily_prices_adjusted (
     ticker        TEXT NOT NULL,

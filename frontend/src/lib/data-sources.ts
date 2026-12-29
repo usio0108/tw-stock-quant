@@ -732,6 +732,20 @@ export const DATA_SECTIONS: DataSection[] = [
         ],
       },
       {
+        id: "screening-chip",
+        name: "籌碼訊號",
+        href: "/screening",
+        meaning: "有沒有法人在買，以及融資是不是過熱：外資連買 5 日以上、投信連買 3 日以上、外資投信同一天都買超；提醒則是融資 5 日增加超過 10%，或融資占發行股數超過 5%。",
+        source: "證交所與櫃買中心每日三大法人買賣超、融資融券餘額，以及公司基本資料的發行股數，存 market.db",
+        status: "真實",
+        unit: "日數；%",
+        caveats: [
+          "只看買賣超方向，沒有看金額大小；小量連買也會列出。",
+          "「—」代表沒有符合任何一項，不代表籌碼不好。",
+          "3 日、10% 是研究用的門檻，還沒有回測驗證。",
+        ],
+      },
+      {
         id: "screening-meta",
         name: "頁首資料時間與市場環境",
         href: "/screening#sample",

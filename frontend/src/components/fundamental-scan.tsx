@@ -1,11 +1,12 @@
 import Link from "next/link"
+import { ChipCell } from "@/components/chip-signals"
 import { Skeleton } from "@/components/ui/skeleton"
 import { UpdatedAt } from "@/components/updated-at"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import type { FundamentalScan } from "@/lib/types"
+import type { ChipSignals, FundamentalScan } from "@/lib/types"
 import { changeColor } from "@/lib/utils"
 
-export function FundamentalScanSection({ data, failed }: { data: FundamentalScan | null; failed: boolean }) {
+export function FundamentalScanSection({ data, failed, chip }: { data: FundamentalScan | null; failed: boolean; chip: ChipSignals | null }) {
   const { passed = 0, failed: rejected = 0, unknown = 0 } = data?.counts ?? {}
   const both = data?.passed.filter((stock) => stock.technical).length ?? 0
 
@@ -44,6 +45,7 @@ export function FundamentalScanSection({ data, failed }: { data: FundamentalScan
                 <TableHead className="text-right text-zinc-400">F-score</TableHead>
                 <TableHead className="text-zinc-400">財報</TableHead>
                 <TableHead className="text-zinc-400">技術面</TableHead>
+                <TableHead className="text-zinc-400">籌碼</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -65,6 +67,7 @@ export function FundamentalScanSection({ data, failed }: { data: FundamentalScan
                   </TableCell>
                   <TableCell className="tabular-nums text-zinc-400">{stock.period.slice(0, 4)}Q{Number(stock.period.slice(5, 7)) / 3}</TableCell>
                   <TableCell className={stock.technical ? "text-red-400" : "text-zinc-500"}>{stock.technical ? "符合" : "—"}</TableCell>
+                  <ChipCell chip={chip} ticker={stock.ticker} />
                 </TableRow>
               ))}
             </TableBody>

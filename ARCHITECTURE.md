@@ -122,7 +122,7 @@ Docker image 同時包含 Node 與 Python，分成前端、中台與 `securities
 **加分項（提高排名）**：月營收 YoY > 10%；FCF 轉換率 > 80%；殖利率 > 4%；Altman Z-score > 2.99。
 ⬜ FCF 轉換率與 Altman Z-score 尚未實作，口徑待定。
 
-### 第三層：籌碼面確認 ⬜ — 有大戶在買嗎？
+### 第三層：籌碼面確認 🟡 — 有大戶在買嗎？
 
 | 籌碼訊號 | 意義 | 操作含義 |
 |----------|------|----------|
@@ -133,6 +133,8 @@ Docker image 同時包含 Node 與 Python，分成前端、中台與 `securities
 | 融券大增 | 有人放空 | 注意，但回補也會拉升 |
 
 **排除條件**：融資餘額佔流通股本 > 5%（過度散戶化，籌碼不穩定）。
+
+✅ 訊號已由 `backend/screening/chip.py` 計算並顯示在每週選股頁：外資連買 5 日、投信連買 3 日、外資投信同買、融資 5 日增逾 10%、融資占發行股數逾 5%（只提醒，尚未用來排除）。⬜ 融券大增與加減分待綜合評分時定。
 
 ### 第四層：技術面擇時 🟡 — 什麼時候進？什麼時候出？
 
@@ -208,6 +210,8 @@ scorer.py（四層加權評分）
 | `financial_summaries`（ticker, period, 損益與現金流累計、期末餘額, fetched_at） | ✅ | 觀測站每季財報彙總，一頁含整個市場；`backend/data/financials_sync.py` 每日更新申報期內的季度 |
 | `filing_facts`（ticker, year, facts, fetched_at） | ✅ | 年報解析出的長債與是否發行普通股，只有會影響 F-score 是否過關的公司才查 |
 | `fundamental_scan`（ticker, status, period, rules, scanned_at） | ✅ | 最近一次全市場基本面掃描，每次整表替換 |
+| `chip_daily`（ticker, trade_date, foreign／trust／dealer_net, margin_balance, short_balance, fetched_at） | ✅ | 每日法人買賣超（股）與融資融券餘額（張），`backend/data/chip_sync.py`；每次補最近 14 天，更早用 `--from` |
+| `big_holders`（ticker, as_of, ratio, fetched_at）、`issued_shares`（ticker, shares, fetched_at） | ✅ | 每週千張大戶比例（官方只給最新一週，漏掉補不回來）與最新發行股數 |
 | `securities-sync` 服務（`backend/data/securities_sync.py`） | ✅ | docker-compose 內於啟動時與每天台北 02:00 同步；任一市場抓取或解析失敗、某市場零股票列、或單市場將下架超過 5% 皆整批中止 |
 | 記憶體 TTL 快取（`cache.py`） | ✅ | 五檔／分時／指數 30 秒、K 線 60 秒、基本面 1800 秒 |
 | 人工核對 JSON（`fundamental_references.json`、`fundamental_supplements.json`） | ✅ | 公告參考值與官方財報補充，不覆寫 raw |

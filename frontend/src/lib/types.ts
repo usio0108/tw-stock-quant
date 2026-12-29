@@ -411,6 +411,20 @@ export interface FundamentalScan {
   statuses: Record<string, FundamentalScanStatus>
 }
 
+// ─── /api/screening/chip ────────────────────────────────────────────────────────
+// [真實] 證交所、櫃買中心每日法人買賣超與融資；只列有訊號的股票
+
+export interface ChipSignal {
+  id: string
+  positive: boolean // true＝法人買進，false＝融資過熱等提醒
+  label: string
+}
+
+export interface ChipSignals {
+  as_of: string | null // null＝還沒同步過
+  stocks: Record<string, ChipSignal[]>
+}
+
 export interface ScreeningResult {
   rank: number
   ticker: string

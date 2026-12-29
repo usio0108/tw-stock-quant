@@ -27,6 +27,7 @@ from backend.data_service.sources import (
     stock,
 )
 from backend.indicators.fundamental import next_quarter
+from backend.screening import chip as chip_screening
 from backend.screening import fundamental_scan, scan
 
 app = FastAPI(title="tw-stock-quant data service")
@@ -183,6 +184,11 @@ def get_technical_scan():
 @app.get("/screening/fundamental")
 def get_fundamental_scan():
     return fundamental_scan.latest()
+
+
+@app.get("/screening/chip")
+def get_chip_signals():
+    return chip_screening.latest()
 
 
 @app.get("/market/news")

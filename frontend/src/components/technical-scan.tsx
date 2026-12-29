@@ -5,8 +5,9 @@ import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
 import { UpdatedAt } from "@/components/updated-at"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { ChipCell } from "@/components/chip-signals"
 import { FundamentalScanSection } from "@/components/fundamental-scan"
-import type { FundamentalScan, FundamentalScanStatus, TechnicalScan } from "@/lib/types"
+import type { ChipSignals, FundamentalScan, FundamentalScanStatus, TechnicalScan } from "@/lib/types"
 
 const FUNDAMENTAL_LABEL: Record<FundamentalScanStatus, string> = { passed: "合格", failed: "不合格", unknown: "無法判定" }
 
@@ -15,6 +16,7 @@ export function MarketScans() {
   const [failed, setFailed] = useState(false)
   const [fundamental, setFundamental] = useState<FundamentalScan | null>(null)
   const [fundamentalFailed, setFundamentalFailed] = useState(false)
+  const [chip, setChip] = useState<ChipSignals | null>(null)
 
   useEffect(() => {
     fetch("/api/screening/technical")
@@ -29,6 +31,11 @@ export function MarketScans() {
         setFundamental(await res.json())
       })
       .catch(() => setFundamentalFailed(true))
+    fetch("/api/screening/chip")
+      .then(async (res) => {
+        if (res.ok) setChip(await res.json())
+      })
+      .catch(() => {}) // 籌碼只是附加欄位，取不到時顯示「—」
   }, [])
 
   const unscored = data ? data.total - (data.counts.evaluated ?? 0) : 0
@@ -73,6 +80,7 @@ export function MarketScans() {
                 <TableHead className="text-right text-zinc-400">RSI</TableHead>
                 <TableHead className="text-zinc-400">偏多型態</TableHead>
                 <TableHead className="text-zinc-400">基本面</TableHead>
+                <TableHead className="text-zinc-400">籌碼</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -93,6 +101,7 @@ export function MarketScans() {
                   <TableCell className={fundamental?.statuses[stock.ticker] === "passed" ? "text-red-400" : "text-zinc-500"}>
                     {fundamental?.statuses[stock.ticker] ? FUNDAMENTAL_LABEL[fundamental.statuses[stock.ticker]] : "—"}
                   </TableCell>
+                  <ChipCell chip={chip} ticker={stock.ticker} />
                 </TableRow>
               ))}
             </TableBody>
@@ -101,7 +110,7 @@ export function MarketScans() {
       )}
     </section>
     <hr id="fundamental" className="scroll-mt-4 border-zinc-800" />
-    <FundamentalScanSection data={fundamental} failed={fundamentalFailed} />
+    <FundamentalScanSection data={fundamental} failed={fundamentalFailed} chip={chip} />
     </>
   )
 }
