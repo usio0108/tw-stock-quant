@@ -99,15 +99,15 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 
 > 設計見 [回測系統設計](docs/reference/backtest-design.md)。每個階段都要通過驗收才進下一階段；共通驗收：新增測試與全專案 pytest 通過、新檔案 Ruff 通過、不讀寫 `data/market.db`（測試一律用暫存資料庫）、每階段一個 commit。B1～B5 只用假資料，B6 等拿到真資料。
 
-- [ ] **B1 假資料產生器** `backend/backtest/fake_data.py`
-  - 指令 `python -m backend.backtest.fake_data --out data/market_fake.db --seed 42 [--plant]` 產生資料庫
+- [x] **B1 假資料產生器** `backend/backtest/fake_data.py`（2026-12-29）
+  - 指令 `python -m backend.backtest.fake_data [--out data/market_fake.db] [--seed 42]` 產生資料庫
   - 驗收：
     - 資料表直接用 `market_db` 的建表語法建立，`securities`、`daily_prices_adjusted`、`daily_prices_raw` 欄位和真的完全一樣
     - 50 檔（含 2330，上市、上櫃都有）、10 年交易日
     - 每根 K 棒：價格 > 0、最高 ≥ 開收盤 ≥ 最低、單日漲跌不超過 ±10%、成交量 ≥ 0
     - 有漲停開盤、跌停開盤和停牌日（當天沒有 K 棒）可以測撮合
     - 同一個 seed 跑兩次內容完全相同
-    - `--plant` 模式：指定訊號（technical-v1 通過）之後 5 天平均多漲，幅度寫在模組常數
+    - 「埋規律」模式要用到 B2 的積木判斷訊號，移到 B5 做
 - [ ] **B2 資料載入與積木庫** `backend/backtest/data.py`、`backend/strategies/blocks.py`
   - 驗收：
     - 載入：指定資料庫路徑、股票、期間，回每檔一個日 K DataFrame；期間開始前多讀暖身資料，讓 60 日均線在第一天就有值
@@ -131,6 +131,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
     - 結果包含設計文件列的 6 個區塊；交易少於 30 筆、使用假資料、期末仍持股時會出現對應警告
     - 引擎內部以股票代號為單位處理資料，不寫死只有一檔；規格驗證第一版限制一次 1 檔
 - [ ] **B5 用假資料驗證整套系統**
+  - 假資料產生器加 `--plant`：technical-v1 通過之後 5 天平均多漲，幅度寫在模組常數
   - 驗收：
     - **純隨機資料**：technical-v1 加跌破月線出場的策略，對 50 檔各跑一次，所有交易「扣成本前」的平均報酬和 0 沒有顯著差異（|t| < 2）
     - **埋規律資料**：同一策略扣成本前平均報酬顯著為正（t > 3），且贏過一直持有
