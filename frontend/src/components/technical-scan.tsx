@@ -44,7 +44,7 @@ export function MarketScans() {
     <>
     <section className="space-y-3">
       <div>
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-white">全市場技術面掃描</h2>
           {data?.as_of && <UpdatedAt value={data.as_of} />}
         </div>

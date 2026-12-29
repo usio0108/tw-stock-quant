@@ -27,9 +27,9 @@ export function StatCard({ label, value, sub, badge, valueClassName, hint, help,
   return (
     <Card className="bg-zinc-900 border-zinc-800 py-0">
       <CardContent className="p-3">
-        <div className="flex flex-wrap items-center justify-between gap-x-1 mb-1">
+        <div className="flex items-center justify-between gap-1 mb-1">
           {help ? <IndicatorHelp label={label}>{help}</IndicatorHelp> : <p className="whitespace-nowrap text-xs text-zinc-400">{label}</p>}
-          {updated && <UpdatedAt value={updated} compact />}
+          {updated && <UpdatedAt value={updated} />}
         </div>
         <div className="flex items-baseline gap-2 flex-wrap">
           {dot && <span className={cn("inline-block w-2.5 h-2.5 rounded-full", dot)} />}

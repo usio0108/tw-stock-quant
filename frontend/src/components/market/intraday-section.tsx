@@ -29,7 +29,7 @@ export function MarketIntradaySection({ refreshKey }: { refreshKey: number }) {
   const lastPoint = data?.points.at(-1)
   return (
     <div>
-      <div className="mb-2 flex items-baseline justify-between gap-2">
+      <div className="mb-2 flex items-center justify-between gap-2">
         <p className="text-sm text-zinc-400">加權指數分時走勢</p>
         {/* 點的時間是台北壁鐘，去掉時區標記後照原樣顯示 */}
         {lastPoint && <UpdatedAt value={new Date(lastPoint.time * 1000).toISOString().slice(0, 19)} />}

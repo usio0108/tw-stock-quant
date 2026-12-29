@@ -13,7 +13,7 @@ export function FundamentalScanSection({ data, failed, chip }: { data: Fundament
   return (
     <section className="space-y-3">
       <div>
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-white">全市場基本面合格名單</h2>
           {data?.scanned_at && <UpdatedAt value={data.scanned_at} />}
         </div>

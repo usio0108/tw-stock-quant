@@ -98,7 +98,7 @@ export function RankingsSection() {
 
   return (
     <div>
-      <div className="mb-2 flex items-baseline justify-between gap-2">
+      <div className="mb-2 flex items-center justify-between gap-2">
       <p className="text-sm text-zinc-400">
         排行榜 <span className="text-xs">· 收盤，{data.markets.join("、")}普通股{data.markets.length === 1 && "（櫃買中心資料暫時取不到）"}</span>
       </p>
