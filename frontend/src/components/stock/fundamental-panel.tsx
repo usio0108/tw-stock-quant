@@ -92,9 +92,11 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
     </div>
     <div className="rounded-lg border border-zinc-800 p-4">
       <h4 className="text-sm text-zinc-200">最近四季每股盈餘（EPS）</h4>
-      <p className="mt-1 text-xs text-zinc-400">{verdict(eps)}；四季均須大於 0，與上方近四季 EPS 卡片口徑不同。</p>
+      <p className="mt-1 text-xs text-zinc-400">{verdict(eps)}；四季均須大於 0，與上方近四季 EPS 卡片口徑不同。上傳日是財報檔案送到交易所網站的日期，公司可能更早就公布數字。</p>
       {eps?.value ? <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">{eps.value.map((item) => <div key={item.period}>
         <dt className="text-xs text-zinc-400">{formatDate(item.period)}</dt><dd className="mt-1 text-lg tabular-nums text-zinc-100">{item.eps.toFixed(2)} <span className="text-xs text-zinc-400">元</span></dd>
+        {item.filing?.uploaded_at && <dd className="mt-1 text-xs text-zinc-400">{formatDate(item.filing.uploaded_at.slice(0, 10))} 上傳</dd>}
+        {item.filing?.restated_at && <dd className="mt-1 text-xs text-amber-300">{formatDate(item.filing.restated_at.slice(0, 10))} 重編</dd>}
       </div>)}</dl> : <p className="mt-3 text-sm text-zinc-400">尚無四個連續季度的完整 EPS。</p>}
     </div>
     <details className="rounded-lg border border-zinc-800 px-4">

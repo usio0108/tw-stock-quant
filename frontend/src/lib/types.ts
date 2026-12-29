@@ -267,8 +267,15 @@ interface FundamentalRuleBase {
   reason: string | null
 }
 
+export interface EpsQuarter {
+  period: string
+  eps: number
+  // 財報電子檔上傳時間；重編另列。官方查不到時 null
+  filing: { uploaded_at: string | null; restated_at: string | null } | null
+}
+
 export type FundamentalRule = FundamentalRuleBase & (
-  | { id: "eps_positive_four_quarters"; value: { period: string; eps: number }[] | null }
+  | { id: "eps_positive_four_quarters"; value: EpsQuarter[] | null }
   | { id: "roe_ttm"; value: { percent: number; periods: string[]; opening_period: string } | null }
   | { id: "revenue_yoy_three_months"; value: { period: string; yoy_percent: number }[] | null }
   | { id: "piotroski_f_score"; value: {

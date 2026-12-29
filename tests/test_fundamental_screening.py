@@ -158,7 +158,11 @@ def test_supplements_match_only_reviewed_company_year_and_revenue_has_six_calend
             row["stock_id"] = "6488"
     released = {"announced_at": None, "absent_at": None, "first_seen_at": "2026-10-11T02:00:00+08:00"}
     data["monthly_revenue"]["release_dates"] = {"2026-09": released}
+    filing = {"uploaded_at": "2026-11-06T16:17:41+08:00", "restated_at": None}
+    last = max(row["date"] for row in data["income_statement"]["records"])
+    data["income_statement"]["upload_dates"] = {last: filing}
     result = evaluate_fundamental(data, industry="半導體業")
+    assert [row["filing"] for row in result["rules"][0]["value"]] == [None, None, None, filing]
     score = result["rules"][3]["value"]
     assert score["known_signals"] == 9 and score["score"] is not None
     annual = score["inputs"]["current"]

@@ -203,6 +203,7 @@ scorer.py（四層加權評分）
 | `adjusted_history`（ticker, covered_from, fetched_at） | ✅ | 每檔已抓到多早、上次核對尾端的時間（10 分鐘內不重查） |
 | `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | ✅ | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日補最近 14 天；歷史可用 `--from` 回補標題 |
 | `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at） | ✅ | 上市櫃月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最近 3 個月 |
+| `report_uploads`（ticker, period, kind, filename, note, uploaded_at, fetched_at） | ✅ | 財報電子檔上傳時間，看個股時才抓（`sources/report_uploads.py`），全市場尚未回補 |
 | `securities-sync` 服務（`backend/data/securities_sync.py`） | ✅ | docker-compose 內於啟動時與每天台北 02:00 同步；任一市場抓取或解析失敗、某市場零股票列、或單市場將下架超過 5% 皆整批中止 |
 | 記憶體 TTL 快取（`cache.py`） | ✅ | 五檔／分時／指數 30 秒、K 線 60 秒、基本面 1800 秒 |
 | 人工核對 JSON（`fundamental_references.json`、`fundamental_supplements.json`） | ✅ | 公告參考值與官方財報補充，不覆寫 raw |

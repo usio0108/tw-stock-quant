@@ -114,7 +114,8 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
 
     def eps():
         periods = quarters(latest("income_statement"))
-        values = [{"period": p, "eps": read("income_statement", p, "EPS")} for p in periods]
+        uploads = data["income_statement"].get("upload_dates", {})
+        values = [{"period": p, "eps": read("income_statement", p, "EPS"), "filing": uploads.get(p)} for p in periods]
         return values, all(item["eps"] > 0 for item in values)
 
     def roe():

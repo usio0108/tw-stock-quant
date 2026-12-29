@@ -20,6 +20,7 @@ from backend.data_service.sources import (
     intraday,
     market,
     official,
+    report_uploads,
     stock,
 )
 
@@ -77,6 +78,9 @@ def get_fundamentals(
     result = fundamental.fetch_fundamentals(ticker, dataset, start_date, end_date)
     if dataset == "monthly_revenue":
         result = {**result, "release_dates": monthly_revenue_sync.release_dates(ticker)}
+    elif dataset == "income_statement":
+        periods = sorted({row["date"] for row in result["records"]})[-4:]
+        result = {**result, "upload_dates": report_uploads.upload_dates(ticker, periods)}
     return result
 
 

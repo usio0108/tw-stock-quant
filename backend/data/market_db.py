@@ -90,6 +90,18 @@ CREATE TABLE IF NOT EXISTS monthly_revenue (
     PRIMARY KEY(ticker, month, first_seen_at)
 );
 
+-- 財報電子檔上傳時間；同檔名重傳會多一列（官方頁面只留最新時間）
+CREATE TABLE IF NOT EXISTS report_uploads (
+    ticker      TEXT NOT NULL,
+    period      TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    filename    TEXT NOT NULL,
+    note        TEXT,
+    uploaded_at TEXT NOT NULL,
+    fetched_at  TEXT NOT NULL,
+    PRIMARY KEY(ticker, filename, uploaded_at)
+);
+
 -- Fugle 還原日行情；同一 ticker 永遠只有單一還原基準（除權息時整檔替換）
 CREATE TABLE IF NOT EXISTS daily_prices_adjusted (
     ticker        TEXT NOT NULL,
