@@ -24,7 +24,8 @@ def compare_finmind(report: dict, raw: dict) -> None:
         if name is None or record["value"] is None:
             continue
         matches = [row["value"] for row in raw["records"] if row["type"] == name and row["date"] == record["period"]]
-        matched = len(matches) == 1 and matches[0] == record["value"]
+        # 官方加總證明沒有這一項時，FinMind 沒有這一列也算相符
+        matched = matches == [record["value"]] or (record["status"] == "derived_zero" and not matches)
         check = {"field": record["field"], "period": record["period"],
                  "status": "matched" if matched else "needs_review", "official_value": record["value"],
                  "finmind_values": matches}

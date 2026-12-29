@@ -1,8 +1,15 @@
-import { mockFuturesData } from "@/lib/mock-data"
+import { DataServiceError, fetchFromDataService } from "@/lib/data-service-client"
+import type { FuturesData } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-// mock：台指期貨、外資未平倉，ARCHITECTURE.md 目前沒有規劃資料來源（見 lib/types.ts FuturesData 說明）
+// 真實資料：中台 /market/futures（期交所盤後資料）
 export async function GET() {
-  return Response.json(mockFuturesData)
+  try {
+    return Response.json(await fetchFromDataService<FuturesData>("/market/futures"))
+  } catch (err) {
+    console.error("[market/futures route] error:", err)
+    const status = err instanceof DataServiceError ? err.status : 500
+    return Response.json({ error: "資料來源暫時無法使用" }, { status })
+  }
 }

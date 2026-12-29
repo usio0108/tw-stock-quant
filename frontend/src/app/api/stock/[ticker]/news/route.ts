@@ -1,14 +1,19 @@
-import { NextRequest } from "next/server"
-import { mockStockNews } from "@/lib/mock-data"
+import { DataServiceError, fetchFromDataService } from "@/lib/data-service-client"
+import type { NewsList } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-// mock：個股新聞，Phase 6 規劃的 feedparser 還沒接（見 lib/types.ts NewsItem 說明）
+// 真實資料：中台 /stocks/{ticker}/news（FinMind 彙整的媒體新聞）
 export async function GET(
-  request: NextRequest,
+  _request: Request,
   { params }: { params: Promise<{ ticker: string }> }
 ) {
   const { ticker } = await params
-  const name = request.nextUrl.searchParams.get("name") ?? ticker
-  return Response.json({ items: mockStockNews(name) })
+  try {
+    return Response.json(await fetchFromDataService<NewsList>(`/stocks/${ticker}/news`))
+  } catch (err) {
+    console.error("[stock/[ticker]/news route] error:", err)
+    const status = err instanceof DataServiceError ? err.status : 500
+    return Response.json({ error: "資料來源暫時無法使用" }, { status })
+  }
 }

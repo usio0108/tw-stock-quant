@@ -1,9 +1,15 @@
-import { mockMarketNews } from "@/lib/mock-data"
+import { DataServiceError, fetchFromDataService } from "@/lib/data-service-client"
+import type { NewsList } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-// mock：全市場新聞快訊。Phase 6 規劃的 feedparser 只收持倉股的 TWSE 重大訊息，
-// 全市場新聞牆要另外找來源，先 mock（見 lib/types.ts NewsItem 說明）
+// 真實資料：中台 /market/news（中央社財經 RSS）
 export async function GET() {
-  return Response.json({ items: mockMarketNews })
+  try {
+    return Response.json(await fetchFromDataService<NewsList>("/market/news"))
+  } catch (err) {
+    console.error("[market/news route] error:", err)
+    const status = err instanceof DataServiceError ? err.status : 500
+    return Response.json({ error: "資料來源暫時無法使用" }, { status })
+  }
 }

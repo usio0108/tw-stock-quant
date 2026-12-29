@@ -87,7 +87,6 @@
 人工參考保留在 `reviewed_announcement`；`latest_announcement` 合併人工與自動公告，僅採公告日不晚於查詢迄日的期間。
 來源落後時標示 `pending_update`；追上公告仍為未全面驗證，`can_screen` 不會變成 true。
 業績摘要不等同完整核閱財報，不替換原始數值、null 或人工科目參考；此新聞視窗沒有歷史完整性保證。
-離線解析與品質檢查可執行 `uv run python -m scripts.check_announcements`。
 
 新增來源與限制：
 
@@ -101,7 +100,7 @@
 
 驗證界線：parent 已實際確認 AUO 兩類來源及 Innolux API 成功回應；Innolux Q2 正文亦確認 3481.TW。GWC 官方列表約 3.40 MB、兩篇正文約 3.36 MB，超出舊 2 MB 上限；parent 已證實讀取上限 4,000,000 bytes 時既有 parser 可辨識 Q2 2026-06-30（2026-08-04 公布）及 September 2026（2026-10-07 公布）。GWC Q1 正文寫法與 Q2 不同（「GlobalWafers held its board meeting … first quarter ended on March 31, 2026」，無 (6488) 字樣）；確認規則接受兩種寫法，但須同一句內、季別序數與期間一致，SAS 主詞不算。離線 checker 驗證 API／HTML 解析、欄位型別、白名單、錯公司／來源／期間／季別、公告截止日、null／missing、source_error 與讀取大小邊界。
 
-2026-10-22 驗證：`uv run pytest`（152 passed）與 `uv run python -m scripts.check_announcements` 通過；實際 `fetch_announcements` 對 2330／2409／6488／3481 的財報及月營收八組皆 available、`can_screen` 均為 false。6488 財報取得 2026-06-30（08-04 公布）與 2026-03-31（05-05 公布）；3481 財報取得 2026-06-30（08-14）與 2026-03-31（05-11），月營收 2026-06～09（最新 10-12 公布）。
+2026-10-22 驗證：`uv run pytest`（152 passed）與 當時的離線檢查腳本 `scripts/check_announcements.py`（2026-12-28 移除）通過；實際 `fetch_announcements` 對 2330／2409／6488／3481 的財報及月營收八組皆 available、`can_screen` 均為 false。6488 財報取得 2026-06-30（08-04 公布）與 2026-03-31（05-05 公布）；3481 財報取得 2026-06-30（08-14）與 2026-03-31（05-11），月營收 2026-06～09（最新 10-12 公布）。
 
 ## 計算層品質檢查
 
@@ -137,6 +136,7 @@ quarterly／point_in_time／year_to_date／monthly／distribution_record。
 沒有任意百分比容差；營收採完整核閱財報的千元精度。簡報差異保留紀錄，
 不會覆寫來源或自動選成權威值。人工紀錄更新時需重新查證原始文件。
 
+at_least_official_period 表示不早於交易所整批資料的最新一期（限損益表、資產負債表與月營收，結果在 `official_check`）。
 freshness=unknown 表示沒有適用的公告紀錄；at_least_reviewed_period 與 at_least_announced_period
 只表示不落後對應人工或自動公告，不代表目前最新。查詢結束日以後的公告不列入更新要求，
 區間外的歷史比較也不阻擋本次查詢；這不提供歷史可知時間保證。
@@ -185,7 +185,7 @@ docker compose -p tw-stock-quant exec -w /app data-service python -m backend.api
 嚴格檢查公司、年度、合併口徑、無維度期末 context、TWD 單位、格式與 scale；
 依序嚴格嘗試 UTF-8、CP950、Big5-HKSCS，全部失敗才列 invalid_data，沒有以替代字元掩蓋錯誤。
 中信金 2025 原件的附註含 Big5-HKSCS 擴充字元，僅支援 CP950 會讓整份文件誤判為無法讀取。
-缺少標籤留 `missing_data`，不推定零；多筆候選留 `ambiguous_data`，不挑第一筆。
+缺少標籤留 `missing_data`，不推定零；例外是公司債與借款，非流動負債各大項加總等於合計時記為 0 並標 `derived_zero`；多筆候選留 `ambiguous_data`，不挑第一筆。
 其他標籤別名、金融業、不同會計年度或報表格式尚不支援，應列例外後補共通映射。
 
 計算層比對 FinMind 同股票、同日期的長期借款／公司債原值，完全相等才標 `matched`；
@@ -193,8 +193,8 @@ docker compose -p tw-stock-quant exec -w /app data-service python -m backend.api
 共同缺項以一組例外處理，不必逐公司手填。
 
 所有結果 `can_screen=false`，有效金額抽取狀態為 `extracted_unverified`。
-`equity_issued` 僅在當年明確普通股發行正值且證據無衝突時為 true，其他情況為 null，不自動判 false。
-本流程尚未涵蓋全部年度 F-score 輸入，沒有自動覆寫人工補充或改動選股分數；
+`equity_issued` 依股本變動明細判為 true、false 或 null，規則見[普通股發行證據](#普通股發行證據)。
+本流程尚未涵蓋全部年度 F-score 輸入，長債會供 F-score 使用，但不覆寫人工補充；
 借款／公司債相符也不表示整份財報或股票已全面驗證。
 
 實際驗證：2409／3481／1303 的 2025 年報共 8 筆借款／公司債比較與 FinMind 相符；
@@ -217,13 +217,14 @@ instant、start_date、end_date、TWD 金額與解析狀態；原件來源與 SH
 無法解析的金額列 invalid_data。期初加年度總變動不等於期末時列 needs_review。
 
 `tifrs-es:IssueOfShares` 在完整年度普通股欄的正值構成發行證據；即使同年減資抵銷，
-仍保留發行事實。其他變動標籤先保留明細供查證，不將股份基礎給付等變動一律視為已發行。
-沒有發行列、發行列為零、淨變動為零及勾稽相符都不足以判定未發行。
+仍保留發行事實。2026-12-29 起擴充：可轉債轉換、其他普通股發行、股份基礎給付為正也算發行。
+明細加總等於期末減期初，且只有股票股利、減資、註銷庫藏股或沒有任何變動時，判為未發行。
+出現「其他」或未知標籤時維持 null，不從淨變動推斷。
 金融業仍需獨立適用模型，這些 raw 證據不解除原本的金融業 F-score 阻擋。
 
 2026-10-21 以官方 2025 原件驗證 2409、3481、1303、2330、6488：兩年度共十組普通股
 期初／變動／期末勾稽均相符；6488 的 2024 普通股發行為 420,000,000 TWD，與人工補充一致。
-其餘未取得明確發行事實的年度仍為 null。2409／3481 原件本身沒有公司債餘額標籤，
+當時其餘年度為 null；現行規則與人工核對的結果沒有衝突。2409／3481 原件本身沒有公司債餘額標籤，
 仍需完整財報或附註補證據，不能靠新增標籤別名補成零。
 
 ### 友達與群創完整年度財報補充

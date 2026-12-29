@@ -21,13 +21,13 @@ services:
 
   securities-sync:
     # 啟動時先同步一次（新部署不必等到半夜），之後每天台北 02:00（= UTC 18:00，容器時鐘為 UTC）
-    # 先同步證券清單，再同步近 14 天日行情；以 ; 串接，一邊失敗不擋另一邊
+    # 先同步證券清單，再同步近 14 天日行情與重大訊息、近 3 個月營收；以 ; 串接，一邊失敗不擋另一邊
     container_name: tw-stock-quant-securities-sync
     image: tw-stock-quant:latest
     init: true
     restart: unless-stopped
     working_dir: /app
-    command: ["sh", "-c", "while true; do python -m backend.data.securities_sync; python -m backend.data.daily_prices_sync; sleep $$(( (64800 - $$(date +%s) % 86400 + 86400) % 86400 )); done"]
+    command: ["sh", "-c", "while true; do python -m backend.data.securities_sync; python -m backend.data.daily_prices_sync; python -m backend.data.announcements_sync; python -m backend.data.monthly_revenue_sync; sleep $$(( (64800 - $$(date +%s) % 86400 + 86400) % 86400 )); done"]
     volumes:
       - stock-data:/app/data
 

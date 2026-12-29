@@ -12,9 +12,9 @@
 
 | 狀態 | 功能 |
 |------|------|
-| 已接真資料 | 個股 K 線與技術指標、自選股、搜尋及可取得的大盤指數 |
+| 已接真資料 | 個股 K 線與技術指標、自選股、搜尋、大盤指數、市場廣度、法人、期貨、排行、籌碼及新聞 |
 | 研究計算 | 單股技術條件與評分、EPS、TTM ROE、營收 YoY、F-score，保留品質限制。四檔股票有人工年度補充；已驗證合格判定仍為未知。 |
-| 示範介面 | 每週選股結果與投組配置、市場廣度、法人、期貨及新聞 |
+| 示範介面 | 每週選股結果與投組配置 |
 | 規劃中 | 全市場與多因子選股、籌碼分析、投組優化、週五排程及 Telegram 推播 |
 | 獨立分支 | 隊友負責策略回測，待整合 |
 
@@ -53,8 +53,8 @@ npm --prefix frontend ci
 |------|------|------|
 | 0 | 專案初始化（Next.js + shadcn + lightweight-charts） | ✅ 完成 |
 | 1 | app 框架（側欄 + 三頁路由） | ✅ 完成 |
-| 2 | 個股分析頁 — 六層圖表（K 線＋SMA20/60、成交量＋MA5/10、RSI、MACD、KD、ATR）、指標說明、7 種時間週期、分時/基本面/籌碼面/五檔/新聞 Tabs（Fugle/yfinance/twstock 拿得到的用真資料，拿不到的先 mock） | ✅ 完成 |
-| 3 | 市場總覽頁 — 大盤/國際指數（真資料）、三大法人/市場廣度/排行榜/期貨/新聞（mock，待 Phase 1/4/5/6 後端） | ✅ 完成 |
+| 2 | 個股分析頁 — 六層圖表（K 線＋SMA20/60、成交量＋MA5/10、RSI、MACD、KD、ATR）、指標說明、7 種時間週期、分時/基本面/籌碼面/五檔/新聞 Tabs（真資料） | ✅ 完成 |
+| 3 | 市場總覽頁 — 大盤/國際指數、三大法人/市場廣度/排行榜/期貨/新聞（真資料，盤後更新） | ✅ 完成 |
 | 4 | 每週選股結果頁 — 可排序表格、投組配置圓餅圖、CSV 下載（mock 資料） | ✅ 完成 |
 | 5 | 收尾細節 — 深色主題寫死（拿掉 `next-themes`，本來就沒有亮色 variant）、Sidebar 響應式（手機底部 nav／平板 icon bar／桌面完整版）、375px 版面修正、圖表縮放下限（不能縮出資料範圍外）、日期時間格式統一成 `zh-TW`、紅漲綠跌色彩審查；後續 UI/UX 無障礙稽核——對比度修正、觸控目標放大到 44px、aria-label／aria-sort、補回 emerald 品牌強調色 | ✅ 完成 |
 | 6 | 自選股 + 定期刷新 — 仿 iOS 股票 App 的自選股清單（含當日走勢迷你圖，存在瀏覽器 localStorage）、背景自動刷新（頻率對齊中台快取 TTL：報價 30 秒／K 線 60 秒，分頁切到背景時暫停）、個股首頁漲跌幅排行、支援**代碼與名稱關鍵字**的搜尋自動完成、查無代碼的專用錯誤畫面 | ✅ 完成 |
@@ -72,7 +72,7 @@ npm --prefix frontend ci
 
 執行 `uv run python -m backend.api.audit_financials 2409 3481 1303 --year 2025`，可透過中台取得官方年度財報、比對可取得的 FinMind 借款／公司債並合併例外。`--all` 可查本機一般股票名單；官方原件保存在 SQLite 並快取 24 小時，選股判定仍阻擋。見[批次查證](docs/reference/fundamental-data-review.md#官方年度文件批次查證)。
 
-查核報告包含兩年度普通股變動明細與期初、變動、期末勾稽。明確的普通股發行正值保留為證據；發行列缺席或股本不變均不足以證明未發行。這些報告不會更新 F-score 補充資料。
+查核報告包含兩年度普通股變動明細與期初、變動、期末勾稽。是否發行普通股依逐列變動原因判斷，原因不明時維持未知。這些報告不會更新 F-score 人工補充資料。
 
 中台已可取得 FinMind 原始損益表、資產負債表、現金流量表、月營收及股利，例如 `/stocks/2330/fundamentals?dataset=income_statement`。類型與日期限制見 [API 合約](backend/data_service/README.md#基本面原始資料)；全市場已驗證基本面候選清單尚待完成。
 
@@ -117,19 +117,13 @@ SSH tunnel 或 HTTPS reverse proxy。SQLite 存於 `stock-data` volume，`down -
 所有 push 都跑雲端 CI；main 通過後，由 server 的 `tw-stock` self-hosted runner
 部署到 `/mnt/ssd/self-proj/tw-stock-quant`。設定與驗收見 [MAINTAINERS.md](docs/MAINTAINERS.md)。
 
-```bash
-docker compose -p tw-stock-quant exec -T frontend python - < scripts/check_deployment.py
-```
-
-此選用的完整檢查需要連到真實行情來源。
-
 股票清單與市場代碼共用同一份清單：證交所 ISIN 上市／上櫃清單由 `securities-sync` 服務每日同步到
 永久 SQLite 檔 `data/market.db`，該表沒資料時才退回已安裝的 `twstock.codes` 快照。K 線、分時、基本面與 SQLite
-快取鍵依市場選擇上市 `.TW`、上櫃 `.TWO`。搜尋與選股清單只含一般股票，已知 ETF
+快取鍵依市場選擇上市 `.TW`、上櫃 `.TWO`。搜尋與選股清單只含普通股（含創新板），已知 ETF
 仍可直接查詢；查無代碼或市場不支援時回 404，不猜後綴。新掛牌在下一次同步後出現。
 
 同一服務接著把兩個市場最近 14 天的官方未還原日行情存進 `daily_prices_raw` 表，
-目前圖表與指標尚未讀取這張表。要回補更早的日期，執行：
+目前圖表與指標尚未讀取這張表。另外也同步公司重大訊息，顯示在個股的新聞分頁。要回補更早的日期，執行：
 
 ```bash
 uv run python -m backend.data.daily_prices_sync --from 2026-10-01 --to 2026-10-31
@@ -140,8 +134,7 @@ uv run python -m backend.data.universe
 ```
 
 此離線指令印出上市／上櫃檔數；Python 可呼叫 `backend.data.universe.stock_universe()`，
-取得按代碼排序的 `ticker`、`name`、`market`、`symbol` 記錄。真實部署 smoke check
-涵蓋上市 2330 與上櫃 6488；批次掃描尚未實作。
+取得按代碼排序的 `ticker`、`name`、`market`、`symbol` 記錄。批次掃描尚未實作。
 
 ---
 

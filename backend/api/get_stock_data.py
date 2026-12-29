@@ -10,6 +10,7 @@ Usage: python -m backend.api.get_stock_data <ticker> [period] [interval]
 """
 
 import json
+import math
 import os
 import sys
 import urllib.error
@@ -18,7 +19,7 @@ import urllib.request
 import pandas as pd
 
 from backend.data.universe import security
-from backend.indicators import add_indicators, detect_patterns, volume_ratio
+from backend.indicators import add_indicators, crossover, detect_patterns, volume_ratio
 
 DATA_SERVICE_URL = os.environ.get("DATA_SERVICE_URL", "http://localhost:8001")
 
@@ -29,7 +30,8 @@ def _company_name(ticker: str) -> str:
 
 
 def _fetch_candles(ticker: str, period: str, interval: str) -> dict:
-    url = f"{DATA_SERVICE_URL}/stocks/{ticker}/candles?period={period}&interval={interval}"
+    """含顯示起點之前的 K 棒：指標要用夠長的歷史算，切換顯示區間才不會改變數值。"""
+    url = f"{DATA_SERVICE_URL}/stocks/{ticker}/candles?period={period}&interval={interval}&warmup=true"
     try:
         with urllib.request.urlopen(url, timeout=15) as resp:
             data: dict = json.load(resp)
@@ -44,16 +46,23 @@ def _fetch_candles(ticker: str, period: str, interval: str) -> dict:
 def _to_tv(series: pd.Series, times: list) -> list:
     """pandas Series（與 times 對齊）→ lightweight-charts 的 [{"time", "value"}]，略過 NaN。"""
     return [
-        {"time": t, "value": round(float(v), 4)}
+        {"time": t, "value": float(v)}
         for t, v in zip(times, series, strict=True)
         if not pd.isna(v)
     ]
 
 
-def _last_or(series: pd.Series, default: float) -> float:
-    """最後一個非 NaN 值；資料太短整段 NaN 時（例如「今日」5 分線不足 14 根）回預設值。"""
-    valid = series.dropna()
-    return float(valid.iloc[-1]) if len(valid) > 0 else default
+def _last(series: pd.Series) -> float | None:
+    """最後一根的值；無法計算時回 None，不用中性值頂替。"""
+    value = float(series.iloc[-1])
+    return value if math.isfinite(value) else None
+
+
+def _change(price: float | None, base: float | None) -> tuple[float | None, float | None]:
+    """(漲跌額, 漲跌幅 %)；沒有有效基準就都是 None。"""
+    if price is None or not base:
+        return None, None
+    return round(price - base, 2), round((price - base) / base * 100, 2)
 
 
 def main() -> None:
@@ -88,16 +97,16 @@ def main() -> None:
     )
     ind = add_indicators(df)
 
-    latest_price = float(df["close"].iloc[-1])
-    # 只有 1 根 K 棒時沒有前一根可比，漲跌當 0
-    prev_price = float(df["close"].iloc[-2]) if len(df) >= 2 else latest_price
-    change = latest_price - prev_price
-    change_pct = (change / prev_price * 100) if prev_price else 0.0
+    last_close = float(df["close"].iloc[-1])
+    quote = raw.get("quote") or {}
+    change, change_pct = _change(quote.get("price"), quote.get("reference"))
+    bar_change, bar_change_pct = _change(last_close, float(df["close"].iloc[-2]) if len(df) >= 2 else None)
+    macd_hist = _last(ind["macd_hist"])
 
-    # RSI 不足一個 window 用 50（中性）佔位；MACD 取不到當 0（判成死叉），都不會誤判超買超賣
-    latest_rsi = _last_or(ind["rsi14"], 50.0)
-    latest_macd = _last_or(ind["macd"], 0.0)
-    latest_sig = _last_or(ind["macd_signal"], 0.0)
+    patterns = detect_patterns(df["open"], df["high"], df["low"], df["close"], times)
+    # 指標算完才裁成所選區間
+    start = times.index(raw["display_from"]) if "display_from" in raw else 0
+    candles, volume_data, times, ind = candles[start:], volume_data[start:], times[start:], ind.iloc[start:]
 
     result = {
         "ticker": ticker,
@@ -119,14 +128,17 @@ def main() -> None:
             "signal": _to_tv(ind["macd_signal"], times),
             "histogram": _to_tv(ind["macd_hist"], times),
         },
-        "patterns": detect_patterns(df["open"], df["high"], df["low"], df["close"], times),
+        "patterns": patterns,
         "latest": {
-            "price": round(latest_price, 2),
-            "change": round(change, 2),
-            "change_pct": round(change_pct, 2),
-            "rsi": round(latest_rsi, 1),
-            "macd_crossover": "golden" if latest_macd > latest_sig else "dead",
-            "volume_ratio": round(volume_ratio(df["volume"]), 2),
+            "price": round(quote.get("price") or last_close, 2),
+            "change": change,
+            "change_pct": change_pct,
+            "bar_change": bar_change,
+            "bar_change_pct": bar_change_pct,
+            "rsi": _last(ind["rsi14"]),
+            "macd_position": None if macd_hist is None else "above" if macd_hist > 0 else "below" if macd_hist < 0 else "equal",
+            "macd_cross": crossover(ind["macd"], ind["macd_signal"]),
+            "volume_ratio": volume_ratio(df["volume"]),
             "limit_up": raw["limit_up"],
             "limit_down": raw["limit_down"],
             "no_price_limit": raw["no_price_limit"],

@@ -4,12 +4,11 @@ import { useEffect, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { StatCard } from "@/components/stat-card"
-import { MockNotice } from "@/components/mock-badge"
 import type { StockChipData } from "@/lib/types"
-import { formatDate } from "@/lib/utils"
+import { changeColor, formatDate } from "@/lib/utils"
 
 function fmtSigned(n: number) {
-  const sign = n >= 0 ? "+" : ""
+  const sign = n > 0 ? "+" : ""
   return `${sign}${n.toLocaleString()}`
 }
 
@@ -53,33 +52,35 @@ export function ChipTab({ ticker }: { ticker: string }) {
     )
   }
 
+  const margin = data.margin
   return (
     <div className="space-y-4">
-      <MockNotice reason="等 FinMind 籌碼資料接入（Phase 5）" />
+      {data.partial && <p role="status" className="text-xs text-amber-400">部分來源暫時取不到，顯示「—」的項目可能稍後會恢復。</p>}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <StatCard
           label="融資餘額"
-          value={`${data.margin_balance.toLocaleString()} 張`}
-          sub={fmtSigned(data.margin_balance_change)}
-          valueClassName={data.margin_balance_change >= 0 ? "text-red-400" : "text-emerald-400"}
-          hint="散戶借錢買股，餘額持續攀升代表籌碼浮動、容易追高被套"
+          value={margin ? `${margin.margin_balance.toLocaleString()} 張` : "—"}
+          sub={margin ? `${fmtSigned(margin.margin_balance_change)}（${formatDate(margin.date)}）` : undefined}
+          valueClassName={changeColor(margin?.margin_balance_change)}
+          hint={margin ? "散戶借錢買股，餘額持續攀升代表籌碼浮動、容易追高被套" : "沒有資料；這檔股票可能不能融資融券"}
         />
         <StatCard
           label="融券餘額"
-          value={`${data.short_balance.toLocaleString()} 張`}
-          sub={fmtSigned(data.short_balance_change)}
-          valueClassName={data.short_balance_change >= 0 ? "text-red-400" : "text-emerald-400"}
+          value={margin ? `${margin.short_balance.toLocaleString()} 張` : "—"}
+          sub={margin ? fmtSigned(margin.short_balance_change) : undefined}
+          valueClassName={changeColor(margin?.short_balance_change)}
           hint="借股票來放空，餘額大增代表有人看空；回補時反而會推升股價"
         />
         <StatCard
           label="千張大戶持股比例"
-          value={`${data.big_holder_ratio.toFixed(1)}%`}
-          hint="持有超過 1000 張的大戶占比，比例越高代表籌碼越集中在大戶手上"
+          value={data.big_holder ? `${data.big_holder.ratio.toFixed(2)}%` : "—"}
+          sub={data.big_holder ? formatDate(data.big_holder.date) : undefined}
+          hint="持有超過 1,000 張的股東占集保庫存的比例，每週更新。比例高代表籌碼集中，但大戶也包含公司派、外資保管帳戶"
         />
       </div>
 
       <div>
-        <p className="text-sm text-zinc-400 mb-2">三大法人近 5 日買賣超（張）</p>
+        <p className="text-sm text-zinc-400 mb-2">三大法人近 5 個交易日買賣超（張）</p>
         <Table>
           <TableHeader>
             <TableRow className="border-zinc-800 hover:bg-transparent">
@@ -93,20 +94,20 @@ export function ChipTab({ ticker }: { ticker: string }) {
             {data.institutional.map((row) => (
               <TableRow key={row.date} className="border-zinc-800 hover:bg-zinc-900">
                 <TableCell className="text-zinc-200">{formatDate(row.date)}</TableCell>
-                <TableCell className={`text-right tabular-nums ${row.foreign >= 0 ? "text-red-400" : "text-emerald-400"}`}>
+                <TableCell className={`text-right tabular-nums ${changeColor(row.foreign)}`}>
                   {fmtSigned(row.foreign)}
                 </TableCell>
-                <TableCell className={`text-right tabular-nums ${row.trust >= 0 ? "text-red-400" : "text-emerald-400"}`}>
+                <TableCell className={`text-right tabular-nums ${changeColor(row.trust)}`}>
                   {fmtSigned(row.trust)}
                 </TableCell>
-                <TableCell className={`text-right tabular-nums ${row.dealer >= 0 ? "text-red-400" : "text-emerald-400"}`}>
+                <TableCell className={`text-right tabular-nums ${changeColor(row.dealer)}`}>
                   {fmtSigned(row.dealer)}
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
-        <p className="text-xs text-muted-foreground mt-2">外資連續買超通常是最值得參考的籌碼訊號，因為外資資金量體最大</p>
+        <p className="text-xs text-muted-foreground mt-2">外資資金量體最大，連續買超或賣超比單日數字有參考價值；這裡的外資不含外資自營商</p>
       </div>
     </div>
   )

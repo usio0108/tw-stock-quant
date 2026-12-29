@@ -6,15 +6,38 @@ ARCHITECTURE.md「一、三層架構：中台 / 前端 / 後端」。
 
 本機啟動：uv run uvicorn backend.data_service.main:app --reload --port 8001
 """
+import logging
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException
 
+from backend.data import announcements_sync, monthly_revenue_sync
 from backend.data.universe import yahoo_symbol
-from backend.data_service.sources import adjusted, fundamental, intraday, market, official, stock
+from backend.data_service.sources import (
+    adjusted,
+    chip,
+    dividends,
+    fundamental,
+    intraday,
+    market,
+    market_daily,
+    official,
+    report_uploads,
+    stock,
+)
+from backend.indicators.fundamental import next_quarter
 
 app = FastAPI(title="tw-stock-quant data service")
+
+
+def _or_503(source, *args):
+    """盤後來源取不到或改版時回 503，不讓例外變成 500。"""
+    try:
+        return source(*args)
+    except Exception as error:
+        logging.getLogger("data_service.candles").warning("%s 取得失敗：%s", source.__name__, error)
+        raise HTTPException(503, "資料來源暫時無法使用") from error
 
 
 def _stock_symbol(ticker: str) -> str:
@@ -35,10 +58,10 @@ def search_stocks(q: str = ""):
 
 
 @app.get("/stocks/{ticker}/candles")
-def get_candles(ticker: str, period: str = "6mo", interval: str = "1d"):
+def get_candles(ticker: str, period: str = "6mo", interval: str = "1d", warmup: bool = False):
     _stock_symbol(ticker)
     try:
-        data = stock.fetch_candles(ticker, period, interval)
+        data = stock.fetch_candles(ticker, period, interval, warmup)
     except adjusted.SourceError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     if "error" in data:
@@ -65,7 +88,38 @@ def get_fundamentals(
     end_date = end_date or today
     if not start_date <= end_date <= today:
         raise HTTPException(422, "日期須符合 start_date ≤ end_date ≤ 台北今日")
-    return fundamental.fetch_fundamentals(ticker, dataset, start_date, end_date)
+    result = fundamental.fetch_fundamentals(ticker, dataset, start_date, end_date)
+    if dataset == "monthly_revenue":
+        result = {**result, "release_dates": monthly_revenue_sync.release_dates(ticker)}
+    elif dataset in ("income_statement", "balance_sheet"):
+        periods = sorted({row["date"] for row in result["records"]})[-4:]
+        periods.append(next_quarter(periods[-1]))  # 已上傳就代表 FinMind 落後
+        result = {**result, "upload_dates": report_uploads.upload_dates(ticker, periods)}
+    return result
+
+
+@app.get("/stocks/{ticker}/dividends")
+def get_dividends(ticker: str):
+    _stock_symbol(ticker)
+    return dividends.fetch_dividends(ticker)
+
+
+@app.get("/stocks/{ticker}/chip")
+def get_chip(ticker: str):
+    _stock_symbol(ticker)
+    return chip.fetch_chip(ticker)
+
+
+@app.get("/stocks/{ticker}/news")
+def get_stock_news(ticker: str):
+    _stock_symbol(ticker)
+    return _or_503(chip.fetch_news, ticker)
+
+
+@app.get("/stocks/{ticker}/announcements")
+def get_announcements(ticker: str):
+    _stock_symbol(ticker)
+    return announcements_sync.recent(ticker)
 
 
 @app.get("/stocks/{ticker}/official-financials")
@@ -102,6 +156,26 @@ def _intraday(symbol: str) -> dict:
 def get_stock_intraday(ticker: str):
     _stock_symbol(ticker)
     return _intraday(ticker)
+
+
+@app.get("/market/overview")
+def get_market_overview():
+    return market_daily.fetch_overview()
+
+
+@app.get("/market/futures")
+def get_market_futures():
+    return _or_503(market_daily.fetch_futures)
+
+
+@app.get("/market/rankings")
+def get_market_rankings():
+    return _or_503(market_daily.fetch_rankings)
+
+
+@app.get("/market/news")
+def get_market_news():
+    return _or_503(market_daily.fetch_news)
 
 
 @app.get("/market/indices")

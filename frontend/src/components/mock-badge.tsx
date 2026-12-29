@@ -2,21 +2,7 @@
 // （見 ARCHITECTURE.md「五、真實 vs mock 資料對照」）。畫面上每一處還沒接真實來源的數字，
 // 都要掛這個標記，讓使用者一眼看得出不能拿來做決策。
 //
-// 用法：
-//   <MockBadge />                     行內小標籤，放在數字或標題旁
-//   <MockBadge reason="等 FinMind" /> 滑鼠移上去會說明在等什麼資料源
-//   <MockNotice />                    整區/整頁都是示範資料時，放在最上面的橫幅
-
-export function MockBadge({ reason, className = "" }: { reason?: string; className?: string }) {
-  return (
-    <span
-      title={reason ? `示範資料：${reason}` : "示範資料，非真實數據"}
-      className={`inline-block shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium leading-none align-middle bg-amber-500/15 text-amber-400 border border-amber-500/30 ${className}`}
-    >
-      示範資料
-    </span>
-  )
-}
+// 用法：<MockNotice reason="說明哪些是假的" />，放在整區或整頁的最上面。
 
 export function MockNotice({ reason }: { reason?: string }) {
   return (

@@ -3,6 +3,7 @@
 import io
 import json
 from contextlib import closing
+from datetime import date
 from urllib.error import HTTPError
 
 import pytest
@@ -92,7 +93,7 @@ def equity_filing(*, issue="420", change="420", closing="1420", extra="", member
     return filing(extra=content)
 
 
-def test_ordinary_issuance_keeps_annual_evidence_and_does_not_infer_no_issue():
+def test_ordinary_issuance_is_judged_from_itemised_movements():
     report = official.parse_filing(equity_filing().encode(), "2409", 2025)
     current, previous = report["equity_evidence"]
     assert report["equity_issued"] is True and report["can_screen"] is False
@@ -101,7 +102,7 @@ def test_ordinary_issuance_keeps_annual_evidence_and_does_not_infer_no_issue():
     assert any(r["tag"] == "tifrs-es:IssueOfShares" and r["value"] == 420_000 for r in current["records"])
     for issue in (None, "0"):
         report = official.parse_filing(equity_filing(issue=issue, change="0", closing="1000").encode(), "2409", 2025)
-        assert report["equity_issued"] is None
+        assert report["equity_issued"] is False  # 期初等於期末，也沒有任何變動列
         assert report["equity_evidence"][0]["reconciled"] is True
     # A retirement can offset issuance; unchanged closing capital cannot erase the event.
     report = official.parse_filing(equity_filing(change="0", closing="1000").encode(), "2409", 2025)
@@ -109,6 +110,18 @@ def test_ordinary_issuance_keeps_annual_evidence_and_does_not_infer_no_issue():
     source = equity_filing().replace("2025-01-01", "2024-01-01").replace("2025-12-31", "2024-12-31")
     report = official.parse_filing(source.encode(), "2409", 2025)
     assert report["equity_issued"] is None and report["equity_evidence"][1]["equity_issued"] is True
+
+
+@pytest.mark.parametrize(("tag", "issued"), [
+    ("tifrs-es:StockDividendsOfOrdinaryShare", False), ("tifrs-es:ConversionOfConvertibleBonds", True),
+    ("tifrs-es:Others-IncreaseDecreaseInEquity", None), ("tifrs-es:SomethingNew", None)])
+def test_the_reason_for_new_shares_decides_whether_they_were_issued(tag, issued):
+    page = equity_filing().replace("tifrs-es:IssueOfShares", tag).encode()
+    assert official.parse_filing(page, "2409", 2025)["equity_issued"] is issued
+
+
+def test_unexplained_share_change_stays_unknown():
+    assert official.parse_filing(equity_filing(issue=None).encode(), "2409", 2025)["equity_issued"] is None
 
 
 def test_ordinary_issuance_rejects_ambiguous_invalid_and_other_scope():
@@ -190,3 +203,97 @@ def test_batch_stops_when_service_lacks_route(monkeypatch, tmp_path):
     summary = batch.audit_batch(["2409", "3481"], 2025, tmp_path / "old.jsonl", delay=0)
     assert summary["companies"] == 1 and summary["remaining"] == ["3481"]
     assert summary["exceptions"][0]["status"] == "service_outdated"
+
+
+def test_annual_cash_flow_reads_both_full_years_and_keeps_the_sign(monkeypatch):
+    def flow(year, start, value, sign=""):
+        return f'''<xbrli:context id="d{year}{start}"><xbrli:entity><xbrli:identifier>2409</xbrli:identifier></xbrli:entity>
+        <xbrli:period><xbrli:startDate>{year}-{start}</xbrli:startDate><xbrli:endDate>{year}-12-31</xbrli:endDate></xbrli:period></xbrli:context>
+        <ix:nonFraction name="ifrs-full:CashFlowsFromUsedInOperatingActivities" contextRef="d{year}{start}" unitRef="money"
+            format="ixt:numdotdecimal" scale="3" {sign}>{value}</ix:nonFraction>'''
+
+    # 第四季單季（10/01 起）不是全年值，不可誤用
+    page = filing(extra=flow(2025, "01-01", "1,234", 'sign="-"') + flow(2025, "10-01", "9") + flow(2024, "01-01", "500")).encode()
+    asked = []
+
+    def fetch(ticker, year):
+        asked.append(year)
+        return {**official.parse_filing(page, ticker, 2025), "source_url": "https://x"}
+
+    monkeypatch.setattr(official, "fetch_official_financials", fetch)
+    result = official.annual_cash_flow("2409", date(2026, 4, 1))
+    assert result["period_amounts"] == {"2025-12-31": {"CashFlowsFromOperatingActivities": -1_234_000},
+                                        "2024-12-31": {"CashFlowsFromOperatingActivities": 500_000}}
+    official.annual_cash_flow("2409", date(2026, 3, 31))
+    assert asked == [2025, 2024]  # 申報期限前先用前一年的年報
+
+
+def liabilities(rows, year=2025):
+    """仿年報的非流動負債明細列：代號、標籤、金額（千元）。"""
+    context = f'''<xbrli:context id="b{year}"><xbrli:entity><xbrli:identifier>2409</xbrli:identifier></xbrli:entity>
+    <xbrli:period><xbrli:instant>{year}-12-31</xbrli:instant></xbrli:period></xbrli:context>'''
+    return context + "".join(f'''<tr><td>{code}</td><td>科目</td><td><ix:nonFraction name="{tag}" contextRef="b{year}"
+        unitRef="money" format="ixt:numdotdecimal" scale="3">{amount}</ix:nonFraction></td></tr>''' for code, tag, amount in rows)
+
+
+BORROWINGS = ("2540", "ifrs-full:LongtermBorrowings", 70)
+LEASES = ("2580", "ifrs-full:NoncurrentFinanceLeaseLiabilities", 20)
+OTHER = [("2600", "x:Other", 10), ("2670", "x:OtherDetail", 10)]  # 2670 是 2600 的明細
+
+
+def debt_status(rows):
+    page = filing().split("<ix:nonFraction")[0] + liabilities(rows) + "</html>"
+    records = official.parse_filing(page.encode(), "2409", 2025)["records"]
+    return {r["field"]: (r["value"], r["status"]) for r in records if r["period"] == "2025-12-31"}
+
+
+def test_missing_bond_line_is_zero_only_when_the_section_adds_up():
+    total = ("25XX", "ifrs-full:NoncurrentLiabilities", 100)
+    complete = debt_status([BORROWINGS, LEASES, *OTHER, total])
+    assert complete["noncurrent_bonds"] == (0, "derived_zero")
+    assert complete["noncurrent_borrowings"] == (70_000, "extracted_unverified")
+    # 差 1 代表有沒讀到的項目，不能當零
+    assert debt_status([BORROWINGS, LEASES, *OTHER, ("25XX", "ifrs-full:NoncurrentLiabilities", 101)])[
+        "noncurrent_bonds"] == (None, "missing_data")
+    assert debt_status([BORROWINGS, LEASES, *OTHER])["noncurrent_bonds"] == (None, "missing_data")
+
+
+def test_missing_lease_line_stays_unknown_even_when_the_section_adds_up():
+    rows = [BORROWINGS, *OTHER, ("25XX", "ifrs-full:NoncurrentLiabilities", 80)]
+    assert debt_status(rows)["noncurrent_leases"] == (None, "missing_data")
+
+
+def test_derived_zero_agrees_with_an_absent_finmind_row():
+    record = {"field": "noncurrent_bonds", "period": "2025-12-31", "value": 0, "status": "derived_zero"}
+    report = {"ticker": "2409", "records": [record], "issues": []}
+    raw = {"ticker": "2409", "dataset": "TaiwanStockBalanceSheet", "records": []}
+    batch.compare_finmind(report, raw)
+    assert report["comparisons"][0]["status"] == "matched" and report["issues"] == []
+    batch.compare_finmind(report, {**raw, "records": [{"type": "BondsPayable", "date": "2025-12-31", "value": 5}]})
+    assert report["comparisons"][0]["status"] == "needs_review"
+
+
+def test_annual_statement_reads_both_years_and_prefers_adjusted_gross_profit(monkeypatch):
+    def fact(name, year, value, *, sign="", kind="flow"):
+        ref = f"{kind}{year}"
+        unit, scale = ("pershare", 0) if "PerShare" in name else ("money", 3)
+        return (f'<ix:nonFraction name="{name}" contextRef="{ref}" unitRef="{unit}" format="ixt:numdotdecimal"'
+                f' scale="{scale}" {sign}>{value}</ix:nonFraction>')
+
+    contexts = "".join(f'''<xbrli:context id="{kind}{year}"><xbrli:entity><xbrli:identifier>2409</xbrli:identifier></xbrli:entity>
+        <xbrli:period>{period}</xbrli:period></xbrli:context>''' for year in (2025, 2024) for kind, period in (
+        ("flow", f"<xbrli:startDate>{year}-01-01</xbrli:startDate><xbrli:endDate>{year}-12-31</xbrli:endDate>"),
+        ("end", f"<xbrli:instant>{year}-12-31</xbrli:instant>")))
+    page = filing(extra=contexts + fact("ifrs-full:GrossProfit", 2025, "90")
+                  + fact("tifrs-bsci-ci:GrossProfitLossFromOperations", 2025, "88") + fact("ifrs-full:GrossProfit", 2024, "70")
+                  + fact("ifrs-full:ProfitLoss", 2025, "5", sign='sign="-"') + fact("ifrs-full:Assets", 2024, "1,000", kind="end")
+                  + fact("ifrs-full:BasicEarningsLossPerShare", 2025, "1.60", sign='sign="-"')
+                  + fact("ifrs-full:BasicEarningsLossPerShare", 2024, "2.00")).encode()
+    monkeypatch.setattr(official, "fetch_official_financials",
+                        lambda ticker, year: {**official.parse_filing(page, ticker, 2025), "source_url": "https://x"})
+    income = official.annual_statement("2409", date(2026, 12, 29), "income_statement")
+    assert (income["period"], income["as_of"]) == ("2025-12-31", "2026-03-31")
+    assert income["period_amounts"] == {"2025-12-31": {"GrossProfit": 88_000, "IncomeAfterTaxes": -5_000, "EPS": -1.6},
+                                        "2024-12-31": {"GrossProfit": 70_000}}
+    assert official.annual_statement("2409", date(2026, 12, 29), "balance_sheet")["period_amounts"]["2024-12-31"] == {
+        "TotalAssets": 1_000_000}

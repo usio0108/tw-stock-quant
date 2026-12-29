@@ -50,6 +50,40 @@ class StockDataTest(unittest.TestCase):
         self.assertEqual(len(result["atr14"]), 66)
         self.assertEqual(result["atr14"][-1]["value"], 3)
 
+    def _latest(self, closes, **extra):
+        times = [(date(2026, 1, 1) + timedelta(days=i)).isoformat() for i in range(len(closes))]
+        raw = {"candles": [{"time": t, "open": c, "high": c, "low": c, "close": c} for t, c in zip(times, closes, strict=True)],
+               "volume": [{"time": t, "value": 1000, "color": "x"} for t in times], "source_status": "fresh",
+               "limit_up": None, "limit_down": None, "no_price_limit": False, "limit_date": None, **extra}
+        output = io.StringIO()
+        with patch.object(stock_data, "_fetch_candles", return_value=raw), \
+             patch("sys.argv", ["get_stock_data.py", "2330"]), redirect_stdout(output):
+            stock_data.main()
+        return json.loads(output.getvalue())
+
+    def test_daily_change_uses_the_reference_price_not_the_previous_bar(self):
+        quote = {"date": "2026-01-02", "price": 105, "reference": 100}
+        latest = self._latest([110, 105], quote=quote)["latest"]
+        self.assertEqual((latest["price"], latest["change"], latest["change_pct"]), (105, 5, 5))
+        self.assertEqual((latest["bar_change"], latest["bar_change_pct"]), (-5, -4.55))
+        latest = self._latest([105])["latest"]  # 取不到報價、也沒有前一根
+        self.assertEqual((latest["price"], latest["change"], latest["bar_change"]), (105, None, None))
+
+    def test_missing_indicators_are_null_not_neutral(self):
+        latest = self._latest([100] * 80)["latest"]
+        self.assertIsNone(latest["rsi"])
+        self.assertEqual((latest["macd_position"], latest["macd_cross"]), ("equal", "none"))
+        latest = self._latest([100] * 75 + [101, 102, 103, 104, 105])["latest"]
+        self.assertEqual((latest["macd_position"], latest["macd_cross"]), ("above", "none"))
+        self.assertIsNone(self._latest([100] * 3)["latest"]["volume_ratio"])
+
+    def test_earlier_bars_feed_the_indicators_but_are_not_displayed(self):
+        closes = [100 + i % 7 for i in range(120)]
+        full, cropped = self._latest(closes), self._latest(closes, display_from="2026-04-21")
+        self.assertEqual(len(cropped["candles"]), 10)
+        self.assertEqual(cropped["sma60"], full["sma60"][-10:])
+        self.assertEqual(cropped["latest"], full["latest"])
+
     def test_stale_adjustment_stops_calculation(self):
         output = io.StringIO()
         with patch.object(stock_data, "_fetch_candles", return_value={"stale_adjust": True}), \

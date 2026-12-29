@@ -1,6 +1,7 @@
 """FinMind 原始財報、月營收與股利；不計算財務比率或篩選分數。"""
 
 import json
+import logging
 import os
 from datetime import UTC, date, datetime
 from typing import Literal
@@ -12,6 +13,11 @@ from fastapi import HTTPException
 
 from backend.data_service.cache import ttl_cache
 from backend.data_service.sources.announcements import fetch_announcements
+from backend.data_service.sources.official import annual_cash_flow, annual_statement
+from backend.data_service.sources.official_statements import latest as latest_official
+from backend.data_service.sources.official_statements import latest_revenue
+
+logger = logging.getLogger("data_service.candles")  # handler 由 stock.py 接上
 
 Dataset = Literal["income_statement", "balance_sheet", "cash_flow", "monthly_revenue", "dividends"]
 DATASETS = {
@@ -80,7 +86,27 @@ def fetch_fundamentals(ticker: str, dataset: Dataset, start_date: date, end_date
         raise HTTPException(502, "FinMind 資料欄位或數值異常") from None
     if not rows:
         raise HTTPException(404, "指定股票與期間沒有這類基本面資料")
+    official = {}
+    if dataset != "dividends":
+        try:
+            if dataset == "cash_flow":
+                latest = annual_cash_flow(ticker, date.today())
+            elif dataset == "monthly_revenue":
+                latest = latest_revenue(ticker)
+            else:
+                latest = latest_official(ticker, dataset)
+            official = {"official_latest": latest}
+        except Exception as error:  # 核對資料失敗不影響原始財報
+            logger.warning("%s: 官方 %s 取得失敗：%s", ticker, dataset, error)
+            official = {"official_latest": {"status": "source_error"}}
+    if dataset in ("income_statement", "balance_sheet"):
+        try:
+            official["official_annual"] = annual_statement(ticker, date.today(), dataset)
+        except Exception as error:
+            logger.warning("%s: 官方年報 %s 取得失敗：%s", ticker, dataset, error)
+            official["official_annual"] = {"status": "source_error"}
     return {
+        **official,
         "ticker": ticker,
         "source": "FinMind",
         "dataset": DATASETS[dataset],

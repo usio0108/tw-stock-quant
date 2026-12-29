@@ -4,8 +4,8 @@ import { useEffect, useState } from "react"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import type { FundamentalAnalysis, FundamentalRule } from "@/lib/types"
-import { formatDate, formatDateTime } from "@/lib/utils"
+import type { FundamentalAnalysis, FundamentalRule, MonthlyRevenue } from "@/lib/types"
+import { changeColor, formatDate, formatDateTime } from "@/lib/utils"
 
 const signalLabels: Record<string, string> = {
   positive_roa: "年度資產報酬為正", positive_cfo: "年度營業現金流為正", improving_roa: "資產報酬率提高",
@@ -13,12 +13,27 @@ const signalLabels: Record<string, string> = {
   no_equity_issued: "年度未發行普通股", improving_margin: "毛利率提高", improving_turnover: "資產周轉率提高",
 }
 
+const officialLabels: Record<string, string> = {
+  matched: "主要金額和官方數字一致", needs_review: "金額與官方數字不符，相關條件暫不判定",
+  pending_update: "官方已有更新的財報", not_compared: "這次無法與官方數字比對",
+  not_available: "官方沒有可比對的資料", source_error: "官方資料暫時取不到，尚未核對",
+}
+
 function verdict(rule: FundamentalRule | undefined): string {
   if (!rule) return "資料不足"
   if (rule.status === "pending_update") return "資料待更新，暫不判定"
   if (rule.status === "needs_review") return "數值待核對，暫不判定"
+  if (rule.status === "announcement_unverified") return "公告查詢失敗，無法確認是否最新，暫不判定"
   if (rule.condition_met == null) return "資料不足，暫不判定"
   return rule.condition_met ? "研究條件符合門檻" : "研究條件未符合門檻"
+}
+
+function releaseDate(released: MonthlyRevenue["released"]): string {
+  if (released?.announced_at) return formatDate(released.announced_at.slice(0, 10))
+  if (!released?.absent_at) return "—"
+  const from = formatDate(released.absent_at.slice(0, 10))
+  const to = formatDate(released.first_seen_at.slice(0, 10))
+  return from === to ? to : `${from}～${to.slice(5)}`
 }
 
 export function FundamentalPanel({ ticker }: { ticker: string }) {
@@ -53,6 +68,7 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
   const rows = data.monthly_revenue ?? []
   const latestMonth = rows.at(-1)?.month
   const supplement = fscore?.value?.inputs.current.supplement
+  const debtSource = fscore?.value?.inputs.current.long_term_debt_source
   const quality = data.quality ?? {}
   const pending = Object.values(quality).filter((item) => item.status === "pending_update")
   const pendingReasons = [...new Set(pending.flatMap((item) => item.issues ?? []))]
@@ -77,9 +93,11 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
     </div>
     <div className="rounded-lg border border-zinc-800 p-4">
       <h4 className="text-sm text-zinc-200">最近四季每股盈餘（EPS）</h4>
-      <p className="mt-1 text-xs text-zinc-400">{verdict(eps)}；四季均須大於 0，與上方近 12 個月 EPS 卡片口徑不同。</p>
+      <p className="mt-1 text-xs text-zinc-400">{verdict(eps)}；四季均須大於 0，與上方近四季 EPS 卡片口徑不同。上傳日是財報檔案送到交易所網站的日期，公司可能更早就公布數字。</p>
       {eps?.value ? <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">{eps.value.map((item) => <div key={item.period}>
         <dt className="text-xs text-zinc-400">{formatDate(item.period)}</dt><dd className="mt-1 text-lg tabular-nums text-zinc-100">{item.eps.toFixed(2)} <span className="text-xs text-zinc-400">元</span></dd>
+        {item.filing?.uploaded_at && <dd className="mt-1 text-xs text-zinc-400">{formatDate(item.filing.uploaded_at.slice(0, 10))} 上傳</dd>}
+        {item.filing?.restated_at && <dd className="mt-1 text-xs text-amber-300">{formatDate(item.filing.restated_at.slice(0, 10))} 重編</dd>}
       </div>)}</dl> : <p className="mt-3 text-sm text-zinc-400">尚無四個連續季度的完整 EPS。</p>}
     </div>
     <details className="rounded-lg border border-zinc-800 px-4">
@@ -91,19 +109,21 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
     <div>
       <h4 className="text-sm text-zinc-200">近六個月營收 {latestMonth && <span className="text-xs text-zinc-400">· 截至 {formatDate(latestMonth)}</span>}</h4>
       <p className="my-2 text-xs text-zinc-400">{verdict(revenue)}；最近三個月的年增率均須大於 0%。</p>
-      {rows.length ? <Table><TableHeader><TableRow className="border-zinc-800"><TableHead>月份</TableHead><TableHead className="text-right">營收（億元）</TableHead><TableHead className="text-right">年增率</TableHead></TableRow></TableHeader>
+      {rows.length ? <Table><TableHeader><TableRow className="border-zinc-800"><TableHead>月份</TableHead><TableHead className="text-right">營收（億元）</TableHead><TableHead className="text-right">年增率</TableHead><TableHead className="text-right">公布日</TableHead></TableRow></TableHeader>
         <TableBody>{rows.map((row) => <TableRow key={row.month} className="border-zinc-800"><TableCell className="text-zinc-300">{formatDate(row.month)}</TableCell>
           <TableCell className="text-right tabular-nums">{row.revenue != null ? (row.revenue / 1e8).toLocaleString("zh-TW", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : "—"}</TableCell>
-          <TableCell className={`text-right tabular-nums ${row.yoy == null ? "text-zinc-400" : row.yoy >= 0 ? "text-red-400" : "text-emerald-400"}`}>{row.yoy != null ? `${row.yoy >= 0 ? "+" : ""}${row.yoy.toFixed(2)}%` : "—"}</TableCell>
+          <TableCell className={`text-right tabular-nums ${row.yoy == null ? "text-zinc-400" : changeColor(row.yoy)}`}>{row.yoy != null ? `${row.yoy > 0 ? "+" : ""}${row.yoy.toFixed(2)}%` : "—"}</TableCell>
+          <TableCell className="text-right tabular-nums text-zinc-400">{releaseDate(row.released)}</TableCell>
         </TableRow>)}</TableBody></Table> : <p className="text-sm text-zinc-400">暫無可用月營收，未以示範資料替代。</p>}
-      <p className="mt-2 text-xs leading-relaxed text-zinc-400">年增率比較去年同月；去年同月缺值或為零時顯示 —。營收月份依實際所屬年月，並非資料入庫日期。</p>
+      <p className="mt-2 text-xs leading-relaxed text-zinc-400">年增率比較去年同月；去年同月缺值或為零時顯示 —。營收月份依實際所屬年月，並非資料入庫日期。公布日優先用公司重大訊息的日期，沒有的話顯示觀測站首次出現的區間；開始每日記錄之前的月份顯示 —。</p>
     </div>
     <details className="rounded-lg border border-zinc-800 px-4">
       <summary className="flex min-h-11 cursor-pointer items-center text-sm text-zinc-200">資料來源、期間與限制</summary>
       <div className="space-y-2 pb-4 text-xs leading-relaxed text-zinc-400">
-        {Object.entries(quality).map(([name, item]) => <p key={name}>{tableLabels[name] ?? "資料"}：{item.source ?? "來源暫無資料"}{item.latest_period ? `，期間至 ${formatDate(item.latest_period)}` : ""}{item.fetched_at ? `，抓取 ${formatDateTime(item.fetched_at)}` : ""}。</p>)}
-        {supplement ? <p>F-score 長債與普通股發行使用 <a className="text-blue-400 underline" href={supplement.source_url} target="_blank" rel="noreferrer">{supplement.year} 年官方合併財報人工核對資料</a>，核對日 {formatDate(supplement.reviewed_on)}。長債含非流動公司債、借款及租賃，排除一年內到期部分。只適用已核對股票及年度，尚非全市場自動更新。</p> : <p>尚無此股票／年度的完整長債與普通股發行核對紀錄，相關訊號保持缺資料。</p>}
-        <p>抓取時間很新不代表財報已更新；目前僅有限人工核對，沒有完整追蹤所有官方公告。資料有差異或落後時，暫不給出已驗證合格結論。</p>
+        {Object.entries(quality).map(([name, item]) => <p key={name}>{tableLabels[name] ?? "資料"}：{item.source ?? "來源暫無資料"}{item.latest_period ? `，期間至 ${formatDate(item.latest_period)}` : ""}{item.fetched_at ? `，抓取 ${formatDateTime(item.fetched_at)}` : ""}。{item.official_check && `${officialLabels[item.official_check.status]}${item.official_check.period ? `（${formatDate(item.official_check.period)}）` : ""}。`}{item.annual_check?.period && ` ${item.annual_check.period.slice(0, 4)} 年報：${officialLabels[item.annual_check.status]}。`}</p>)}
+        {supplement ? <p>F-score 長債與普通股發行使用 <a className="text-blue-400 underline" href={supplement.source_url} target="_blank" rel="noreferrer">{supplement.year} 年官方合併財報人工核對資料</a>，核對日 {formatDate(supplement.reviewed_on)}。長債含非流動公司債、借款及租賃，排除一年內到期部分。只適用已核對股票及年度，尚非全市場自動更新。</p> : debtSource ? <p>F-score 長債自動取自 <a className="text-blue-400 underline" href={debtSource.source_url} target="_blank" rel="noreferrer">{debtSource.year} 年官方合併年報</a>，含非流動公司債、借款及租賃。年報沒有列出公司債或借款時，須各項加總等於合計才當作零。普通股發行依同一份年報的股本變動明細判斷，原因列為「其他」時保持缺資料。</p>
+          : <p>年報沒有單獨列出完整的長期負債，相關訊號保持缺資料。</p>}
+        <p>抓取時間很新不代表財報已更新；損益表、資產負債表與月營收會自動和交易所最新一期核對，三張財報表另和最近年報的兩個年度核對；其他期間沒有逐期核對。資料有差異或落後時，暫不給出已驗證合格結論。</p>
       </div>
     </details>
   </section>

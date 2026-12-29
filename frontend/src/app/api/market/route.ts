@@ -1,10 +1,15 @@
-import { mockMarketData } from "@/lib/mock-data"
+import { DataServiceError, fetchFromDataService } from "@/lib/data-service-client"
+import type { MarketOverviewData } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-// 建皮期間直接回傳 mock。Phase 9 換成真正後端（macro/context.py 算市場環境、
-// chip.py 抓三大法人）時，只需要改這裡的實作，回傳形狀（MarketOverviewData）
-// 不變，前端元件不用動。
+// 真實資料：中台 /market/overview（證交所、國發會、Yahoo），各項附自己的資料日期
 export async function GET() {
-  return Response.json(mockMarketData)
+  try {
+    return Response.json(await fetchFromDataService<MarketOverviewData>("/market/overview"))
+  } catch (err) {
+    console.error("[market route] error:", err)
+    const status = err instanceof DataServiceError ? err.status : 500
+    return Response.json({ error: "資料來源暫時無法使用" }, { status })
+  }
 }

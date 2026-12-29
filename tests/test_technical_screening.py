@@ -116,6 +116,20 @@ def test_real_crossing_not_line_position(candles, monkeypatch, cross, k, expecte
     assert rules["momentum"]["passed"] is expected
 
 
+@pytest.mark.parametrize(("rsi", "k", "status", "passed"), [
+    (55, np.nan, "evaluated", True), (80, np.nan, "insufficient_data", None), (np.nan, 60, "insufficient_data", None)])
+def test_momentum_needs_only_one_valid_reading_to_pass(candles, monkeypatch, rsi, k, status, passed):
+    def indicators(df):
+        result = controlled_indicators(df)
+        result["rsi14"], result["k"] = rsi, k
+        return result
+
+    monkeypatch.setattr(technical, "add_indicators", indicators)
+    result = technical.evaluate_technical(candles)
+    assert (result["status"], result["passed"]) == (status, passed)
+    json.dumps(result, allow_nan=False)
+
+
 def test_required_gate_cannot_be_replaced_by_bonus(candles, monkeypatch):
     def indicators(df):
         result = controlled_indicators(df)

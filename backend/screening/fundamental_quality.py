@@ -10,6 +10,8 @@ from backend.data_service.sources.announcements import DATASETS, SOURCES, valid_
 _REFERENCES = json.loads(
     (Path(__file__).parents[1] / "data" / "fundamental_references.json").read_text(encoding="utf-8")
 )
+# FinMind 對銀行、金控的稅後淨利用不同科目名稱（8 家與官方累計核對一致）
+FIELD_ALIASES = {"IncomeAfterTax": "IncomeAfterTaxes"}
 PERIOD_BASIS = {
     "TaiwanStockFinancialStatements": "quarterly",
     "TaiwanStockBalanceSheet": "point_in_time",
@@ -17,6 +19,97 @@ PERIOD_BASIS = {
     "TaiwanStockMonthRevenue": "monthly",
     "TaiwanStockDividend": "distribution_record",
 }
+
+
+def _check_annual(report: dict, annual: dict | None, rows: list[dict], end: date) -> None:
+    """拿最近一份年報核對兩個年度：損益四季相加，資產負債直接比年底。"""
+    if not annual:
+        return
+    if annual.get("status") == "source_error":
+        report["annual_check"] = {"status": "source_error"}
+        return
+    summary = report["annual_check"] = {"status": "not_compared", "period": annual["period"]}
+    if date.fromisoformat(annual["as_of"]) > end:
+        return
+    days = ["12-31"] if report["period_basis"] == "point_in_time" else ["03-31", "06-30", "09-30", "12-31"]
+    for period, amounts in annual["period_amounts"].items():
+        _compare(report, summary, annual, period, amounts, [f"{period[:4]}-{day}" for day in days], rows)
+
+
+def _check_uploads(report: dict, uploads: dict, end: date) -> None:
+    """財報檔案已上傳、FinMind 還沒有那一期→pending_update；比交易所每日整批更早知道。"""
+    newer = [period for period, filing in uploads.items()
+             if period > report["latest_period"] and filing["uploaded_at"] and filing["uploaded_at"][:10] <= end.isoformat()]
+    if newer and report["status"] != "pending_update":
+        report["issues"].append(f"{max(newer)} 財報已上傳交易所；FinMind 財報資料目前僅到 {report['latest_period']}。")
+        report.update(freshness="pending_update", status="pending_update", can_screen=False)
+
+
+def _check_official(report: dict, official: dict | None, rows: list[dict], end: date) -> None:
+    """拿官方最新一期核對：來源落後→pending_update，金額不符→needs_review。
+
+    只比金額，不比 EPS：各季股數不同，單季 EPS 相加本來就不等於累計 EPS。
+    """
+    if not official:
+        report["official_check"] = {"status": "not_available"}
+        return
+    if official.get("status") == "source_error":
+        report["official_check"] = {"status": "source_error"}
+        return
+    period = official["period"]
+    summary = report["official_check"] = {"status": "not_compared", "period": period, "as_of": official["as_of"]}
+    # 查歷史區間時，當時還沒有這份官方資料
+    if date.fromisoformat(official["as_of"]) > end:
+        return
+    monthly = official["basis"] == "monthly"
+    # 年報只核對全年值，不能判斷季報是否過期
+    if official["basis"] != "annual_filing" and report["latest_period"] < period:
+        summary["status"] = "pending_update"
+        if report["status"] != "pending_update":
+            report["issues"].append(
+                f"{period[:7]} 月營收官方已公布；FinMind 月營收目前僅到 {report['latest_period'][:7]}。" if monthly else
+                f"{period} 財報官方已公布；FinMind 財報資料目前僅到 {report['latest_period']}。")
+        report.update(freshness="pending_update", status="pending_update", can_screen=False)
+        return
+    if official["basis"] != "annual_filing" and report["freshness"] == "unknown":
+        report["freshness"] = "at_least_official_period"
+    if "period_amounts" in official:
+        if monthly:
+            rows = [{"date": date(row["revenue_year"], row["revenue_month"], 1).isoformat(), "type": "revenue",
+                     "value": row["revenue"]} for row in rows]
+        for day, amounts in official["period_amounts"].items():
+            _compare(report, summary, official, day, amounts, [day], rows)
+        return
+    if report["latest_period"] > period:
+        return
+    quarters = [period]  # 資產負債表是期末餘額，不跨季相加
+    if official["basis"] == "year_to_date":
+        quarters = [f"{period[:4]}-{day}" for day in ("03-31", "06-30", "09-30", "12-31") if f"{period[:4]}-{day}" <= period]
+    _compare(report, summary, official, period, official["amounts"], quarters, rows)
+
+
+def _compare(report: dict, summary: dict, official: dict, period: str, amounts: dict, days: list[str], rows: list[dict]) -> None:
+    """days 各期相加後和官方 period 的金額比，結果寫進 checks 與 summary。"""
+    for field, expected in amounts.items():
+        values = {row["date"]: row["value"] for row in rows if FIELD_ALIASES.get(row["type"], row["type"]) == field}
+        if expected is None or any(values.get(day) is None for day in days):
+            continue
+        observed = sum(values[day] for day in days)
+        # 官方金額以千元申報；四季 EPS 的股數不同，相加和全年會差幾分錢
+        matched = abs(observed - expected) < (0.05 if field == "EPS" else 1000)
+        report["checks"].append({
+            "ticker": report["ticker"], "dataset": report["dataset"], "period": period, "field": field,
+            "basis": official["basis"], "unit": "TWD/share" if field == "EPS" else "TWD", "reference_value": str(expected),
+            "observed_value": observed, "source_url": official["source_url"],
+            "status": "matched" if matched else "needs_review"})
+        if not matched:
+            summary["status"] = "needs_review"
+            report["issues"].append(f"{period} {field}: 與官方數字不符")
+            report["can_screen"] = False
+            if report["status"] != "pending_update":
+                report["status"] = "needs_review"
+        elif summary["status"] == "not_compared":
+            summary["status"] = "matched"
 
 
 def assess_fundamentals(raw: dict) -> dict:
@@ -142,6 +235,11 @@ def assess_fundamentals(raw: dict) -> dict:
             else:
                 report["freshness"] = ("at_least_reviewed_period" if latest in manual
                                        else "at_least_announced_period")
+
+        if "official_latest" in raw:
+            _check_official(report, raw["official_latest"], rows, end)
+        _check_annual(report, raw.get("official_annual"), rows, end)
+        _check_uploads(report, raw.get("upload_dates", {}), end)
 
         for reference in _REFERENCES["comparisons"]:
             if reference["ticker"] != ticker or reference["dataset"] != dataset:

@@ -3,10 +3,16 @@
 import { useEffect, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { NewsList } from "@/components/news-list"
-import { MockNotice } from "@/components/mock-badge"
+import { AnnouncementList } from "@/components/stock/announcement-list"
 import type { NewsItem } from "@/lib/types"
 
-export function NewsTab({ ticker, name }: { ticker: string; name?: string }) {
+const heading = <h3 className="font-medium text-zinc-100">媒體新聞 <span className="text-xs font-normal text-zinc-400">最近 3 天，由程式彙整，可能混入只順帶提到這家公司的文章</span></h3>
+
+export function NewsTab({ ticker }: { ticker: string }) {
+  return <div className="space-y-6"><AnnouncementList ticker={ticker} /><MediaNews ticker={ticker} /></div>
+}
+
+function MediaNews({ ticker }: { ticker: string }) {
   const [items, setItems] = useState<NewsItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -14,8 +20,7 @@ export function NewsTab({ ticker, name }: { ticker: string; name?: string }) {
     const ctrl = new AbortController()
     setItems(null)
     setError(null)
-    const qs = name ? `?name=${encodeURIComponent(name)}` : ""
-    fetch(`/api/stock/${ticker}/news${qs}`, { signal: ctrl.signal })
+    fetch(`/api/stock/${ticker}/news`, { signal: ctrl.signal })
       .then(async (res) => {
         const json = await res.json()
         if (!res.ok) throw new Error(json.error ?? "Unknown error")
@@ -26,12 +31,12 @@ export function NewsTab({ ticker, name }: { ticker: string; name?: string }) {
         setError(e instanceof Error ? e.message : "Failed to load data")
       })
     return () => ctrl.abort()
-  }, [ticker, name])
+  }, [ticker])
 
   if (error) {
     return (
       <div className="space-y-2">
-        <MockNotice reason="個股新聞牆要另找來源（Phase 6 規劃 TWSE 重大訊息 RSS）" />
+        {heading}
         <div className="flex items-center justify-center h-14 text-sm text-muted-foreground">
           暫時無法載入新聞（資料服務可能未啟動）
         </div>
@@ -42,7 +47,7 @@ export function NewsTab({ ticker, name }: { ticker: string; name?: string }) {
   if (!items) {
     return (
       <div className="space-y-2">
-        <MockNotice reason="個股新聞牆要另找來源（Phase 6 規劃 TWSE 重大訊息 RSS）" />
+        {heading}
         {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-14 bg-zinc-900" />)}
       </div>
     )
@@ -50,7 +55,7 @@ export function NewsTab({ ticker, name }: { ticker: string; name?: string }) {
 
   return (
     <div className="space-y-2">
-      <MockNotice reason="個股新聞牆要另找來源（Phase 6 規劃 TWSE 重大訊息 RSS）" />
+      {heading}
       <NewsList items={items} />
     </div>
   )

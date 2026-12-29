@@ -91,10 +91,9 @@ Server 上建置 image 成功後才替換容器；健康檢查失敗不會自動
 cd /mnt/ssd/self-proj/tw-stock-quant
 docker compose -p tw-stock-quant ps
 docker compose -p tw-stock-quant logs --tail 100
-docker compose -p tw-stock-quant exec -T frontend python - < scripts/check_deployment.py
 ```
 
-最後一個檢查會抓上市 2330 與上櫃 6488 的搜尋、K 線／指標與基本面市場別，需兩市場來源都可達，只在需要驗證外部來源時手動跑。它不取代離線 CI，也不代表已掃描所有股票。
+部署後手動打開上市 2330 與上櫃 6488，確認搜尋、K 線與基本面都有資料；容器健康檢查不會驗證外部行情來源。
 
 清單與市場解析可在根目錄離線驗證：
 
@@ -112,6 +111,20 @@ market.db 是永久資料，和 `cache.db` 一樣放在 `stock-data` volume，�
 ```bash
 docker compose exec -T securities-sync python -m backend.data.daily_prices_sync --from 2025-12-28 --to 2026-12-14
 ```
+
+重大訊息同理，把模組換成 `backend.data.announcements_sync`；每天約 4 秒，回補一年約 20 至 30 分鐘，而且只有標題。
+
+月營收用 `python -m backend.data.monthly_revenue_sync --from YYYY-MM`，一個月份約 15 秒。回補只有數值，沒有公布日。
+
+財報上傳時間平常看個股時才抓。要補全市場，用 `python -m backend.data.report_uploads_sync 2026`（報告年度），一家查一次，約 2 至 3 小時，中斷後重跑會略過已完成的公司。
+
+檢查有沒有漏抓：
+
+```bash
+docker compose exec -T securities-sync python -m backend.data.completeness
+```
+
+每個月份與季度、每個市場印一行，`missing` 是缺的公司。每月 10 日前營收還沒公布完，有缺是正常的。財報沒回補過全市場時，幾乎都會列為缺。
 
 中斷後重跑同一指令即可，已定案的日期會略過。輸出 `status` 為 `error` 時看 `errors` 與 `fetch_log`；某市場連續失敗 3 次會停止請求，稍後再重跑。
 

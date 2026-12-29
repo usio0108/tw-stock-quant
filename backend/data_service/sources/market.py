@@ -1,5 +1,8 @@
 """大盤（Fugle）＋國際指數（yfinance）。"""
 import logging
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import yfinance as yf
 
@@ -19,16 +22,22 @@ GLOBAL_INDICES = [
 def _quote(symbol: str) -> dict | None:
     """抓不到就回 None，不要回 0——這個系統的產出會影響投資決策，捏造一個看起來
     合法的 0 比空白危險得多（呼叫端要負責把 None 顯示成「—」之類的缺值樣式）。
+
+    不用日 K 相減：Yahoo 日 K 會漏日或給空值，漲跌幅會跨兩天，或停在舊收盤而不自知。
     """
-    h = yf.Ticker(symbol).history(period="5d").dropna(subset=["Close"])
-    if len(h) < 2:
+    ticker = yf.Ticker(symbol)
+    ticker.history(period="5d")
+    meta = ticker.history_metadata
+    last, prev, quoted = (meta.get(k) for k in ("regularMarketPrice", "previousClose", "regularMarketTime"))
+    if not last or not prev or not quoted:
         return None
-    last = float(h["Close"].iloc[-1])
-    prev = float(h["Close"].iloc[-2])
+    session = meta["currentTradingPeriod"]["regular"]
     return {
         "value": round(last, 2),
-        "change": round(last - prev, 2),
         "change_pct": round((last - prev) / prev * 100, 2),
+        # 保留當地時區：日期部分就是該市場的交易日
+        "quoted_at": datetime.fromtimestamp(quoted, ZoneInfo(meta["exchangeTimezoneName"])).isoformat(),
+        "is_open": session["start"] <= quoted and time.time() < session["end"],
     }
 
 
@@ -61,8 +70,8 @@ def fetch_market_indices() -> dict:
         "taiex": _attempt(_taiwan_quote, "IX0001"),
         "otc": _attempt(_taiwan_quote, "IX0043"),
         "global": [
-            {"name": name, **{k: v for k, v in q.items() if k != "change"}}
+            {"name": name, **(_attempt(_quote, symbol)
+                              or {"value": None, "change_pct": None, "quoted_at": None, "is_open": False})}
             for name, symbol in GLOBAL_INDICES
-            if (q := _attempt(_quote, symbol)) is not None
         ],
     }

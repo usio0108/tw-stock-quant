@@ -77,6 +77,14 @@ def test_parse_skips_warrants_headers_and_other_markets():
     assert rows[3]["sec_type"] == "ETF"
 
 
+def test_innovation_board_is_kept_as_twse_common_stock(conn):
+    innovation = [("2237", "華德動能-創", "創新板", "上市臺灣創新板", "汽車工業")]
+    pages = {"TWSE": _page([r for r in BASE if r[3] == "上市"] + innovation), "TPEx": _page([r for r in BASE if r[3] == "上櫃"])}
+    sync(conn, pages, D1, NOW)
+    assert universe.security("2237") == {"name": "華德動能-創", "market": "上市", "sec_type": "創新板", "industry": "汽車工業"}
+    assert "2237" in {stock["ticker"] for stock in universe.stock_universe()}
+
+
 def test_first_sync_then_changes_deactivation_and_reappearance(conn):
     first = sync(conn, _pages(BASE), D1, NOW)
     assert first["new"] == len(BASE) and first["rows"] == {"TWSE": 33, "TPEx": 31}

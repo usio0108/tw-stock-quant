@@ -156,7 +156,13 @@ def test_supplements_match_only_reviewed_company_year_and_revenue_has_six_calend
         raw["ticker"] = "6488"
         for row in raw["records"]:
             row["stock_id"] = "6488"
+    released = {"announced_at": None, "absent_at": None, "first_seen_at": "2026-10-11T02:00:00+08:00"}
+    data["monthly_revenue"]["release_dates"] = {"2026-09": released}
+    filing = {"uploaded_at": "2026-11-06T16:17:41+08:00", "restated_at": None}
+    last = max(row["date"] for row in data["income_statement"]["records"])
+    data["income_statement"]["upload_dates"] = {last: filing}
     result = evaluate_fundamental(data, industry="半導體業")
+    assert [row["filing"] for row in result["rules"][0]["value"]] == [None, None, None, filing]
     score = result["rules"][3]["value"]
     assert score["known_signals"] == 9 and score["score"] is not None
     annual = score["inputs"]["current"]
@@ -166,6 +172,7 @@ def test_supplements_match_only_reviewed_company_year_and_revenue_has_six_calend
     assert annual["supplement"]["reviewed_on"] == "2026-10-16"
     monthly = result["monthly_revenue"]
     assert [row["month"] for row in monthly] == [f"2026-{m:02d}" for m in range(4, 10)]
+    assert monthly[0]["released"] is None and monthly[-1]["released"] == released
     assert monthly[0]["revenue"] is None and monthly[-1]["revenue"] == 120
     assert monthly[-1]["yoy"] == pytest.approx(20)
     # 新年度不可沿用舊年度補充值。
@@ -225,3 +232,53 @@ def test_future_revenue_year_cannot_create_passing_growth_rule():
     revenue = result["rules"][2]
     assert revenue["condition_met"] is None and revenue["value"] is None
     assert result["monthly_revenue"] == []
+
+
+def test_f_score_uses_annual_report_debt_only_without_a_manual_record():
+    def debt(total):
+        return {"noncurrent_bonds": 0, "noncurrent_borrowings": total, "noncurrent_leases": 0}
+
+    data = sample()
+    data["cash_flow"]["official_latest"] = {
+        "period": "2025-12-31", "as_of": "2026-03-31", "basis": "annual_filing", "source_url": "https://x", "period_amounts": {},
+        "long_term_debt": {"2025-12-31": debt(100), "2024-12-31": debt(200)}}
+    score = evaluate_fundamental(data, industry="其他電子業")["rules"][3]["value"]
+    assert {s["id"]: s["passed"] for s in score["signals"]}["lower_leverage"] is True
+    assert score["known_signals"] == 8 and score["score"] is None  # 普通股發行仍未知，不湊總分
+    assert score["inputs"]["current"]["long_term_debt_source"]["method"] == "official_filing"
+    data["cash_flow"]["official_latest"]["equity_issued"] = {"2025-12-31": False, "2024-12-31": None}
+    score = evaluate_fundamental(data, industry="其他電子業")["rules"][3]["value"]
+    assert {s["id"]: s["passed"] for s in score["signals"]}["no_equity_issued"] is True and score["score"] is not None
+    # 只有一個年度就不能比較
+    del data["cash_flow"]["official_latest"]["long_term_debt"]["2024-12-31"]
+    score = evaluate_fundamental(data, industry="其他電子業")["rules"][3]["value"]
+    assert {s["id"]: s["passed"] for s in score["signals"]}["lower_leverage"] is None
+    # 人工核對過的公司優先用人工紀錄
+    for raw in data.values():
+        raw["ticker"] = "2409"
+        for row in raw["records"]:
+            row["stock_id"] = "2409"
+    current = evaluate_fundamental(data, industry="光電業")["rules"][3]["value"]["inputs"]["current"]
+    assert current["long_term_debt"] == 83_830_295_000 and "long_term_debt_source" not in current
+
+
+@pytest.mark.parametrize(("official", "status"), [(None, "announcement_unverified"), ("matched", "calculated_unverified")])
+def test_failed_announcement_lookup_blocks_only_unconfirmed_latest_periods(official, status):
+    data = sample()
+    raw = data["income_statement"]
+    raw["ticker"] = "2409"
+    for table in data.values():
+        table["ticker"] = "2409"
+        for row in table["records"]:
+            row["stock_id"] = "2409"
+    raw["announcement_tracking"] = {"status": "source_error", "records": []}
+    if official:
+        rows = [r for r in raw["records"] if r["type"] == "Revenue"]
+        latest = max(r["date"] for r in rows)
+        year = [r["value"] for r in rows if r["date"][:4] == latest[:4]]
+        raw["official_latest"] = {"period": latest, "as_of": latest, "basis": "year_to_date", "source_url": "https://x",
+                                  "amounts": {"Revenue": sum(year)}}
+    rules = {rule["id"]: rule for rule in evaluate_fundamental(data, industry="光電業")["rules"]}
+    eps = rules["eps_positive_four_quarters"]
+    assert eps["status"] == status and eps["value"] is not None  # 數值保留，只是不判定
+    assert rules["revenue_yoy_three_months"]["status"] == "calculated_unverified"

@@ -8,13 +8,14 @@ import pandas as pd
 
 from .momentum import kd, rsi
 from .pattern import detect_patterns
-from .trend import ema, macd, sma
+from .trend import crossover, ema, macd, sma
 from .volatility import atr
 from .volume import volume_ratio, volume_sma
 
 __all__ = [
     "add_indicators",
     "atr",
+    "crossover",
     "detect_patterns",
     "ema",
     "kd",

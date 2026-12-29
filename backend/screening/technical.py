@@ -4,7 +4,7 @@ import math
 
 import pandas as pd
 
-from backend.indicators import add_indicators, detect_patterns, volume_ratio
+from backend.indicators import add_indicators, crossover, detect_patterns, volume_ratio
 
 
 def _blocked(status: str, reason: str) -> dict:
@@ -18,6 +18,10 @@ def _blocked(status: str, reason: str) -> dict:
         "rules": [],
         "reason": reason,
     }
+
+
+def _text(value: float | None) -> str:
+    return "無效值" if value is None else f"{value:.2f}"
 
 
 def evaluate_technical(df: pd.DataFrame, *, stale_adjust: bool = False) -> dict:
@@ -58,18 +62,20 @@ def evaluate_technical(df: pd.DataFrame, *, stale_adjust: bool = False) -> dict:
     if baseline <= 0:
         return _blocked("insufficient_data", "前 5 根平均成交量為零，量能無法比較")
     ind = add_indicators(values)
-    now, before = ind.iloc[-1], ind.iloc[-2]
-    required = [now[key] for key in ["sma20", "sma60", "rsi14", "macd", "macd_signal", "k", "d"]]
-    required += [before[key] for key in ["macd", "macd_signal", "k", "d"]]
-    if not all(math.isfinite(value) for value in required):
+    now = ind.iloc[-1]
+    macd_event, kd_event = crossover(ind["macd"], ind["macd_signal"]), crossover(ind["k"], ind["d"])
+    if macd_event is None or not all(math.isfinite(now[key]) for key in ["sma20", "sma60"]):
         return _blocked("insufficient_data", "必要指標沒有有效值，暫停判讀")
 
-    macd_cross = before["macd"] <= before["macd_signal"] and now["macd"] > now["macd_signal"]
-    kd_cross = before["k"] <= before["d"] and now["k"] > now["d"]
-    rsi_ok = 40 <= now["rsi14"] <= 70
-    kd_ok = kd_cross and now["k"] < 80
+    macd_cross, kd_cross = macd_event == "golden", kd_event == "golden"
+    rsi, k, d = (float(now[key]) if math.isfinite(now[key]) else None for key in ["rsi14", "k", "d"])
+    rsi_ok = rsi is not None and 40 <= rsi <= 70
+    kd_ok = kd_cross and k < 80
+    # RSI 或 KD 有一個成立就通過；都不成立時，兩組都要有效才能說「未通過」
+    if not (rsi_ok or kd_ok) and (rsi is None or kd_event is None):
+        return _blocked("insufficient_data", "RSI 或 KD 沒有有效值，無法判定動能")
     ratio = volume_ratio(values["volume"])
-    if not math.isfinite(ratio):
+    if ratio is None or not math.isfinite(ratio):
         return _blocked("invalid_data", "量比超出可計算範圍")
     times = [time.isoformat() for time in values.index]
     patterns = detect_patterns(
@@ -113,11 +119,11 @@ def evaluate_technical(df: pd.DataFrame, *, stale_adjust: bool = False) -> dict:
         "momentum",
         rsi_ok or kd_ok,
         25,
-        f"需 RSI 40–70（含邊界），或 KD 本根金叉且 K < 80；RSI {now['rsi14']:.2f}，K {now['k']:.2f}，KD 金叉：{'是' if kd_cross else '否'}",
+        f"需 RSI 40–70（含邊界），或 KD 本根金叉且 K < 80；RSI {_text(rsi)}，K {_text(k)}，KD 金叉：{'是' if kd_cross else '否'}",
         {
-            "rsi14": float(now["rsi14"]),
-            "k": float(now["k"]),
-            "d": float(now["d"]),
+            "rsi14": rsi,
+            "k": k,
+            "d": d,
             "kd_golden_cross": bool(kd_cross),
         },
     )

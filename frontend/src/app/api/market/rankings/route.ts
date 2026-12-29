@@ -1,8 +1,15 @@
-import { mockMarketRankings } from "@/lib/mock-data"
+import { DataServiceError, fetchFromDataService } from "@/lib/data-service-client"
+import type { MarketRankings } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-// mock：類股/成交量/漲跌幅排行，需要全市場掃描，Phase 1 + Phase 6 做完才能換真的
+// 真實資料：中台 /market/rankings（證交所與櫃買中心同一天的收盤行情）
 export async function GET() {
-  return Response.json(mockMarketRankings)
+  try {
+    return Response.json(await fetchFromDataService<MarketRankings>("/market/rankings"))
+  } catch (err) {
+    console.error("[market/rankings route] error:", err)
+    const status = err instanceof DataServiceError ? err.status : 500
+    return Response.json({ error: "資料來源暫時無法使用" }, { status })
+  }
 }

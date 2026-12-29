@@ -34,17 +34,17 @@ tw-stock-quant/
 │       └── lib/              # 中台 client、Python 子程序、指標判讀與合約型別
 ├── backend/                  # Python 程式，與前端共用根目錄的 uv 環境
 │   ├── api/                  # get_stock_data.py（個股 JSON）、screen_stock.py、check_fundamentals.py、screen_fundamental.py
-│   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、daily_prices_sync.py（官方日行情）、universe.py（清單與市場代碼解析）
+│   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、daily_prices_sync.py（官方日行情）、announcements_sync.py（重大訊息）、monthly_revenue_sync.py（月營收與公布日）、universe.py（清單與市場代碼解析）
 │   ├── screening/            # technical.py、fundamental.py、fundamental_quality.py
 │   ├── indicators/           # 共用數值指標、TA-Lib K 線型態、fundamental.py
 │   └── data_service/         # FastAPI raw 資料 API
 │       ├── main.py
-│       ├── sources/          # Fugle（adjusted.py、minute.py）／官方估值（valuation.py）／yfinance／twstock／FinMind（fundamental.py）／官方年度財報
+│       ├── sources/          # Fugle（adjusted.py、minute.py）／官方估值與財報核對（valuation.py、official_statements.py）／yfinance／twstock／FinMind（fundamental.py）／官方年度財報
 │       ├── cache.py          # 記憶體 TTL
 │       └── store.py          # SQLite 歷史 K 線
 ├── data/                     # 執行期資料，data/cache.db 保留既有位置（gitignored）
 ├── tests/                    # 指標數值、離線合約、品質阻擋與資料位置驗證
-├── scripts/                  # 本機啟動及部署 smoke check
+├── scripts/                  # 本機啟動
 ├── docs/                     # MAINTAINERS.md、stock-data-audit.md、reference/
 ├── .github/workflows/        # CI 與 self-hosted runner 部署
 ├── Dockerfile
@@ -69,7 +69,8 @@ tw-stock-quant/
   `evaluate_technical`；品質／來源問題回 null 分數。僅 Python／CLI 使用，不新增 HTTP endpoint，
   亦不替換 `/api/screening` 的示範合約。見 [技術篩選](docs/reference/technical-screening.md)。
 - **基本面研究** 🟡：中台 `/stocks/{ticker}/fundamentals` 依類型取 FinMind 三張財報、月營收與股利
-  （1800 秒記憶體快取，不另存 SQLite）；`backend.api.screen_fundamental` 組合
+  （1800 秒記憶體快取，不另存 SQLite）；損益表與資產負債表另附交易所整批的最新一期（`official_statements.py`）與最近年報的兩個年度（`official.py`）、
+  月營收另附當月、上月、去年同月，現金流量表另附最近年報的全年營業現金流（`official.py`）供自動核對；`backend.api.screen_fundamental` 組合
   `indicators/fundamental.py` 與 `screening/fundamental.py`；`check_fundamentals` 依
   `data/fundamental_references.json` 回品質摘要；`backend/data/fundamental_supplements.json`
   保存官方財報人工核對補充。整體 passed 保持 null，尚無已驗證候選名單。
@@ -79,7 +80,7 @@ tw-stock-quant/
 ### 1.3 部署
 
 Docker image 同時包含 Node 與 Python，分成前端、中台與 `securities-sync` 三個服務（`docker-compose.yaml`）；
-`securities-sync` 在容器啟動時與每天台北 02:00 依序跑 `python -m backend.data.securities_sync` 與 `python -m backend.data.daily_prices_sync`，寫入 `stock-data` volume 的 `data/market.db`。
+`securities-sync` 在容器啟動時與每天台北 02:00 依序跑 `python -m backend.data.securities_sync` 、`python -m backend.data.daily_prices_sync`、`python -m backend.data.announcements_sync` 與 `python -m backend.data.monthly_revenue_sync`，寫入 `stock-data` volume 的 `data/market.db`。
 對外僅發布前端 `BIND_ADDRESS:PORT`（預設 `127.0.0.1:3000`），中台透過 Compose 內網
 `http://data-service:8001` 存取，模組路徑 `backend.data_service.main:app`；SQLite 掛 `stock-data` volume。
 `.github/workflows/deploy.yml` 在雲端跑離線測試與 Docker build，main 通過後由
@@ -200,13 +201,16 @@ scorer.py（四層加權評分）
 | `daily_prices_raw`（ticker, trade_date, open／high／low／close_cents, volume_shares, turnover_twd, trades, source, fetched_at） | ✅ | 官方未還原日行情（TWSE `MI_INDEX`、TPEx `dailyQuotes`，不含權證），由 `backend/data/daily_prices_sync.py` 寫入；價格為 0.01 元整數，NULL＝當日無成交價。每次補最近 14 天，更早的用 `--from` 回補。尚無讀取端 |
 | `daily_prices_adjusted`（ticker, trade_date, open／high／low／close_cents, volume_shares） | ✅ | Fugle 還原日 K，有人看該股時才抓（`sources/adjusted.py`）；同一檔永遠只有單一還原基準，除權息後整檔替換。日／週／月 K 與指標都讀這張，最早 2008-01 |
 | `adjusted_history`（ticker, covered_from, fetched_at） | ✅ | 每檔已抓到多早、上次核對尾端的時間（10 分鐘內不重查） |
+| `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | ✅ | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日補最近 14 天；歷史可用 `--from` 回補標題 |
+| `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at） | ✅ | 上市櫃月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最近 3 個月 |
+| `report_uploads`（ticker, period, kind, filename, note, uploaded_at, fetched_at） | ✅ | 財報電子檔上傳時間，看個股時抓（`sources/report_uploads.py`），全市場用 `backend/data/report_uploads_sync.py` 手動回補；缺漏用 `backend/data/completeness.py` 查 |
 | `securities-sync` 服務（`backend/data/securities_sync.py`） | ✅ | docker-compose 內於啟動時與每天台北 02:00 同步；任一市場抓取或解析失敗、某市場零股票列、或單市場將下架超過 5% 皆整批中止 |
 | 記憶體 TTL 快取（`cache.py`） | ✅ | 五檔／分時／指數 30 秒、K 線 60 秒、基本面 1800 秒 |
 | 人工核對 JSON（`fundamental_references.json`、`fundamental_supplements.json`） | ✅ | 公告參考值與官方財報補充，不覆寫 raw |
 | `data/raw/`、`processed/`、`chip/`、`macro/`、`universe/`（Parquet） | ⬜ | 原藍圖的批次資料落地目錄；Parquet 降級為未來「回測批次匯出」的可選格式 |
 | 籌碼、總體、選股結果等資料表 | ⬜ | 尚未設計 schema，待 Phase 5／6 資料源接入時才定 |
 
-### 3.1 規劃中的資料表（⬜ 草案，對應 [stock-data-audit.md](docs/stock-data-audit.md) S05–S14）
+### 3.1 規劃中的資料表（⬜ 草案，對應 [stock-data-audit.md](docs/stock-data-audit.md)）
 
 設計原則：每列都記 `source` 與 `fetched_at`，另存來源自身的 `trade_date`／`as_of`；單位寫進欄位名（`volume_shares`／`volume_lots`／`*_twd`／`*_pct`）；NULL＝未知、0＝真的零，不設 `DEFAULT 0`；週月 K 由日 K 彙整，指標即時計算不落地。價格建議以 INTEGER 存 0.01 元，避免浮點誤差。
 
@@ -218,8 +222,6 @@ scorer.py（四層加權評分）
 | `valuation_daily` | ticker, trade_date, source | pe, pb, dividend_yield_pct, financial_period；個股頁已直接用整批快取，等選股需要歷史時再建 | — |
 | `financial_items`（長表） | ticker, statement, period_end, period_type, item, source | value, scope, published_on；period_type 分 Q／YTD／FY | S10–S12 |
 | `monthly_revenue` | ticker, revenue_month, source | revenue_twd, published_on（所屬月≠公告日） | S13 |
-| `dividends` | — | fiscal_year, 現金／股票股利, 除權息日, 發放日, raw_json | S14 |
-| `index_daily` | index_code, trade_date | close；國際指數用當地市場日期 | S09 |
 | `fetch_log`（✅ 已上線於 market.db，尚無 params 欄） | id | source, endpoint, started_at, finished_at, status（ok／empty／error）, row_count, error | 解 R05 |
 
 五檔、漲跌停、分鐘 K、盤中分時、盤中指數維持記憶體快取不落地。
@@ -263,13 +265,16 @@ backend/
 | 五檔報價 | ✅ 真實 | 中台 ← Fugle 日內報價（盤前或鎖漲跌停時單側可能是空陣列） |
 | 漲跌停價 | ✅ 真實 | 中台 ← Fugle 個股資料（交易所數字） |
 | K 線型態辨識 | ✅ 真實計算 | `backend/indicators/pattern.py` 用 TA-Lib 辨識晨星／黃昏星／錘子線／上吊線／吞噬，只回最近 5 根；沒有訊號時回空陣列 |
-| 月營收／三張財報／股利原始資料 | 🟡 真實，前端月營收已換真 | FinMind fundamentals 入口＋計算層；部分年度 F-score 輸入由官方財報人工核對，非全市場自動更新 |
-| USD/TWD、美債 10Y | ⬜ mock | yfinance 其實拿得到（`USDTWD=X`、`^TNX`），等 `/api/market` 其他欄位一起換 |
-| 景氣燈號、市場廣度、三大法人 | ⬜ mock | Phase 1 + Phase 5（FinMind／data.gov.tw） |
-| 個股籌碼（法人／融資券／大戶） | ⬜ mock | Phase 5 FinMind |
-| 台指期貨、外資未平倉 | ⬜ mock | 無免費來源，要另找（券商 API） |
-| 排行榜（類股／成交值／漲跌幅） | ⬜ mock | 需全市場掃描，Phase 1 + 6 |
-| 新聞（個股／大盤） | ⬜ mock | 全市場新聞牆要另找來源 |
+| 股利紀錄 | ✅ 真實 | FinMind 實際配發＋交易所已決議方案（`sources/dividends.py`） |
+| 月營收／三張財報原始資料 | 🟡 真實，前端月營收已換真 | FinMind fundamentals 入口＋計算層；部分年度 F-score 輸入由官方財報人工核對，非全市場自動更新 |
+| USD/TWD、美債 10Y | ✅ 真實 | 中台 ← yfinance 日收盤（`sources/market_daily.py`，下同） |
+| 景氣燈號、市場廣度、三大法人 | ✅ 真實 | 國發會開放資料、證交所盤後資料 |
+| 個股籌碼（法人／融資券／大戶） | ✅ 真實 | FinMind、集保結算所（`sources/chip.py`） |
+| 台指期貨、外資未平倉 | ✅ 真實 | 期交所 OpenAPI 盤後資料，非即時 |
+| 排行榜（類股／成交值／漲跌幅） | ✅ 真實 | 證交所＋櫃買中心同日收盤；類股並列個股平均與官方指數 |
+| 公司重大訊息 | ✅ 真實 | market.db `announcements` |
+| 新聞（個股／大盤） | ✅ 真實 | FinMind 媒體新聞；中央社財經 RSS |
+| 市場環境與操作強度 | ⬜ 未提供 | 判斷規則未定義，畫面只寫「尚未判定」 |
 | 選股結果、投組配置（`/api/screening`） | ⬜ mock | 自建計算層（評分／優化）；單股技術篩選與基本面研究已有 Python／CLI，但尚未接進此頁 |
 
 ## 六、工具索引

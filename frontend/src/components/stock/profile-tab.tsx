@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatCard } from "@/components/stat-card"
+import { DividendPanel } from "@/components/stock/dividend-panel"
 import { FundamentalPanel } from "@/components/stock/fundamental-panel"
 import type { StockProfile } from "@/lib/types"
 
 export function ProfileTab({ ticker }: { ticker: string }) {
-  return <div className="space-y-6"><ProfileSummary key={`summary-${ticker}`} ticker={ticker} /><FundamentalPanel key={ticker} ticker={ticker} /></div>
+  return <div className="space-y-6"><ProfileSummary key={`summary-${ticker}`} ticker={ticker} /><FundamentalPanel key={ticker} ticker={ticker} /><DividendPanel key={`dividend-${ticker}`} ticker={ticker} /></div>
 }
 
 function ProfileSummary({ ticker }: { ticker: string }) {

@@ -8,9 +8,7 @@ def test_volume_ratio_excludes_latest_bar():
     assert volume_ratio(pd.Series([100.0] * 5 + [150.0])) == 1.5
 
 
-def test_volume_ratio_short_series_uses_full_mean():
-    assert volume_ratio(pd.Series([100.0, 200.0])) == 200.0 / 150.0
-
-
-def test_volume_ratio_zero_volume_is_neutral():
-    assert volume_ratio(pd.Series([0.0] * 6)) == 1.0
+def test_volume_ratio_without_a_baseline_is_missing():
+    assert volume_ratio(pd.Series([100.0] * 5)) is None  # 前面不足 5 根
+    assert volume_ratio(pd.Series([0.0] * 5 + [100.0])) is None  # 前 5 根都沒成交
+    assert volume_ratio(pd.Series([100.0] * 5 + [0.0])) == 0  # 當根零量是有效的 0

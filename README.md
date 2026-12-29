@@ -12,9 +12,9 @@ A personal quantitative research dashboard for the Taiwan stock market (TWSE/TPE
 
 | Status | Capability |
 |--------|------------|
-| Connected | Single-stock candles and technical indicators, watchlists, search, and available market indices |
+| Connected | Single-stock candles and technical indicators, watchlists, search, market indices, breadth, institutional flows, futures, rankings, chip data and news |
 | Research calculations | Single-stock technical rules and scores; EPS, TTM ROE, revenue YoY, and F-score with quality limits. Reviewed annual supplements cover four stocks; verified screening pass remains unknown. |
-| Sample UI | Weekly screening results and portfolio allocation; market breadth, institutional flows, futures, and news |
+| Sample UI | Weekly screening results and portfolio allocation |
 | Planned | Full-market and multi-factor screening, chip analysis, portfolio optimization, Friday scheduling, and Telegram notifications |
 | Separate branch | Strategy backtesting contributed by a teammate, pending integration |
 
@@ -53,8 +53,8 @@ A web-based analysis dashboard built with **Next.js 16 + Tailwind v4 + shadcn/ui
 |------|------|--------|
 | 0 | Project scaffold (Next.js + shadcn + lightweight-charts) | ✅ Done |
 | 1 | App shell (sidebar + 3-page routing) | ✅ Done |
-| 2 | Stock analysis page — 6-pane chart (candles + SMA20/60, volume + MA5/10, RSI, MACD, KD, ATR), indicator help, 7 timeframes, intraday/fundamentals/chip/order-book/news tabs (real data where Fugle/yfinance/twstock allow, mocked elsewhere) | ✅ Done |
-| 3 | Market overview page — indices (real), institutional flows/breadth/rankings/futures/news (mocked pending Phase 1/4/5/6 backend) | ✅ Done |
+| 2 | Stock analysis page — 6-pane chart (candles + SMA20/60, volume + MA5/10, RSI, MACD, KD, ATR), indicator help, 7 timeframes, intraday/fundamentals/chip/order-book/news tabs (real data) | ✅ Done |
+| 3 | Market overview page — indices, institutional flows, breadth, rankings, futures and news (real data, end-of-day except indices) | ✅ Done |
 | 4 | Weekly screening results page — sortable table, portfolio allocation pie chart, CSV export (mock data) | ✅ Done |
 | 5 | Polish pass — dark theme hardcoded (dropped `next-themes`, no light variant needed), responsive sidebar (mobile bottom nav / tablet icon-bar / desktop full width), mobile layout fixes at 375px, chart zoom lower-bound (can't zoom past the actual data span), unified `zh-TW` date/time formatting, red-up/green-down color audit; follow-up UI/UX accessibility audit — contrast fixes, 44px touch targets, aria-labels/aria-sort, restored the emerald brand accent color | ✅ Done |
 | 6 | Watchlist + live refresh — iOS-Stocks-style watchlist with intraday sparklines (stored in browser localStorage), background auto-refresh matching the data tier's cache TTLs (30s quotes / 60s K-line, paused while the tab is hidden), stock landing page with gainer/loser rankings, ticker **and company-name** keyword search with autocomplete, and an explicit "ticker not found" state | ✅ Done |
@@ -74,7 +74,7 @@ The stock Fundamentals tab now shows these metrics, expandable F-score signals, 
 
 Run `uv run python -m backend.api.audit_financials 2409 3481 1303 --year 2025` to fetch official annual filings through the data tier, compare available borrowing/bond amounts with FinMind and group exceptions. Use `--all` for the local ordinary-stock universe. Official documents are versioned in SQLite and cached for 24 hours; screening remains blocked. See [batch verification](docs/reference/fundamental-data-review.md#官方年度文件批次查證).
 
-Audit reports include two years of ordinary-share movements and opening/change/closing reconciliation. A positive ordinary-share issuance fact is retained as evidence; missing issuance rows or unchanged capital do not prove that no shares were issued. These reports do not update F-score supplements.
+Audit reports include two years of ordinary-share movements and opening/change/closing reconciliation. Whether new ordinary shares were issued is judged from the itemized reasons and stays unknown when a reason is unclear. These reports do not update the manual F-score supplements.
 
 The data tier provides raw income statements, balance sheets, cash flows, monthly revenue and dividends from FinMind: `/stocks/2330/fundamentals?dataset=income_statement`. See the [API contract](backend/data_service/README.md#基本面原始資料) for dataset names and date limitations. Verified full-market screening remains pending.
 
@@ -124,23 +124,17 @@ All pushes run cloud CI. Successful main runs deploy through the server's
 self-hosted runner labelled `tw-stock`, at `/mnt/ssd/self-proj/tw-stock-quant`.
 See [MAINTAINERS.md](docs/MAINTAINERS.md) for setup and verification.
 
-```bash
-docker compose -p tw-stock-quant exec -T frontend python - < scripts/check_deployment.py
-```
-
-This optional full smoke check requires a reachable market data source.
-
 The stock universe and market suffix resolver share one list: the official TWSE ISIN
 lists (listed and OTC) synced daily by the `securities-sync` service into the permanent
 SQLite file `data/market.db`, falling back to the installed `twstock.codes` snapshot
 when that table is empty. Candles, intraday data, profiles and SQLite keys use `.TW` for TWSE and
-`.TWO` for TPEX. Search and the universe include ordinary shares only; known ETFs
+`.TWO` for TPEX. Search and the universe include ordinary shares only (Innovation Board included); known ETFs
 remain available through direct requests. Unknown or unsupported market codes
 return 404 instead of guessing an exchange. New listings appear after the next sync.
 
 The same service then stores official unadjusted daily quotes for both markets in the
 `daily_prices_raw` table, covering the last 14 days. Charts and indicators do not read this
-table yet. To backfill older dates, run:
+table yet. It also stores company announcements, which appear on the stock page's news tab. To backfill older dates, run:
 
 ```bash
 uv run python -m backend.data.daily_prices_sync --from 2026-10-01 --to 2026-10-31
@@ -152,8 +146,8 @@ uv run python -m backend.data.universe
 
 This offline command prints the listed/OTC counts. Python callers can use
 `stock_universe()` from `backend.data.universe` to obtain sorted
-`ticker`, `name`, `market` and `symbol` records. The live deployment smoke check
-covers both 2330 (TWSE) and 6488 (TPEX); bulk scanning is a later step.
+`ticker`, `name`, `market` and `symbol` records.
+Bulk scanning is a later step.
 
 ---
 

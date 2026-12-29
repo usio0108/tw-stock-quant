@@ -266,3 +266,30 @@ def test_http_responses_are_checked_without_leaking_the_key(fugle, monkeypatch, 
     with pytest.raises(HTTPException) as error:
         get()
     assert error.value.status_code == status and "secret-key" not in error.value.detail
+
+
+@pytest.mark.parametrize(("period", "interval", "first"), [
+    ("1mo", "1d", "2026-11-30"), ("1y", "1wk", "2025-12-22"), ("5y", "1mo", "2024-01-01")])
+def test_warmup_returns_earlier_bars_and_marks_where_display_starts(fugle, period, interval, first):
+    plain = main.get_candles("2330", period, interval)
+    warm = main.get_candles("2330", period, interval, True)
+    assert plain["candles"][0]["time"] == plain["display_from"] == warm["display_from"] == first
+    assert warm["candles"][-len(plain["candles"]):] == plain["candles"]
+    if interval != "1mo":  # 月 K 已經是全部歷史
+        assert len(warm["candles"]) > len(plain["candles"])
+
+
+def test_failed_warmup_still_serves_the_requested_range(fugle):
+    get()
+    fugle.later()
+    fugle.fails = lambda start, end: start < "2025-12-01"
+    warm = main.get_candles("2330", "6mo", "1d", True)
+    assert warm["candles"][-1]["time"] == "2026-12-25" and warm["display_from"] == "2026-06-29"
+
+
+def test_quote_gives_todays_price_and_reference_for_any_interval(fugle):
+    fugle.quote = traded(103, 100)
+    assert get(interval="1wk")["quote"] == {"date": TODAY, "price": 103, "reference": 100}
+    fugle.quote = {"symbol": "2330", "date": TODAY, "referencePrice": 100}  # 今天還沒成交
+    fugle.restart()
+    assert get()["quote"] == {"date": TODAY, "price": None, "reference": 100}

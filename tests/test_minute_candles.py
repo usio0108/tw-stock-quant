@@ -97,3 +97,9 @@ def test_unsupported_interval_is_404_without_network(fugle):
     with pytest.raises(HTTPException) as error:
         main.get_candles("2330", "5d", "2m")
     assert error.value.status_code == 404 and fugle.paths == []
+
+
+def test_warmup_keeps_earlier_bars_for_indicators(fugle):
+    warm = main.get_candles("2330", "1d", "5m", True)
+    assert days(warm) == ["12-21", "12-22", "12-23", "12-24", "12-28"]
+    assert warm["display_from"] == calendar.timegm((2026, 12, 28, 9, 0, 0))

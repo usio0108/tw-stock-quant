@@ -12,7 +12,7 @@ from backend.indicators.fundamental import (
     revenue_yoy,
     roe_ttm,
 )
-from backend.screening.fundamental_quality import assess_fundamentals
+from backend.screening.fundamental_quality import FIELD_ALIASES, assess_fundamentals
 
 # ponytail: 僅採人工核對的股票與年度；全市場自動更新前，其他缺項保持未知。
 _SUPPLEMENTS = json.loads(
@@ -49,7 +49,7 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
                     key = (date(row["revenue_year"], row["revenue_month"], 1).isoformat(), "revenue")
                 else:
                     previous_quarter(row["date"])  # 僅接受已明訂的曆年季末。
-                    key = (row["date"], row["type"])
+                    key = (row["date"], FIELD_ALIASES.get(row["type"], row["type"]))
                 if key in table:
                     raise ValueError(f"{name} 有重複期間／科目")
                 table[key] = row.get("revenue" if name == "monthly_revenue" else "value")
@@ -103,6 +103,11 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
                 "source_error", "service_outdated", "invalid_data", "missing_data"
             ):
                 relevant.append({"table": table, "status": report["status"]})
+            # 公司公告查不到、交易所也沒能確認最新一期時，不知道這是不是最新資料
+            if (report.get("announcement_tracking", {}).get("status") == "source_error"
+                    and period == report.get("latest_period")
+                    and report.get("official_check", {}).get("status") not in ("matched", "needs_review")):
+                relevant.append({"table": table, "status": "announcement_unverified"})
             for check in report.get("checks", []):
                 if check["period"] == period and check["field"] == field and check["status"] != "matched":
                     relevant.append({"table": table, "status": "needs_review", "check": check})
@@ -114,7 +119,8 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
 
     def eps():
         periods = quarters(latest("income_statement"))
-        values = [{"period": p, "eps": read("income_statement", p, "EPS")} for p in periods]
+        uploads = data["income_statement"].get("upload_dates", {})
+        values = [{"period": p, "eps": read("income_statement", p, "EPS"), "filing": uploads.get(p)} for p in periods]
         return values, all(item["eps"] > 0 for item in values)
 
     def roe():
@@ -169,6 +175,8 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
             result["long_term_debt"] = None
             supplements = [item for item in _SUPPLEMENTS["records"]
                            if item["ticker"] == next(iter(tickers)) and item["year"] == year]
+            official = (data.get("cash_flow") or {}).get("official_latest") or {}
+            debt = official.get("long_term_debt", {}).get(period)
             if len(supplements) == 1:
                 supplement = supplements[0]
                 components = [number(supplement[key]) for key in
@@ -180,12 +188,18 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
                 result["equity_issued"] = issued if type(issued) is bool else None
                 result["supplement"] = {**supplement, "reviewed_on": supplement.get("reviewed_on", _SUPPLEMENTS["reviewed_on"]),
                                         "basis": _SUPPLEMENTS["basis"], "method": "manual_company_filing"}
+                return result
+            result["equity_issued"] = official.get("equity_issued", {}).get(period)
+            if debt:
+                result["long_term_debt"] = number(sum(debt.values()))
+                result["long_term_debt_source"] = {"year": year, "source_url": official["source_url"],
+                                                   "method": "official_filing"}
             return result
 
         current, previous = annual(year), annual(year - 1)
         result = piotroski_score(current, previous)
         result.update(year=year, inputs={"current": current, "previous": previous},
-                      limitations=["長債與普通股發行只在人工核對股票／年度提供；並非全市場自動抓取或完整來源驗證"])
+                      limitations=["長債取自人工核對或官方年報自動解析，租賃沒有單獨列示時視為未知；普通股發行依年報的股本變動明細判斷，原因不明時視為未知"])
         return result, result["score"] >= 6 if result["score"] is not None else None
 
     run("eps_positive_four_quarters", "四個連續季度 EPS 均 > 0", eps)
@@ -195,6 +209,7 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
     conditions = [rule["condition_met"] for rule in rules]
     monthly = []
     if tables.get("monthly_revenue"):
+        released = data["monthly_revenue"].get("release_dates", {})
         end = latest("monthly_revenue")
         periods = [end]
         for _ in range(5):
@@ -208,7 +223,8 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
                 yoy = revenue_yoy(current_value, prior_value)
             except ValueError:
                 yoy = None
-            monthly.append({"month": period[:7], "revenue": current_value, "yoy": yoy})
+            monthly.append({"month": period[:7], "revenue": current_value, "yoy": yoy,
+                            "released": released.get(period[:7])})
     return {"ticker": next(iter(tickers)), "rule_version": "fundamental-v1-research",
             "scope": "fundamental_only", "status": "incomplete" if None in conditions else "calculated_unverified",
             "passed": None, "conditions_met": all(conditions) if None not in conditions else None,

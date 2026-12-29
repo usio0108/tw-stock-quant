@@ -15,7 +15,7 @@ from backend.data.market_db import connect, log_fetch, now
 SOURCE = "twse_isin"
 ENDPOINTS = {"TWSE": "https://isin.twse.com.tw/isin/C_public.jsp?strMode=2",
              "TPEx": "https://isin.twse.com.tw/isin/C_public.jsp?strMode=4"}
-MARKETS = {"上市": "TWSE", "上櫃": "TPEx"}
+MARKETS = {"上市": "TWSE", "上市臺灣創新板": "TWSE", "上櫃": "TPEx"}
 DEACTIVATE_LIMIT = 0.05  # 單一市場一次下架超過 5% 視為頁面壞掉，整批中止
 _COMPARED = ("name", "isin", "market", "sec_type", "industry", "isin_listed_on")
 

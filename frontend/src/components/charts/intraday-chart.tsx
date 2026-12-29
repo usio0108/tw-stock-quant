@@ -14,9 +14,8 @@ import {
 import type { IntradaySeries } from "@/lib/types"
 import { boundChartZoom } from "@/lib/chart-zoom-bound"
 
-import { STOCK_UP, STOCK_DOWN } from "@/lib/chart-colors"
+import { NEUTRAL, STOCK_UP, STOCK_DOWN } from "@/lib/chart-colors"
 
-const NEUTRAL = "#a1a1aa"
 const MAIN_H = 300
 const SUB_H = 100
 
@@ -30,9 +29,9 @@ export function IntradayChart({ data }: { data: IntradaySeries }) {
 
     const { prev_close: prevClose } = data
     const lastPrice = data.points[data.points.length - 1].price
-    // 沒有平盤價就判斷不了漲跌，用中性色，不拿今日價當基準
+    // 等於平盤用灰色；沒有平盤價就判斷不了漲跌，也用灰色，不拿今日價當基準
     const colorFor = (price: number) =>
-      prevClose == null ? NEUTRAL : price >= prevClose ? STOCK_UP : STOCK_DOWN
+      prevClose == null || price === prevClose ? NEUTRAL : price > prevClose ? STOCK_UP : STOCK_DOWN
     const lineColor = colorFor(lastPrice)
     const chartHeight = hasVolume ? MAIN_H + SUB_H : MAIN_H
 

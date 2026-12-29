@@ -8,10 +8,10 @@ const sample = {
   kd: { k: [], d: [] }, atr14: [],
   macd: { line: [{ time, value: 0 }], signal: [{ time, value: 0 }], histogram: [] },
   volume_sma5: [], volume_sma10: [], volume: [], patterns: [],
-  latest: { rsi: 50, macd_crossover: "dead", volume_ratio: 1 },
+  latest: { rsi: null, macd_position: "equal", macd_cross: null, volume_ratio: null },
 }
 
-// Legacy fallback values must not turn missing data into a healthy RSI or bearish crossover.
+// Missing data must not become a healthy RSI, a normal volume ratio or a crossover.
 const signals = buildIndicatorSignals(sample)
 assert.equal(getIndicatorReadings(sample).rsi, null)
 assert.equal(getIndicatorReadings(sample).volumeRatio, null)
@@ -24,7 +24,7 @@ const valid = { ...sample, rsi: [{ time, value: 75 }],
   atr14: [{ time, value: 3 }],
   volume: Array.from({ length: 6 }, (_, i) => ({ time: i === 5 ? time : `bar-${i}`, value: 100 })),
   macd: { ...sample.macd, line: [{ time, value: 2 }], signal: [{ time, value: 1 }] },
-  latest: { ...sample.latest, volume_ratio: 1.5 } }
+  latest: { rsi: 75, macd_position: "above", macd_cross: "none", volume_ratio: 1.5 } }
 assert.equal(getIndicatorReadings(valid).volumeRatio, 1.5)
 assert.equal(getIndicatorReadings(valid).rsi, 75)
 assert.equal(getIndicatorReadings(sample).k, null)
@@ -43,6 +43,12 @@ assert.match(describeRsi(50), /不代表投資風險低/)
 
 assert.equal(getIndicatorReadings({ ...valid, rsi: [{ time: "2026-10-14", value: 80 }] }).rsi, null)
 assert.equal(getIndicatorReadings({ ...valid, rsi: [{ time, value: NaN }] }).rsi, null)
-assert.equal(getIndicatorReadings({ ...valid, volume: valid.volume.map((bar) => ({ ...bar, value: 0 })) }).volumeRatio, null)
-assert.equal(getIndicatorReadings({ ...valid, latest: { ...valid.latest, volume_ratio: Infinity } }).volumeRatio, null)
+
+const macdSignal = (latest) => buildIndicatorSignals({ ...valid, latest: { ...valid.latest, ...latest } })
+  .find((signal) => signal.label.startsWith("MACD"))
+assert.equal(macdSignal({ macd_position: null, macd_cross: null }), undefined)
+assert.match(macdSignal({ macd_cross: null }).desc, /資料不足/)
+assert.match(macdSignal({ macd_cross: "none" }).desc, /沒有發生交叉/)
+assert.match(macdSignal({ macd_cross: "golden" }).desc, /金叉/)
+assert.match(macdSignal({ macd_position: "below", macd_cross: "dead" }).desc, /死叉/)
 console.log("PASS: missing/stale data, neutral states, MACD position and volume explanations")

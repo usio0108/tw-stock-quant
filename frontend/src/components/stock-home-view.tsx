@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TickerSearch } from "@/components/ticker-search"
+import { changeColor, formatDate } from "@/lib/utils"
 import type { MarketRankings, RankedItem } from "@/lib/types"
 
 function RankRow({ item }: { item: RankedItem }) {
-  const isUp = item.value >= 0
   return (
     <Link
       href={`/stock/${item.ticker}`}
@@ -18,8 +18,8 @@ function RankRow({ item }: { item: RankedItem }) {
         <span className="text-muted-foreground mr-1.5">{item.ticker}</span>
         {item.name}
       </span>
-      <span className={`text-sm font-medium tabular-nums shrink-0 ${isUp ? "text-red-400" : "text-emerald-400"}`}>
-        {isUp ? "+" : ""}
+      <span className={`text-sm font-medium tabular-nums shrink-0 ${changeColor(item.value)}`}>
+        {item.value > 0 ? "+" : ""}
         {item.value.toLocaleString()}
         {item.unit}
       </span>
@@ -54,13 +54,11 @@ export function StockHomeView() {
         <TickerSearch onSelect={(t) => router.push(`/stock/${t}`)} />
       </div>
 
-      {/* 排行榜（示範資料） */}
+      {/* 排行榜 */}
       <div>
         <div className="flex items-center gap-2 mb-3">
-          <p className="text-sm font-medium text-zinc-200">今日漲跌幅前五名</p>
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/15 text-amber-400 border border-amber-500/30">
-            示範資料，非真實排行
-          </span>
+          <p className="text-sm font-medium text-zinc-200">漲跌幅前五名</p>
+          {rankings && <span className="text-xs text-muted-foreground">{formatDate(rankings.date)} 收盤，{rankings.markets.join("、")}</span>}
         </div>
 
         {error ? (

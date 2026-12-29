@@ -17,13 +17,21 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 |---|---|---|---|
 | GET | `/health` | 存活檢查 | — |
 | GET | `/stocks/search?q=` | 依代碼前綴或名稱關鍵字搜尋股票（只回一般股票，排除權證/ETF），回 `[{ticker, name}]` | 3600s |
-| GET | `/stocks/{ticker}/candles?period=&interval=` | raw OHLCV + 成交量 + 漲跌停價（不含技術指標） | 60s |
+| GET | `/stocks/{ticker}/candles?period=&interval=&warmup=` | raw OHLCV + 成交量 + 漲跌停價 + 當日報價（`quote`：成交價與參考價）。`warmup=true` 會多回 `display_from` 之前的 K 棒，供計算指標 | 60s |
 | GET | `/stocks/{ticker}/profile` | 產業別/上市櫃別/本益比/股價淨值比/殖利率（附財報季度與日期）/發行股數/資本額/市值/52週高低/EPS/分析師目標價；`partial: true` 代表有來源失敗 | 1800s，公司基本資料 6 小時 |
 | GET | `/stocks/{ticker}/fundamentals?dataset=&start_date=&end_date=` | FinMind 原始損益／資產負債／現金流／月營收／股利；各次查一類 | 1800s |
+| GET | `/stocks/{ticker}/dividends` | 近五年股利與已決議未除息方案，新到舊；`partial: true` 代表有來源失敗 | 1800s／6 小時 |
+| GET | `/stocks/{ticker}/announcements` | 重大訊息最近 50 則，讀 market.db；`covered_from: null` 代表還沒同步過 | 不快取 |
 | GET | `/stocks/{ticker}/orderbook` | 五檔委買委賣（張）、來源報價時間、試撮／收盤狀態；`price: null` 是市價委託 | 30s |
 | GET | `/stocks/{ticker}/intraday` | 今日 1 分鐘分時走勢 | 30s |
 | GET | `/market/indices` | 加權指數/櫃買指數/道瓊/那斯達克/日經/上證 | 30s |
 | GET | `/market/intraday` | 加權指數今日 1 分鐘分時走勢 | 30s |
+| GET | `/market/overview` | 景氣燈號、匯率、美債、上市三大法人、市場廣度與成交值；各項附自己的日期，失敗的項目為 null | 30 分鐘（景氣 24 小時） |
+| GET | `/market/futures` | 台指期近月收盤、價差、外資未平倉 | 30 分鐘 |
+| GET | `/market/rankings` | 類股、成交值、漲跌幅排行 | 30 分鐘 |
+| GET | `/market/news` | 中央社財經新聞 | 10 分鐘 |
+| GET | `/stocks/{ticker}/chip` | 近 5 日法人、融資融券、千張大戶 | 30 分鐘 |
+| GET | `/stocks/{ticker}/news` | 最近 3 天媒體新聞 | 30 分鐘 |
 
 `interval` 支援 `1m`／`5m`／`15m`／`30m`／`60m`／`1d`／`1wk`／`1mo`；`period` 沿用 yfinance 的字串格式，例如 `period=6mo&interval=1d`、`period=1d&interval=5m`。
 
@@ -39,10 +47,10 @@ GET /stocks/6488/fundamentals?dataset=monthly_revenue&start_date=2024-01-01
 
 | dataset | FinMind dataset | 用途 |
 |---|---|---|
-| `income_statement` | `TaiwanStockFinancialStatements` | 各期 EPS、淨利、營收與毛利等原始科目 |
+| `income_statement` | `TaiwanStockFinancialStatements` | 各期 EPS、淨利、營收與毛利等原始科目；另附 `upload_dates`（最近四季與下一季財報檔案的上傳、重編時間）與 `official_annual`（最近年報兩個年度的數字），資產負債表同 |
 | `balance_sheet` | `TaiwanStockBalanceSheet` | 資產、負債、權益等原始科目 |
 | `cash_flow` | `TaiwanStockCashFlowsStatement` | 營業現金流、資本支出與股本交易等原始科目 |
-| `monthly_revenue` | `TaiwanStockMonthRevenue` | 月營收本值，保留年份、月份與 `create_time` |
+| `monthly_revenue` | `TaiwanStockMonthRevenue` | 月營收本值，保留年份、月份與 `create_time`；另附 `release_dates`（各月份首次公布的時間證據，讀 market.db） |
 | `dividends` | `TaiwanStockDividend` | 股利政策、除息與付款日期，不等同已領取股息 |
 
 成功回 `{ticker, source:"FinMind", dataset, start_date, end_date, fetched_at, records}`；
@@ -84,7 +92,7 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 成功回傳欄位與 endpoints 不變；未知、帶後綴或不支援市場的代碼回 404 + `{"detail":"..."}`，
 不再把未知代碼猜成上市或上櫃。新掛牌若不在本機表內，需先更新代碼表。
 
-搜尋與 `backend.data.universe.stock_universe()` 共用一般股票清單，排除 ETF／權證／特別股及興櫃。
+搜尋與 `backend.data.universe.stock_universe()` 共用普通股清單（含創新板），排除 ETF／權證／特別股及興櫃。
 已知 ETF 等仍可經裸代碼直接查詢，僅不進入一般股票搜尋與選股清單。
 清單函式回 `ticker`、`name`、`market`、`symbol`，按代碼排序；沒有另增 HTTP endpoint。
 在根目錄執行 `uv run python -m backend.data.universe` 可離線印出上市／上櫃數量，這是安裝快照而非即時掛牌名單。
@@ -93,7 +101,7 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 
 **1. 拿不到的數值一律是 `null`，不會是 `0`。** 這個系統的產出會影響真實投資決策，捏造一個看起來合法的 `0` 比留白危險。目前已知會是 `null` 的欄位：
 
-- `/market/indices` 的 `taiex` / `otc`——來源失敗，或開盤前還沒有點位時
+- `/market/indices` 的 `taiex` / `otc`，以及 `global` 各項的數值——來源失敗，或開盤前還沒有點位時
 - `/stocks/{ticker}/candles` 的 `limit_up` / `limit_down`——來源取不到，或 `no_price_limit` 為 `true`（該商品沒有漲跌幅限制）時
 - `/stocks/{ticker}/profile` 的各數值欄位（`market_cap`、`shares_outstanding`、`pe_ratio` 等）
 
@@ -143,8 +151,7 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 `value`（依 scale 換算的整數元或 null）、`unit=TWD`、`status`。
 涵蓋指定年度（`year`）與前一年度（`year - 1`）年底的非流動借款、公司債與租賃三個指定標籤。
 `equity_evidence` 保留兩年度普通股欄事實與期初／變動／期末勾稽。
-只有明確普通股發行正值且證據無衝突時，對應年度 `equity_issued=true`；其他情況為 null。
-發行列缺席不代表未發行；此路由不產生 false 或自動更新 F-score 補充資料。
+`equity_issued` 依變動原因判為 true、false 或 null（原因不明），不更新 F-score 人工補充資料。
 文件驗證失敗回 `status=invalid_data`；HTTP 200 不表示抽取成功。
 上游拒絕／限流回 503、逾時 504、其他取得失敗 502，不轉傳上游敏感訊息。
 原件保存 `data/cache.db`，沿用既有 Docker data volume。

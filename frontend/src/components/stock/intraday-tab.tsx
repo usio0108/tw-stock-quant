@@ -12,11 +12,11 @@ export function IntradayTab({ ticker, refreshKey }: { ticker: string; refreshKey
 
   useEffect(() => {
     const ctrl = new AbortController()
-    setError(null)
     fetch(`/api/stock/${ticker}/intraday`, { signal: ctrl.signal })
       .then(async (res) => {
         const json = await res.json()
         if (!res.ok || json.error) throw new Error(json.error ?? "Unknown error")
+        setError(null)
         setData(json)
       })
       .catch((e: unknown) => {
@@ -26,7 +26,7 @@ export function IntradayTab({ ticker, refreshKey }: { ticker: string; refreshKey
     return () => ctrl.abort()
   }, [ticker, refreshKey])
 
-  if (error) {
+  if (error && !data) {
     return <div className="h-100 flex items-center justify-center text-muted-foreground">暫時無法載入分時走勢（非交易時段可能沒有今日資料）</div>
   }
   if (!data) {
@@ -36,7 +36,7 @@ export function IntradayTab({ ticker, refreshKey }: { ticker: string; refreshKey
   const lastPoint = data.points.at(-1)
   return (
     <div className="space-y-1.5">
-      <p className="text-xs text-muted-foreground">資料時間 {lastPoint ? formatWallClockEpoch(lastPoint.time) : "—"}</p>
+      <p className="text-xs text-muted-foreground">資料時間 {lastPoint ? formatWallClockEpoch(lastPoint.time) : "—"}{error && <span className="text-amber-400">　更新失敗，顯示上次成功的資料</span>}</p>
       <IntradayChart data={data} />
       <p className="text-xs text-muted-foreground">橘線是累計成交均價；灰色虛線是平盤（當日參考價）{data.prev_close == null && "；目前取不到參考價，不畫平盤線"}</p>
     </div>

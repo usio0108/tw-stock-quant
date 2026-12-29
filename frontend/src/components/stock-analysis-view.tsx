@@ -17,8 +17,8 @@ import { TickerSearch } from "@/components/ticker-search"
 import type { StockData } from "@/lib/types"
 import { SearchX, Star } from "lucide-react"
 import { useWatchlist, toggleWatchlist } from "@/lib/watchlist"
-import { formatTimeShort } from "@/lib/utils"
-import { buildIndicatorSignals, describeRsi, describeVolumeRatio, getIndicatorReadings } from "@/lib/indicator-summary"
+import { changeColor, formatChange, formatTimeShort } from "@/lib/utils"
+import { MACD_POSITION, buildIndicatorSignals, describeMacdCross, describeRsi, describeVolumeRatio, getIndicatorReadings } from "@/lib/indicator-summary"
 import { INDICATOR_HELP, IndicatorGuide } from "@/components/indicator-help"
 
 // ─── K 線週期 / 區間 ──────────────────────────────────────────────────────────
@@ -51,13 +51,6 @@ const INTERVALS = [
   { label: "月", value: "1mo", periods: MONTH_PERIODS, defaultPeriod: "10y" },
 ] as const
 
-// ─── Price display helpers ────────────────────────────────────────────────────
-
-function fmtChange(change: number, pct: number) {
-  const sign = change >= 0 ? "+" : ""
-  return `${sign}${change.toFixed(2)} (${sign}${pct.toFixed(2)}%)`
-}
-
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function StockAnalysisView({ initialTicker }: { initialTicker: string }) {
@@ -71,6 +64,7 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [staleAdjust, setStaleAdjust] = useState(false)
+  const [refreshFailed, setRefreshFailed] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const watchlist = useWatchlist()
@@ -94,23 +88,29 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
       setData(null)
       setError(null)
       setStaleAdjust(false)
+      setRefreshFailed(false)
     }
 
     try {
       const res = await fetch(`/api/stock/${ticker}?period=${p}&interval=${iv}`, { signal: ctrl.signal })
       const json = await res.json()
       if (!res.ok) {
+        // 還原價失效時舊價格不能再看；其他背景更新失敗則保留舊值
+        if (silent && !json.stale_adjust) throw new Error("refresh failed")
         setStaleAdjust(json.stale_adjust === true)
         setData(null)
-        throw new Error(json.error ?? "Unknown error")
+        setError(json.error ?? "Unknown error")
+        return
       }
       setData(json)
       setError(null)
       setStaleAdjust(false)
+      setRefreshFailed(false)
       setLastUpdated(new Date())
     } catch (e: unknown) {
       if (e instanceof Error && e.name === "AbortError") return
-      setError(e instanceof Error ? e.message : "Failed to load data")
+      if (silent) setRefreshFailed(true)
+      else setError(e instanceof Error ? e.message : "Failed to load data")
     } finally {
       if (!silent) setLoading(false)
     }
@@ -145,10 +145,7 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
   }
 
   const latest = data?.latest
-  const isUp = (latest?.change ?? 0) >= 0
   const readings = data ? getIndicatorReadings(data) : null
-  const macdDiff = readings?.macdLine != null && readings.macdSignal != null
-    ? readings.macdLine - readings.macdSignal : null
   const barUnit = interval === "1d" ? "1 個交易日" : interval === "1wk" ? "1 週"
     : interval === "1mo" ? "1 個月" : `${parseInt(interval)} 分鐘`
 
@@ -276,8 +273,8 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
               <span className="text-2xl font-bold tabular-nums text-white">
                 {latest.price.toLocaleString()}
               </span>
-              <span className={`text-sm tabular-nums font-medium ${isUp ? "text-red-400" : "text-emerald-400"}`}>
-                {fmtChange(latest.change, latest.change_pct)}
+              <span className={`text-sm tabular-nums font-medium ${changeColor(latest.change)}`}>
+                {formatChange(latest.change, latest.change_pct)}
               </span>
               <span className="text-xs text-muted-foreground tabular-nums ml-auto">
                 {latest.no_price_limit ? "無漲跌幅限制" : (
@@ -291,9 +288,10 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
             <span role="status" className="text-xs text-amber-400">
               行情來源暫無回應，顯示本機庫存（資料至 {String(data.candles.at(-1)?.time ?? "—")}）
             </span>
-          ) : !error && lastUpdated && (
-            <span className="text-xs text-muted-foreground tabular-nums">
-              更新於 {formatTimeShort(lastUpdated.toISOString())}
+          ) : !error && data && lastUpdated && (
+            <span role={refreshFailed ? "status" : undefined}
+              className={`text-xs tabular-nums ${refreshFailed ? "text-amber-400" : "text-muted-foreground"}`}>
+              {refreshFailed ? "更新失敗，顯示上次成功的資料：" : "更新於 "}{formatTimeShort(lastUpdated.toISOString())}
             </span>
           )}
         </div>
@@ -308,7 +306,8 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
         <div className="p-4">
           <p className="mb-3 text-xs leading-relaxed text-zinc-400" aria-live="polite">
             目前：{activeInterval.label} K，每根代表 {barUnit}。指標期數以 K 棒計算，SMA20 就是 20 根，不一定是 20 日。
-            {data && ` 本次載入 ${data.candles.length} 根；資料不足或無有效數值時顯示「—」。`}
+            {data && ` 本次顯示 ${data.candles.length} 根；資料不足或無有效數值時顯示「—」。`}
+            {latest?.bar_change != null && ` 最後一根比前一根 ${formatChange(latest.bar_change, latest.bar_change_pct)}。`}
           </p>
           <Tabs defaultValue="intraday">
             <div className="overflow-x-auto mb-3">
@@ -364,10 +363,10 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
                 ) : latest && readings ? (
                   <>
                     <StatCard
-                      label="現價 / 漲跌"
+                      label="現價 / 今日漲跌"
                       value={latest.price.toLocaleString()}
-                      sub={fmtChange(latest.change, latest.change_pct)}
-                      valueClassName={isUp ? "text-red-400" : "text-emerald-400"}
+                      sub={formatChange(latest.change, latest.change_pct)}
+                      valueClassName={changeColor(latest.change)}
                       hint="多數台股一天最多漲跌 10%，無法保證以目標價成交"
                     />
                     <StatCard
@@ -378,8 +377,8 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
                     />
                     <StatCard
                       label="MACD 線的位置"
-                      value={macdDiff == null ? "—" : macdDiff > 0 ? "線在上方" : macdDiff < 0 ? "線在下方" : "兩線重合"}
-                      hint={macdDiff == null ? "資料不足或無有效數值，暫不判讀" : `MACD ${readings.macdLine?.toFixed(2)}／訊號線 ${readings.macdSignal?.toFixed(2)}；位置不代表本根剛發生交叉`}
+                      value={latest.macd_position ? MACD_POSITION[latest.macd_position] : "—"}
+                      hint={latest.macd_position == null ? "資料不足或無有效數值，暫不判讀" : `MACD ${readings.macdLine?.toFixed(2)}／訊號線 ${readings.macdSignal?.toFixed(2)}；${describeMacdCross(latest.macd_cross)}`}
                       help={INDICATOR_HELP.macd}
                     />
                     <StatCard
@@ -417,7 +416,7 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
 
             {/* 新聞 */}
             <TabsContent value="news">
-              <NewsTab ticker={activeTicker} name={data?.name} />
+              <NewsTab ticker={activeTicker} />
             </TabsContent>
           </Tabs>
         </div>

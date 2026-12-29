@@ -105,7 +105,7 @@ def test_market_routing_cache_and_indicators(ticker, symbol, market, tmp_path, m
 
 
 @pytest.mark.parametrize("endpoint", [main.get_candles, main.get_profile,
-                                     main.get_stock_intraday, main.get_orderbook])
+                                     main.get_stock_intraday, main.get_orderbook, main.get_dividends])
 def test_unknown_stock_is_404_without_network(endpoint):
     with patch.object(stock.yf, "Ticker") as source, \
          patch.object(adjusted, "_get") as fugle:

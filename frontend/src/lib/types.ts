@@ -9,26 +9,27 @@
 import type { Time } from "lightweight-charts"
 
 // ─── /api/market ──────────────────────────────────────────────────────────────
-// [mock] 景氣燈號、三大法人、市場廣度、環境結論——分別要等 Phase 1（資料管線）、
-// Phase 5（FinMind 籌碼+總體）才有真資料。加權指數/櫃買指數已搬到 /api/market/indices（真實）。
+// [真實] 每一項各自標資料日期，取不到的那一項為 null，不影響其他項。
+// 市場環境與操作強度的判斷規則還沒定義，留待策略階段，這裡不回任何結論。
 
 export type MarketEnvironment = "多頭" | "盤整" | "空頭"
-export type OperationIntensity = "積極" | "中性" | "保守"
 
 // 台灣景氣對策信號燈：紅燈過熱 / 黃紅燈轉熱 / 綠燈穩定 / 黃藍燈轉弱 / 藍燈衰退
 export type BusinessCycleLight = "red" | "yellow-red" | "green" | "yellow-blue" | "blue"
 
+export interface DailyValue {
+  date: string // YYYY-MM-DD
+  value: number
+  change: number // 與前一筆的差
+}
+
 export interface MarketOverviewData {
-  updated_at: string // ISO 8601
-  business_cycle: { light: BusinessCycleLight; label: string } // mock，Phase 5：data.gov.tw #6099
-  usdtwd: { value: number; change: number } // mock，但其實 yfinance USDTWD=X 就能拿到真的，先沒接
-  us10y: { value: number; change: number } // mock，但 yfinance ^TNX 也能拿到真的，先沒接
-  // 三大法人今日買賣超，單位：億元
-  institutional: { foreign: number; trust: number; dealer: number } // mock，Phase 5：FinMind
-  breadth: { up: number; down: number; flat: number; limit_up: number; limit_down: number } // mock，Phase 5：TWSE OpenAPI
-  // 上市加權成交值（億元）/ 成交量（億股），跟 breadth 同一個來源，mock，Phase 5：TWSE OpenAPI
-  turnover: { value: number; volume: number }
-  environment: { verdict: MarketEnvironment; intensity: OperationIntensity } // mock，Phase 5：macro/context.py
+  business_cycle: { month: string; score: number; light: BusinessCycleLight; label: string } | null // 國發會，每月
+  usdtwd: DailyValue | null
+  us10y: DailyValue | null // %
+  institutional: { date: string; foreign: number; trust: number; dealer: number } | null // 上市買賣超，億元
+  breadth: { date: string; up: number; down: number; flat: number; limit_up: number; limit_down: number } | null // 上市股票家數，漲跌停已含在漲跌內
+  turnover: { date: string; value: number; volume: number } | null // 上市全部證券：億元、億股
 }
 
 // ─── /api/market/indices ────────────────────────────────────────────────────────
@@ -43,8 +44,10 @@ export interface IndexQuote {
 
 export interface GlobalIndex {
   name: string // 道瓊工業 / 那斯達克 / 日經225 / 上證指數
-  value: number
-  change_pct: number
+  value: number | null // 取不到為 null
+  change_pct: number | null
+  quoted_at: string | null // ISO，帶該市場當地時區
+  is_open: boolean // 該市場盤中
 }
 
 export interface MarketIndicesData {
@@ -71,40 +74,72 @@ export interface IntradaySeries {
 }
 
 // ─── /api/market/futures ────────────────────────────────────────────────────────
-// [mock] 台指期、外資未平倉——ARCHITECTURE.md 目前沒有規劃期貨資料來源，要另外找（如券商 API），先 mock
+// [真實] 期交所每日盤後資料，不是即時
 
 export interface FuturesData {
-  tx_price: number // 台指期近月價格
-  tx_change: number
-  basis: number // 正逆價差（期貨 - 現貨）
-  foreign_oi: number // 外資台指期淨未平倉口數，正＝偏多、負＝偏空
+  date: string
+  contract_month: string // 近月契約，YYYYMM
+  tx_price: number // 一般時段最後成交價
+  tx_change: number | null
+  basis: number | null // 期貨 − 同一天的加權指數收盤；日期不同時為 null
+  foreign_oi: number | null // 外資及陸資淨未平倉口數，正＝偏多、負＝偏空
+  foreign_oi_date: string | null
 }
 
 // ─── /api/market/rankings ───────────────────────────────────────────────────────
-// [mock] 類股/成交量/漲跌幅排行——需要全市場掃描，Phase 1 資料管線 + Phase 6 排行邏輯做完才能換真的
+// [真實] 證交所與櫃買中心同一天的收盤行情，只含普通股；除權息當日沒有可比基準的不列入
 
 export interface RankedItem {
-  ticker?: string // 個股排行才有；類股排行沒有
+  ticker: string
   name: string
   value: number
-  unit: string // "%"、"億元" 等
+  unit: string // "%"、"億元"
+}
+
+export interface SectorPerformance {
+  name: string
+  average: number // 同產業個股漲跌幅的簡單平均，%
+  count: number // 計入平均的家數
+  official: number | null // 證交所類股指數漲跌幅，%；沒有對應指數時 null
 }
 
 export interface MarketRankings {
-  sector_performance: RankedItem[] // 類股漲跌幅排行
-  volume_leaders: RankedItem[] // 成交值排行
-  gainers: RankedItem[] // 漲幅排行
-  losers: RankedItem[] // 跌幅排行
+  date: string
+  markets: string[] // 含哪些市場；櫃買取不到同一天資料時只有上市
+  sector_performance: SectorPerformance[]
+  volume_leaders: RankedItem[]
+  gainers: RankedItem[]
+  losers: RankedItem[]
 }
 
 // ─── /api/market/news、/api/stock/[ticker]/news ─────────────────────────────────
-// [mock] 個股與大盤新聞——Phase 6 規劃用 feedparser 收 TWSE 重大訊息 RSS，範圍限持倉股，
-// 全市場新聞牆要另外找來源，先 mock
+// [真實] 大盤：中央社財經 RSS；個股：FinMind 彙整的媒體新聞（最近 3 天）
+
+// ─── /api/stock/[ticker]/announcements ─────────────────────────────────────────
+// [真實] 公開資訊觀測站重大訊息，每日同步到 market.db
+
+export interface Announcement {
+  spoken_at: string // 發言時間，ISO +08:00
+  title: string
+  detail: string | null // 內文；回補的歷史公告沒有
+  clause: string | null // 符合條款，例如 "第26款"
+  occurred_on: string | null // 事實發生日，可能早於發言日
+}
+
+export interface AnnouncementHistory {
+  records: Announcement[] // 新到舊
+  covered_from: string | null // 資料庫最早日期；null＝還沒同步過
+}
 
 export interface NewsItem {
   time: string // ISO 8601
   title: string
   source: string
+  url: string
+}
+
+export interface NewsList {
+  items: NewsItem[] // 新到舊
 }
 
 // ─── /api/stock/[ticker]?period=&interval= ─────────────────────────────────────
@@ -138,11 +173,17 @@ export interface MacdPayload {
 
 export interface LatestMetrics {
   price: number
-  change: number
-  change_pct: number
-  rsi: number
-  macd_crossover: "golden" | "dead" // 舊欄位描述上下方，不是交叉事件；頁面以序列判讀位置。
-  volume_ratio: number
+  // 當日漲跌：現價減交易所當日參考價，和目前看的週期無關；今日無成交或取不到報價時為 null
+  change: number | null
+  change_pct: number | null
+  // 最後一根 K 棒相對前一根；只有一根時為 null
+  bar_change: number | null
+  bar_change_pct: number | null
+  // 指標無法計算時為 null，不用中性值代替；數值未四捨五入，顯示時才處理
+  rsi: number | null
+  macd_position: "above" | "below" | "equal" | null // MACD 線相對訊號線目前的位置
+  macd_cross: "golden" | "dead" | "none" | null // 本根是否剛發生交叉
+  volume_ratio: number | null
   // 交易所當日漲跌停價（Fugle），跟目前看的週期無關。取不到，或該商品無漲跌幅限制時為 null。
   limit_up: number | null
   limit_down: number | null
@@ -182,10 +223,30 @@ export interface StockData {
 // [真實] 產業別/上市櫃別來自 twstock；本益比/股價淨值比/殖利率/股數來自交易所，52 週高低來自 Fugle，目標價來自 yfinance
 // 月營收另由 /api/stock/[ticker]/fundamentals 回傳計算層結果。
 
+// ─── /api/stock/[ticker]/dividends ──────────────────────────────────────────────
+// [真實] FinMind 實際配發（已依除權息時股數調整）＋交易所已決議方案
+
+export interface DividendRecord {
+  period: string // 例如 "2026 第3季"、"2025 年度"
+  cash: number // 元／股
+  stock: number // 元／股
+  ex_cash_date: string | null
+  ex_stock_date: string | null
+  cash_payment_date: string | null
+  status: string | null // 只有「已決議、尚無除權息日」的列才有，內容是決議進度
+}
+
+export interface DividendHistory {
+  records: DividendRecord[] // 新到舊
+  partial: boolean // true＝有來源失敗，紀錄可能不完整
+}
+
 export interface MonthlyRevenue {
   month: string // YYYY-MM
   revenue: number | null // 新台幣元，顯示時才換算億元
   yoy: number | null // 年增率 %，去年同月缺值／為零時 null
+  // 首次公布的時間證據；announced_at 是公司重大訊息時間，沒有時公布於 absent_at 與 first_seen_at 之間
+  released: { announced_at: string | null; absent_at: string | null; first_seen_at: string } | null
 }
 
 export interface StockProfile {
@@ -211,7 +272,7 @@ export interface StockProfile {
   partial: boolean // true＝至少一個來源這次失敗，空欄位可能是暫時取不到
 }
 
-export type FundamentalStatus = "calculated_unverified" | "incomplete" | "pending_update" | "needs_review" | "insufficient_data" | "invalid_data" | "missing_data" | "source_error" | "service_outdated" | "unverified"
+export type FundamentalStatus = "calculated_unverified" | "incomplete" | "pending_update" | "needs_review" | "insufficient_data" | "announcement_unverified" | "invalid_data" | "missing_data" | "source_error" | "service_outdated" | "unverified"
 
 export interface FundamentalSupplement {
   ticker: string
@@ -229,14 +290,21 @@ interface FundamentalRuleBase {
   reason: string | null
 }
 
+export interface EpsQuarter {
+  period: string
+  eps: number
+  // 財報電子檔上傳時間；重編另列。官方查不到時 null
+  filing: { uploaded_at: string | null; restated_at: string | null } | null
+}
+
 export type FundamentalRule = FundamentalRuleBase & (
-  | { id: "eps_positive_four_quarters"; value: { period: string; eps: number }[] | null }
+  | { id: "eps_positive_four_quarters"; value: EpsQuarter[] | null }
   | { id: "roe_ttm"; value: { percent: number; periods: string[]; opening_period: string } | null }
   | { id: "revenue_yoy_three_months"; value: { period: string; yoy_percent: number }[] | null }
   | { id: "piotroski_f_score"; value: {
       year: number; score: number | null; score_max: number; known_signals: number
       signals: { id: string; passed: boolean | null; reason: string | null }[]
-      inputs: { current: { supplement?: FundamentalSupplement }; previous: { supplement?: FundamentalSupplement } }
+      inputs: { current: { supplement?: FundamentalSupplement; long_term_debt_source?: { year: number; source_url: string } }; previous: { supplement?: FundamentalSupplement } }
       limitations: string[]
     } | null }
 )
@@ -248,7 +316,10 @@ export interface FundamentalAnalysis {
   conditions_met?: boolean | null
   rules: FundamentalRule[]
   monthly_revenue?: MonthlyRevenue[]
-  quality?: Record<string, { status: FundamentalStatus; source?: string; fetched_at?: string; latest_period?: string; issues?: string[] }>
+  quality?: Record<string, { status: FundamentalStatus; source?: string; fetched_at?: string; latest_period?: string; issues?: string[]
+    // 損益表、資產負債表與交易所最新一期的自動核對
+    annual_check?: { status: "matched" | "needs_review" | "not_compared" | "source_error"; period?: string }
+    official_check?: { status: "matched" | "needs_review" | "pending_update" | "not_compared" | "not_available" | "source_error"; period?: string; as_of?: string } }>
 }
 
 // ─── /api/stock/[ticker]/chip ───────────────────────────────────────────────────
@@ -256,12 +327,16 @@ export interface FundamentalAnalysis {
 // TaiwanStockMarginPurchaseShortSale / TaiwanStockShareholding（千張大戶）
 
 export interface StockChipData {
-  institutional: { date: string; foreign: number; trust: number; dealer: number }[] // 近 5 日，張數
-  margin_balance: number // 融資餘額（張）
-  margin_balance_change: number
-  short_balance: number // 融券餘額（張）
-  short_balance_change: number
-  big_holder_ratio: number // 千張大戶持股比例 %
+  institutional: { date: string; foreign: number; trust: number; dealer: number }[] // 近 5 個交易日買賣超，張；外資不含外資自營商
+  margin: { // 融資融券餘額，張；不能信用交易的股票為 null
+    date: string
+    margin_balance: number
+    margin_balance_change: number
+    short_balance: number
+    short_balance_change: number
+  } | null
+  big_holder: { date: string; ratio: number } | null // 千張大戶占集保庫存比例 %，每週更新
+  partial: boolean // true＝至少一個來源這次失敗，空的項目可能是暫時取不到
 }
 
 // ─── /api/stock/[ticker]/orderbook ──────────────────────────────────────────────

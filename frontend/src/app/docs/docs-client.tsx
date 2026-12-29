@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { DATA_SECTIONS, STATUS_DESCRIPTIONS, type DataEntry, type DataStatus } from "@/lib/data-sources"
 import { cn } from "@/lib/utils"
 
-// 「示範資料」的配色沿用 MockBadge（琥珀色），其餘兩種與它區隔：真實＝綠、估算＝藍。
+// 「示範資料」的配色沿用 MockNotice（琥珀色），其餘兩種與它區隔：真實＝綠、估算＝藍。
 // 注意這裡的綠不是「跌」：這頁的顏色只代表資料可信度，不代表漲跌。
 const STATUS_STYLE: Record<DataStatus, string> = {
   真實: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",

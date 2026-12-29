@@ -46,7 +46,7 @@ function harness(file, overrides = {}) {
       if (name === "react") return react
       if (name === "react/jsx-runtime") return require(name)
       if (name in overrides.modules) return overrides.modules[name]
-      if (name === "@/lib/utils") return { cn: () => "", formatDateTime: String, formatTimeShort: String }
+      if (name === "@/lib/utils") return new Proxy({}, { get: () => () => "" })
       return new Proxy({}, { get: (_obj, key) => key })
     },
   }
