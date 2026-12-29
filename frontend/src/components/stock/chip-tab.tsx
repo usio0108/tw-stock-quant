@@ -60,8 +60,9 @@ export function ChipTab({ ticker }: { ticker: string }) {
         <StatCard
           label="融資餘額"
           value={margin ? `${margin.margin_balance.toLocaleString()} 張` : "—"}
-          sub={margin ? `${fmtSigned(margin.margin_balance_change)}（${formatDate(margin.date)}）` : undefined}
+          sub={margin ? fmtSigned(margin.margin_balance_change) : undefined}
           valueClassName={changeColor(margin?.margin_balance_change)}
+          updated={margin?.date}
           hint={margin ? "散戶借錢買股，餘額持續攀升代表籌碼浮動、容易追高被套" : "沒有資料；這檔股票可能不能融資融券"}
         />
         <StatCard
@@ -69,12 +70,13 @@ export function ChipTab({ ticker }: { ticker: string }) {
           value={margin ? `${margin.short_balance.toLocaleString()} 張` : "—"}
           sub={margin ? fmtSigned(margin.short_balance_change) : undefined}
           valueClassName={changeColor(margin?.short_balance_change)}
+          updated={margin?.date}
           hint="借股票來放空，餘額大增代表有人看空；回補時反而會推升股價"
         />
         <StatCard
           label="千張大戶持股比例"
           value={data.big_holder ? `${data.big_holder.ratio.toFixed(2)}%` : "—"}
-          sub={data.big_holder ? formatDate(data.big_holder.date) : undefined}
+          updated={data.big_holder?.date}
           hint="持有超過 1,000 張的股東占集保庫存的比例，每週更新。比例高代表籌碼集中，但大戶也包含公司派、外資保管帳戶"
         />
       </div>

@@ -104,6 +104,86 @@ CREATE TABLE IF NOT EXISTS report_uploads (
     PRIMARY KEY(ticker, filename, uploaded_at)
 );
 
+-- 最近一次全市場技術掃描（只留一次，每次整表替換）；rules 是各規則得分與讀值的 JSON
+CREATE TABLE IF NOT EXISTS technical_scan (
+    ticker        TEXT PRIMARY KEY,
+    as_of         TEXT NOT NULL,
+    status        TEXT NOT NULL,
+    passed        INTEGER,
+    score         INTEGER,
+    close_cents   INTEGER,
+    volume_shares INTEGER,
+    rules         TEXT NOT NULL,
+    reason        TEXT,
+    scanned_at    TEXT NOT NULL
+);
+
+-- 每季財報彙總（觀測站）；_ytd 是年初起累計，其餘是期末餘額。單位元，NULL＝表上沒有
+CREATE TABLE IF NOT EXISTS financial_summaries (
+    ticker                  TEXT NOT NULL,
+    period                  TEXT NOT NULL,
+    revenue_ytd             INTEGER,
+    gross_profit_ytd        INTEGER,
+    net_income_ytd          INTEGER,
+    parent_net_income_ytd   INTEGER,
+    assets                  INTEGER,
+    current_assets          INTEGER,
+    current_liabilities     INTEGER,
+    equity                  INTEGER,
+    operating_cash_flow_ytd INTEGER,
+    fetched_at              TEXT NOT NULL,
+    PRIMARY KEY(ticker, period)
+);
+
+-- 年報解析出的長債與是否發行普通股（JSON，兩個年度）；判斷不了的項目不在裡面
+CREATE TABLE IF NOT EXISTS filing_facts (
+    ticker     TEXT NOT NULL,
+    year       INTEGER NOT NULL,
+    facts      TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY(ticker, year)
+);
+
+-- 最近一次全市場基本面掃描（只留一次，每次整表替換）
+CREATE TABLE IF NOT EXISTS fundamental_scan (
+    ticker     TEXT PRIMARY KEY,
+    status     TEXT NOT NULL,
+    period     TEXT,
+    rules      TEXT NOT NULL,
+    scanned_at TEXT NOT NULL
+);
+
+-- 每日籌碼；_net 是買賣超股數，外資不含外資自營商；餘額單位是張。
+-- 法人欄 NULL＝當天沒有法人買賣或還沒抓；融資欄 NULL＝不能信用交易或還沒抓
+CREATE TABLE IF NOT EXISTS chip_daily (
+    ticker         TEXT NOT NULL,
+    trade_date     TEXT NOT NULL,
+    foreign_net    INTEGER,
+    trust_net      INTEGER,
+    dealer_net     INTEGER,
+    margin_balance INTEGER,
+    short_balance  INTEGER,
+    fetched_at     TEXT NOT NULL,
+    PRIMARY KEY(ticker, trade_date)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS chip_daily_date ON chip_daily(trade_date);
+
+-- 最近一次抓到的已發行普通股數（股），只留最新
+CREATE TABLE IF NOT EXISTS issued_shares (
+    ticker     TEXT PRIMARY KEY,
+    shares     INTEGER NOT NULL,
+    fetched_at TEXT NOT NULL
+);
+
+-- 每週千張大戶占集保庫存比例（%）；官方只給最新一週，歷史補不回來
+CREATE TABLE IF NOT EXISTS big_holders (
+    ticker     TEXT NOT NULL,
+    as_of      TEXT NOT NULL,
+    ratio      REAL NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY(ticker, as_of)
+) WITHOUT ROWID;
+
 -- Fugle 還原日行情；同一 ticker 永遠只有單一還原基準（除權息時整檔替換）
 CREATE TABLE IF NOT EXISTS daily_prices_adjusted (
     ticker        TEXT NOT NULL,

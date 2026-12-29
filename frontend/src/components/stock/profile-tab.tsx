@@ -51,8 +51,7 @@ function ProfileSummary({ ticker }: { ticker: string }) {
     )
   }
 
-  const reportBasis = data.valuation_period && data.valuation_date
-    ? `${data.valuation_period} 財報・${data.valuation_date.slice(5)}` : undefined
+  const reportBasis = data.valuation_period ? `${data.valuation_period} 財報` : undefined
 
   return (
     <div className="space-y-4">
@@ -61,21 +60,24 @@ function ProfileSummary({ ticker }: { ticker: string }) {
       )}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard
-          label="本益比（PE）"
+          label="本益比 PE"
           value={data.pe_ratio != null ? data.pe_ratio.toFixed(1) : "—"}
           sub={reportBasis}
+          updated={data.valuation_date ?? undefined}
           hint="股價 ÷ 最近四季每股盈餘，數字越低代表用越便宜的價格買到獲利；虧損公司沒有本益比"
         />
         <StatCard
-          label="股價淨值比（PB）"
+          label="股價淨值比 PB"
           value={data.pb_ratio != null ? data.pb_ratio.toFixed(2) : "—"}
           sub={reportBasis}
+          updated={data.valuation_date ?? undefined}
           hint="股價 ÷ 每股淨值，PB < 1 代表股價低於公司帳面價值"
         />
         <StatCard
           label="殖利率"
           value={data.dividend_yield != null ? `${data.dividend_yield.toFixed(2)}%` : "—"}
           sub={data.dividend_year != null ? `${data.dividend_year} 年度股利` : undefined}
+          updated={data.valuation_date ?? undefined}
           hint="已公告的年度股利（含盈餘配股）÷ 股價，股利是過去的，不保證未來照發"
         />
         <StatCard
@@ -93,7 +95,7 @@ function ProfileSummary({ ticker }: { ticker: string }) {
         <StatCard
           label="市值"
           value={data.market_cap != null ? `${data.market_cap.toLocaleString()} 億` : "—"}
-          sub={data.price_date ? `${data.price_date.slice(5)} 收盤` : undefined}
+          updated={data.price_date ?? undefined}
           hint="公司現在市場上值多少錢，數字越大通常代表越穩定、波動較小"
         />
         <StatCard

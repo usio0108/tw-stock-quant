@@ -34,8 +34,8 @@ tw-stock-quant/
 │       └── lib/              # 中台 client、Python 子程序、指標判讀與合約型別
 ├── backend/                  # Python 程式，與前端共用根目錄的 uv 環境
 │   ├── api/                  # get_stock_data.py（個股 JSON）、screen_stock.py、check_fundamentals.py、screen_fundamental.py
-│   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、daily_prices_sync.py（官方日行情）、announcements_sync.py（重大訊息）、monthly_revenue_sync.py（月營收與公布日）、universe.py（清單與市場代碼解析）
-│   ├── screening/            # technical.py、fundamental.py、fundamental_quality.py
+│   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、daily_prices_sync.py（官方日行情）、announcements_sync.py（重大訊息）、adjusted_prices_sync.py（全市場還原日 K）、financials_sync.py（每季財報彙總）、monthly_revenue_sync.py（月營收與公布日）、universe.py（清單與市場代碼解析）
+│   ├── screening/            # technical.py、scan.py（全市場技術掃描）、fundamental_scan.py（全市場基本面掃描）、fundamental.py、fundamental_quality.py
 │   ├── indicators/           # 共用數值指標、TA-Lib K 線型態、fundamental.py
 │   └── data_service/         # FastAPI raw 資料 API
 │       ├── main.py
@@ -122,7 +122,7 @@ Docker image 同時包含 Node 與 Python，分成前端、中台與 `securities
 **加分項（提高排名）**：月營收 YoY > 10%；FCF 轉換率 > 80%；殖利率 > 4%；Altman Z-score > 2.99。
 ⬜ FCF 轉換率與 Altman Z-score 尚未實作，口徑待定。
 
-### 第三層：籌碼面確認 ⬜ — 有大戶在買嗎？
+### 第三層：籌碼面確認 🟡 — 有大戶在買嗎？
 
 | 籌碼訊號 | 意義 | 操作含義 |
 |----------|------|----------|
@@ -133,6 +133,8 @@ Docker image 同時包含 Node 與 Python，分成前端、中台與 `securities
 | 融券大增 | 有人放空 | 注意，但回補也會拉升 |
 
 **排除條件**：融資餘額佔流通股本 > 5%（過度散戶化，籌碼不穩定）。
+
+✅ 訊號已由 `backend/screening/chip.py` 計算並顯示在每週選股頁：外資連買 5 日、投信連買 3 日、外資投信同買、融資 5 日增逾 10%、融資占發行股數逾 5%（只提醒，尚未用來排除）。⬜ 融券大增與加減分待綜合評分時定。
 
 ### 第四層：技術面擇時 🟡 — 什麼時候進？什麼時候出？
 
@@ -199,11 +201,17 @@ scorer.py（四層加權評分）
 | `securities_changes`（ticker, field, old_value, new_value, detected_on, source） | ✅ | 名稱／ISIN／市場／類型／產業／上市日變動與 active 轉換的歷史 |
 | `fetch_log`（source, endpoint, started_at, finished_at, status, row_count, error） | ✅ | 每次同步抓取結果（ok／empty／error），失敗時不改動其他表 |
 | `daily_prices_raw`（ticker, trade_date, open／high／low／close_cents, volume_shares, turnover_twd, trades, source, fetched_at） | ✅ | 官方未還原日行情（TWSE `MI_INDEX`、TPEx `dailyQuotes`，不含權證），由 `backend/data/daily_prices_sync.py` 寫入；價格為 0.01 元整數，NULL＝當日無成交價。每次補最近 14 天，更早的用 `--from` 回補。尚無讀取端 |
-| `daily_prices_adjusted`（ticker, trade_date, open／high／low／close_cents, volume_shares） | ✅ | Fugle 還原日 K，有人看該股時才抓（`sources/adjusted.py`）；同一檔永遠只有單一還原基準，除權息後整檔替換。日／週／月 K 與指標都讀這張，最早 2008-01 |
+| `daily_prices_adjusted`（ticker, trade_date, open／high／low／close_cents, volume_shares） | ✅ | Fugle 還原日 K，看該股時抓（`sources/adjusted.py`），全部普通股另由 `backend/data/adjusted_prices_sync.py` 每日更新近一年；同一檔永遠只有單一還原基準，除權息後整檔替換。日／週／月 K 與指標都讀這張，最早 2008-01 |
 | `adjusted_history`（ticker, covered_from, fetched_at） | ✅ | 每檔已抓到多早、上次核對尾端的時間（10 分鐘內不重查） |
 | `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | ✅ | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日補最近 14 天；歷史可用 `--from` 回補標題 |
 | `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at, prior_year_revenue） | ✅ | 上市櫃月營收、官方表列的去年當月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最近 3 個月 |
 | `report_uploads`（ticker, period, kind, filename, note, uploaded_at, fetched_at） | ✅ | 財報電子檔上傳時間，看個股時抓（`sources/report_uploads.py`），全市場用 `backend/data/report_uploads_sync.py` 手動回補；缺漏用 `backend/data/completeness.py` 查 |
+| `technical_scan`（ticker, as_of, status, passed, score, close_cents, volume_shares, rules, reason, scanned_at） | ✅ | 最近一次全市場技術掃描，每次整表替換；`backend/screening/scan.py` 寫入，`/screening/technical` 讀取 |
+| `financial_summaries`（ticker, period, 損益與現金流累計、期末餘額, fetched_at） | ✅ | 觀測站每季財報彙總，一頁含整個市場；`backend/data/financials_sync.py` 每日更新申報期內的季度 |
+| `filing_facts`（ticker, year, facts, fetched_at） | ✅ | 年報解析出的長債與是否發行普通股，只有會影響 F-score 是否過關的公司才查 |
+| `fundamental_scan`（ticker, status, period, rules, scanned_at） | ✅ | 最近一次全市場基本面掃描，每次整表替換 |
+| `chip_daily`（ticker, trade_date, foreign／trust／dealer_net, margin_balance, short_balance, fetched_at） | ✅ | 每日法人買賣超（股）與融資融券餘額（張），`backend/data/chip_sync.py`；每次補最近 14 天，更早用 `--from` |
+| `big_holders`（ticker, as_of, ratio, fetched_at）、`issued_shares`（ticker, shares, fetched_at） | ✅ | 每週千張大戶比例（官方只給最新一週，漏掉補不回來）與最新發行股數 |
 | `securities-sync` 服務（`backend/data/securities_sync.py`） | ✅ | docker-compose 內於啟動時與每天台北 02:00 同步；任一市場抓取或解析失敗、某市場零股票列、或單市場將下架超過 5% 皆整批中止 |
 | 記憶體 TTL 快取（`cache.py`） | ✅ | 五檔／分時／指數 30 秒、K 線 60 秒、基本面 1800 秒 |
 | 人工核對 JSON（`fundamental_references.json`、`fundamental_supplements.json`） | ✅ | 公告參考值與官方財報補充，不覆寫 raw |
@@ -275,6 +283,8 @@ backend/
 | 公司重大訊息 | ✅ 真實 | market.db `announcements` |
 | 新聞（個股／大盤） | ✅ 真實 | FinMind 媒體新聞；中央社財經 RSS |
 | 市場環境與操作強度 | ⬜ 未提供 | 判斷規則未定義，畫面只寫「尚未判定」 |
+| 全市場技術掃描（`/api/screening/technical`） | ✅ 真實 | `technical-v1` 每天凌晨掃描全部普通股；只有技術條件，尚未回測 |
+| 全市場基本面掃描（`/api/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自觀測站彙總表；金融業不適用 F-score、不會入選，尚未回測 |
 | 選股結果、投組配置（`/api/screening`） | ⬜ mock | 自建計算層（評分／優化）；單股技術篩選與基本面研究已有 Python／CLI，但尚未接進此頁 |
 
 ## 六、工具索引

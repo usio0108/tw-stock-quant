@@ -368,6 +368,63 @@ export interface TickerSearchResult {
 // [mock] 選股評分、進場/停損、投組配置——這些是「計算」的結果，理論上是後端（隊友開發中）
 // 的工作範圍，不是中台該抓的 raw 資料，所以現在整支 mock，等後端做完再換成真資料。
 
+// ─── /api/screening/technical ───────────────────────────────────────────────────
+// [真實] 每天凌晨用 technical-v1 規則掃描全市場普通股的結果
+
+export interface TechnicalScan {
+  as_of: string | null // 評分的交易日；null＝還沒掃描過
+  scanned_at: string | null
+  total: number
+  counts: Partial<Record<string, number>> // 各狀態檔數，evaluated＝有評分
+  passed: {
+    ticker: string
+    name: string
+    industry: string | null
+    score: number
+    close: number
+    turnover: number // 元；收盤價 × 成交股數，近似成交值
+    volume_ratio: number
+    rsi: number | null
+    patterns: string[]
+  }[] // 四項必要條件全部符合，成交值大的在前
+}
+
+// ─── /api/screening/fundamental ─────────────────────────────────────────────────
+// [真實] 每天凌晨用四項基本面門檻掃描全市場普通股的結果，數字取自觀測站財報彙總與月營收
+
+export type FundamentalScanStatus = "passed" | "failed" | "unknown"
+
+export interface FundamentalScan {
+  scanned_at: string | null // null＝還沒掃描過
+  counts: Partial<Record<FundamentalScanStatus, number>>
+  passed: {
+    ticker: string
+    name: string
+    industry: string | null
+    period: string // 採用的最新一季期末 YYYY-MM-DD
+    roe: number // 近四季，%
+    revenue_yoy: number[] // 最近三個月，舊到新，%
+    revenue_month: string // YYYY-MM
+    f_score: [number, number] // 可能的最低與最高分；相同代表九項都能計算
+    technical: boolean // 最近一次技術掃描也符合
+  }[] // ROE 高的在前
+  statuses: Record<string, FundamentalScanStatus>
+}
+
+// ─── /api/screening/chip ────────────────────────────────────────────────────────
+// [真實] 證交所、櫃買中心每日法人買賣超與融資；只列有訊號的股票
+
+export interface ChipSignal {
+  id: string
+  positive: boolean // true＝法人買進，false＝融資過熱等提醒
+  label: string
+}
+
+export interface ChipSignals {
+  as_of: string | null // null＝還沒同步過
+  stocks: Record<string, ChipSignal[]>
+}
+
 export interface ScreeningResult {
   rank: number
   ticker: string

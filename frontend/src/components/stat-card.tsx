@@ -2,6 +2,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { IndicatorHelp } from "@/components/indicator-help"
+import { UpdatedAt } from "@/components/updated-at"
 
 interface StatCardProps {
   label: string
@@ -16,17 +17,19 @@ interface StatCardProps {
   valueClassName?: string
   hint?: string
   help?: string
+  updated?: string // 資料日期或時間，顯示在右上角
   // 用於非漲跌類的色階指標（例如景氣燈號），用小色點跟「紅漲綠跌」的文字配色做區隔，
   // 避免使用者誤把這個顏色當成漲跌方向。傳入 bg-* 的 Tailwind class。
   dot?: string
 }
 
-export function StatCard({ label, value, sub, badge, valueClassName, hint, help, dot }: StatCardProps) {
+export function StatCard({ label, value, sub, badge, valueClassName, hint, help, updated, dot }: StatCardProps) {
   return (
-    <Card className="bg-zinc-900 border-zinc-800">
-      <CardContent className="p-4">
-        <div className="flex items-center gap-1.5 mb-1">
-          {help ? <IndicatorHelp label={label}>{help}</IndicatorHelp> : <p className="text-xs text-zinc-400">{label}</p>}
+    <Card className="bg-zinc-900 border-zinc-800 py-0">
+      <CardContent className="p-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-1 mb-1">
+          {help ? <IndicatorHelp label={label}>{help}</IndicatorHelp> : <p className="whitespace-nowrap text-xs text-zinc-400">{label}</p>}
+          {updated && <UpdatedAt value={updated} compact />}
         </div>
         <div className="flex items-baseline gap-2 flex-wrap">
           {dot && <span className={cn("inline-block w-2.5 h-2.5 rounded-full", dot)} />}

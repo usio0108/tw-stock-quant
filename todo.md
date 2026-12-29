@@ -9,12 +9,12 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 
 | Phase | 內容（對應四層框架） | 狀態 |
 |-------|---------------------|------|
-| 1 資料管線 | 中台快取持久化、股票清單、`yahoo_symbol()`、FinMind 原始資料入口 ✅；批次掃描與頻率控制 ⬜ | 🟡 |
-| 2 技術指標（第四層） | `backend.indicators.add_indicators`、KD／ATR、型態、還原失敗 503 已由 [PR #7](https://github.com/neilyonglu/tw-stock-quant/pull/7) 合併；券商逐筆比對 ⬜ | ✅（比對待做） |
+| 1 資料管線 | 中台快取持久化、股票清單、`yahoo_symbol()`、FinMind 原始資料入口 ✅；批次掃描與頻率控制 ✅ | ✅ |
+| 2 技術指標（第四層） | `backend.indicators.add_indicators`、KD／ATR、型態、還原失敗 503 已由 [PR #7](https://github.com/neilyonglu/tw-stock-quant/pull/7) 合併；和 Yahoo 股市逐項比對 ✅ | ✅ |
 | 3 策略回測 | 隊友範圍：`backend/strategies/`、`backend/backtest/`，必含交易成本 | ⬜（隊友 branch） |
-| 4 基本面整合（第二層） | FinMind 原始資料、TTM ROE／營收 YoY／F-score、四項研究門檻與前端呈現 ✅；FCF／Altman、全市場完整名單 ⬜ | 🟡 |
-| 5 籌碼面與總體環境（第一、三層） | 法人買賣超、融資券、景氣燈號、USD/TWD、美債、漲跌家數 → `macro/context.py`、`screening/chip.py` | ⬜ |
-| 6 選股系統、投組優化與排程 | 單股技術篩選 ✅；批次掃描、綜合評分、`portfolio/optimizer.py`、`alerts/`、GitHub Actions 排程、Telegram 推播 ⬜ | 🟡 |
+| 4 基本面整合（第二層） | FinMind 原始資料、TTM ROE／營收 YoY／F-score、四項研究門檻、前端呈現與全市場合格名單 ✅；FCF／Altman、金融業模型 ⬜ | 🟡 |
+| 5 籌碼面與總體環境（第一、三層） | 全市場籌碼訊號 `screening/chip.py` ✅；景氣燈號、USD/TWD、美債、漲跌家數合成市場環境 `macro/context.py` ⬜ | 🟡 |
+| 6 選股系統、投組優化與排程 | 單股技術篩選與全市場技術掃描 ✅；綜合評分、`portfolio/optimizer.py`、`alerts/`、GitHub Actions 排程、Telegram 推播 ⬜ | 🟡 |
 | 7 因子分析與事件研究 | alphalens-reloaded 看 IC/IR；自建事件研究（市場模型 OLS → AR → CAR → t 檢定），驗收如「外資連買 5 日後 10 日平均 CAR」 | ⬜ |
 | 8 情緒面（選配） | pytrends 搜尋熱度；PTT 情緒用 Claude API 判斷正負；併入 scorer 低權重 | ⬜ |
 | 9 Dashboard 接真資料與部署 | 前端 mock 欄位換真（依賴 Phase 1/4/5/6）；Docker Compose＋self-hosted runner 部署 ✅（見 [維護文件](docs/MAINTAINERS.md)） | 🟡 |
@@ -52,19 +52,20 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
   - [x] S19 完整性檢查：`backend.data.completeness` 列出每月營收與每季財報缺哪些公司，`report_uploads_sync` 可回補全市場上傳時間；順便補上原本漏掉的 31 檔創新板
   - [x] S20 財報科目核對：損益表、資產負債表另和最近年報的兩個年度核對；新財報一上傳交易所就標「待更新」
   - [x] S21 普通股發行：依年報股本變動明細逐列判斷，F-score 多數一般產業公司可算出總分
-  - [ ] 股票清單與公司 API 的名稱交叉核對待做；還原日 K 缺日核對（C01）等 server 歷史回補後做
+  - [x] 股票清單與交易所公司基本資料交叉核對：市場別全部一致、沒有缺公司，名稱維持用 ISIN 清單
+  - [ ] 還原日 K 缺日核對（C01）等 server 歷史回補後做
   - [x] C04～C13、R01～R09：指標改用完整歷史計算、缺值不填中性值、今日漲跌與單根漲跌分開、平盤顯示灰色、背景更新失敗時保留舊值並提示
   - [x] R10 日／週／月 K 看到最左邊時自動載入更早的資料，最長到 2008 年
 
 ## 現在就可以做（不依賴隊友）
 
-- [ ] 基於股票清單做批次掃描與頻率控制，批次套用已完成的單股技術規則；尚未產生全市場真實排行榜或多因子評分
+- [x] 全市場技術掃描（2026-12-29）：每日更新全部普通股還原日 K，套用 `technical-v1`，結果顯示在每週選股頁最上方；多因子評分見下一項
 - [ ] 選股評分與投組優化；完成後 `/api/screening` mock 換真、`frontend/src/lib/types.ts` 合約對齊
 - [x] 前端 mock 換真：三大法人、市場廣度、期貨、排行榜、籌碼、新聞、景氣、匯率（2026-12-29）；只剩 `/api/screening`
-- [ ] 指定券商畫面逐筆驗收：需同批 OHLCV、還原、週期、起始時間與參數；目前已記錄算法差異，不宣稱各平台預設值相同（見 [指標驗證](docs/reference/indicator-review.md)）
-- [ ] 確認 PR #7、#9 合併版本的 main CI 與 server 部署結果（與功能測試分開驗收）；本機已合併的舊 technical-screening 分支尚待清理
-- [ ] 決定 `.agents/`（架構圖 skill 本體）與 `skills-lock.json` 要進版控還是 `.gitignore`；架構圖已刪除，若不再使用可直接移除
-- [ ] 基本面後續：擴大可靠年度資料來源與自動更新、金融業模型、全市場完整已驗證名單與 FCF 轉換率／Altman Z-score；公告自動追蹤目前只支援 2330／2409／6488／3481，Q3 業績摘要已公布但 FinMind 目前僅 Q2，最新期別條件仍暫不判定（見 [基本面資料核對](docs/reference/fundamental-data-review.md)）
+- [x] 指標數值和 Yahoo 股市畫面比對（2026-12-29）：KD、均線、RSI 相同，MACD 因輸入價格不同有小差（見 [指標驗證](docs/reference/indicator-review.md)）
+- [x] 全市場基本面合格名單（2026-12-29）：每日用觀測站彙總表套用四項門檻，顯示在每週選股頁，並標示技術面也符合的股票
+- [x] 全市場籌碼訊號（2026-12-29）：每日同步法人、融資融券、千張大戶與發行股數，在每週選股頁兩份名單旁顯示
+- [ ] 基本面後續：擴大可靠年度資料來源與自動更新、金融業模型、FCF 轉換率／Altman Z-score；公告自動追蹤目前只支援 2330／2409／6488／3481，Q3 業績摘要已公布但 FinMind 目前僅 Q2，最新期別條件仍暫不判定（見 [基本面資料核對](docs/reference/fundamental-data-review.md)）
 - [ ] 本機 CLI agent 問答（2026-12-29 決定：不做登入與網站內聊天）：把既有的 K 線、技術篩選、基本面查詢包成唯讀 MCP 工具；排在資料稽核 S12～S14 之後
 - [ ] `main.py` 能單獨跑完整選股流程並推播 Telegram（依賴指標＋評分完成）
 - [ ] GitHub Actions workflow 骨架：建 `.github/workflows/weekly_scan.yml`

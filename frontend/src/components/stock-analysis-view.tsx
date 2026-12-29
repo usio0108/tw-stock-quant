@@ -56,7 +56,9 @@ const HISTORY_PERIODS = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"]
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export function StockAnalysisView({ initialTicker }: { initialTicker: string }) {
+const TABS = ["intraday", "chart", "stats", "chip", "profile", "news"]
+
+export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialTicker: string; initialTab?: string }) {
   const router = useRouter()
   const activeTicker = initialTicker
   const [refreshKey, setRefreshKey] = useState(0)
@@ -332,7 +334,7 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
             {data && ` 本次顯示 ${data.candles.length} 根；資料不足或無有效數值時顯示「—」。`}
             {latest?.bar_change != null && ` 最後一根比前一根 ${formatChange(latest.bar_change, latest.bar_change_pct)}。`}
           </p>
-          <Tabs defaultValue="intraday">
+          <Tabs defaultValue={TABS.includes(initialTab) ? initialTab : "intraday"}>
             <div className="overflow-x-auto mb-3">
               <TabsList className="bg-zinc-900 border border-zinc-800 w-max">
                 <TabsTrigger value="intraday">分時</TabsTrigger>
