@@ -95,6 +95,60 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 - [ ] `backend/alerts/scheduler.py`（Phase 6 建立時）定位為本機測試用，正式排程走 GitHub Actions
 - [ ] GitHub Actions 手動觸發驗收（依賴 `main.py` 完整流程）
 
+## 回測系統（Phase 3，`feature/data-backtest`）
+
+> 設計見 [回測系統設計](docs/reference/backtest-design.md)。每個階段都要通過驗收才進下一階段；共通驗收：新增測試與全專案 pytest 通過、新檔案 Ruff 通過、不讀寫 `data/market.db`（測試一律用暫存資料庫）、每階段一個 commit。B1～B5 只用假資料，B6 等拿到真資料。
+
+- [ ] **B1 假資料產生器** `backend/backtest/fake_data.py`
+  - 指令 `python -m backend.backtest.fake_data --out data/market_fake.db --seed 42 [--plant]` 產生資料庫
+  - 驗收：
+    - 資料表直接用 `market_db` 的建表語法建立，`securities`、`daily_prices_adjusted`、`daily_prices_raw` 欄位和真的完全一樣
+    - 50 檔（含 2330，上市、上櫃都有）、10 年交易日
+    - 每根 K 棒：價格 > 0、最高 ≥ 開收盤 ≥ 最低、單日漲跌不超過 ±10%、成交量 ≥ 0
+    - 有漲停開盤、跌停開盤和停牌日（當天沒有 K 棒）可以測撮合
+    - 同一個 seed 跑兩次內容完全相同
+    - `--plant` 模式：指定訊號（technical-v1 通過）之後 5 天平均多漲，幅度寫在模組常數
+- [ ] **B2 資料載入與積木庫** `backend/backtest/data.py`、`backend/strategies/blocks.py`
+  - 驗收：
+    - 載入：指定資料庫路徑、股票、期間，回每檔一個日 K DataFrame；期間開始前多讀暖身資料，讓 60 日均線在第一天就有值
+    - 第一批 11 塊積木都有名稱、種類、參數範圍、中文說明
+    - 每塊積木都有手算的小資料測試，涵蓋邊界：等於不算、交叉只算當根、指標沒有值的日子當不成立
+    - **一致性測試**：用積木組成的 technical-v1，在至少 3 檔假資料的每一天，結果和 `evaluate_technical` 的 `passed` 完全一致（後者回資料不足的日子除外）
+    - `list_blocks()` 回傳全部積木的說明（JSON 格式，之後直接給 AI）
+- [ ] **B3 策略規格** `backend/strategies/spec.py`
+  - 驗收：
+    - `validate_strategy()` 能擋下以下每一種錯誤，並用中文指出哪一欄錯在哪：不存在的積木、參數型別錯、參數超出範圍、`fast ≥ slow`、`position` 積木用在進場、日期顛倒、股票代號不存在、缺必要欄位
+    - 設計文件裡的 technical-v1 範例規格驗證通過
+    - `describe_strategy()` 把範例規格翻成白話，內容和預期文字逐字相同（寫成測試）
+- [ ] **B4 引擎與結果** `backend/backtest/engine.py`、`backend/backtest/report.py`
+  - 指令 `python -m backend.backtest run 規格.json --db data/market_fake.db` 輸出結果 JSON
+  - 驗收：
+    - **手算對帳**：用 10 幾天的手工資料，買賣日期、成交價、股數（整張）、手續費、證交稅、每筆損益、期末現金都和手算一致
+    - 開盤漲停買不到、開盤跌停賣不掉、停牌日不成交，都順延到下一個交易日
+    - **不偷看未來**：把第 T 天之後的資料刪掉重跑，第 T 天以前的交易和淨值完全不變
+    - 出場原因正確記錄是哪塊積木觸發；多個出場條件同一天成立時都記下
+    - 期末淨值 ＝ 期初資金 ＋ 所有已實現損益 ＋ 未實現損益
+    - 結果包含設計文件列的 6 個區塊；交易少於 30 筆、使用假資料、期末仍持股時會出現對應警告
+    - 引擎內部以股票代號為單位處理資料，不寫死只有一檔；規格驗證第一版限制一次 1 檔
+- [ ] **B5 用假資料驗證整套系統**
+  - 驗收：
+    - **純隨機資料**：technical-v1 加跌破月線出場的策略，對 50 檔各跑一次，所有交易「扣成本前」的平均報酬和 0 沒有顯著差異（|t| < 2）
+    - **埋規律資料**：同一策略扣成本前平均報酬顯著為正（t > 3），且贏過一直持有
+    - 兩次結果寫進設計文件，當作程式正確性的證據
+    - 階段完成後開 PR（push 前先問）
+- [ ] **B6 真資料：Phase 3 驗收**（等拿到 `market.db`）
+  - 驗收：
+    - 2330 從 2020 到 2025 跑完，輸出交易紀錄和績效摘要，含交易成本
+    - 一直持有 2330 的報酬和公開的還原股價大致相符（誤差 1% 以內）
+    - 隨機抽 3 筆交易，在網站的 K 線圖上逐筆核對進出場日和價格
+    - 結果寫進設計文件，並註明存活者偏差等限制
+- [ ] **B7 訊號統計**（向量化，沿用 `backend/events/study.py`）
+  - 驗收：
+    - technical-v1 各積木和「全部通過」都能跑出第 5、10、20 天的超額報酬、t 值、各年方向
+    - 判定標準沿用[訊號驗證](docs/reference/event-study.md)，並在看結果前寫進文件
+    - 純隨機資料上沒有任何訊號被判定有效；埋規律資料上的訊號被判定有效
+- 之後（不排進這一輪）：常用積木（均線交叉、突破高低點、停損停利）、全市場投組回測、AI 工具介面接 ChatStock
+
 ## 待隊友回測 branch merge（合回 main 時逐項核對）
 
 > 2026-09-22 盤點：remote 上沒有隊友的 branch（只有自己的 `dashboard-ui`、`cache-persistence`、`watchlist-live-refresh`），回測進度不明——先問一下她推到哪裡了。

@@ -153,9 +153,4 @@ technical-v1 用這些積木組合起來是：
 
 ## 實作順序
 
-1. 假資料產生器
-2. 資料載入、積木庫（第一批）、technical-v1 組合和 `evaluate_technical` 一致性測試
-3. 策略規格：驗證、翻白話
-4. 事件驅動引擎與結果格式，CLI 讀規格 JSON 執行
-5. 用假資料驗證；拿到真資料後跑 2330 從 2020 到 2025（Phase 3 驗收）
-6. 訊號統計（向量化），沿用 `events/study.py`
+分 B1～B7 七個階段，每階段的任務與驗收標準見 [todo.md 回測系統](../../todo.md#回測系統phase-3featuredata-backtest)。
