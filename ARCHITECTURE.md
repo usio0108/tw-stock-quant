@@ -246,8 +246,8 @@ backend/
 ├── data_service/ ✅ 資料抓取、TTL、SQLite，中台唯一入口
 ├── data/        🟡 universe ✅；chip、macro ⬜（fetcher／store 已由中台取代）
 ├── indicators/  🟡 SMA/EMA/RSI/KD/MACD/ATR/均量、pattern、fundamental ✅；其餘有規則需要再加
-├── strategies/  ⬜ base(台股邏輯), ma_cross, rsi_reversal, macd_trend（回測屬隊友範圍）
-├── backtest/    ⬜ runner, optimizer, metrics（隊友 branch）
+├── strategies/  🟡 blocks（積木庫，technical-v1 拆成最小單位）、spec（規格驗證與白話）、presets ✅；常用積木 ⬜
+├── backtest/    🟡 單股事件驅動引擎、結果與警告、CLI、AI 工具函式、假資料與自我驗證 ✅；真資料驗收、訊號統計、投組 ⬜（見 docs/reference/backtest-design.md）
 ├── screening/   🟡 technical、fundamental、fundamental_quality ✅；chip、scorer ⬜
 ├── portfolio/   ⬜ optimizer（pyportfolioopt）
 ├── sentiment/   ⬜ trends, nlp
@@ -309,7 +309,7 @@ backend/
 | 工具 | 用途 |
 |------|------|
 | `TA-Lib` | 技術指標、61 種 K 線型態（source 編譯；`make` 單執行緒不加 `-j`；只在 uv venv） |
-| `backtesting.py` | 策略回測（Phase 3，隊友範圍） |
+| `backtesting.py` | 未採用：回測引擎自己寫（台股漲跌停、證交稅、整張；見 docs/reference/backtest-design.md） |
 | `alphalens-reloaded`／`pyportfolioopt` | 因子分析（Phase 7）／投組優化（Phase 6） |
 | `statsmodels`／`scipy`／`scikit-learn` | 事件研究、統計檢定（Phase 7+） |
 | `pyarrow` | Parquet 匯出（回測資料集，需要時再用；快取已定案用 SQLite） |
