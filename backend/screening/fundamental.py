@@ -12,7 +12,7 @@ from backend.indicators.fundamental import (
     revenue_yoy,
     roe_ttm,
 )
-from backend.screening.fundamental_quality import assess_fundamentals
+from backend.screening.fundamental_quality import FIELD_ALIASES, assess_fundamentals
 
 # ponytail: 僅採人工核對的股票與年度；全市場自動更新前，其他缺項保持未知。
 _SUPPLEMENTS = json.loads(
@@ -49,7 +49,7 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
                     key = (date(row["revenue_year"], row["revenue_month"], 1).isoformat(), "revenue")
                 else:
                     previous_quarter(row["date"])  # 僅接受已明訂的曆年季末。
-                    key = (row["date"], row["type"])
+                    key = (row["date"], FIELD_ALIASES.get(row["type"], row["type"]))
                 if key in table:
                     raise ValueError(f"{name} 有重複期間／科目")
                 table[key] = row.get("revenue" if name == "monthly_revenue" else "value")

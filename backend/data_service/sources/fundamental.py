@@ -1,6 +1,7 @@
 """FinMind 原始財報、月營收與股利；不計算財務比率或篩選分數。"""
 
 import json
+import logging
 import os
 from datetime import UTC, date, datetime
 from typing import Literal
@@ -12,6 +13,9 @@ from fastapi import HTTPException
 
 from backend.data_service.cache import ttl_cache
 from backend.data_service.sources.announcements import fetch_announcements
+from backend.data_service.sources.official_statements import latest_income
+
+logger = logging.getLogger("data_service.candles")  # handler 由 stock.py 接上
 
 Dataset = Literal["income_statement", "balance_sheet", "cash_flow", "monthly_revenue", "dividends"]
 DATASETS = {
@@ -80,7 +84,15 @@ def fetch_fundamentals(ticker: str, dataset: Dataset, start_date: date, end_date
         raise HTTPException(502, "FinMind 資料欄位或數值異常") from None
     if not rows:
         raise HTTPException(404, "指定股票與期間沒有這類基本面資料")
+    official = {}
+    if dataset == "income_statement":
+        try:
+            official = {"official_latest": latest_income(ticker)}
+        except Exception as error:  # 核對資料失敗不影響原始財報
+            logger.warning("%s: 官方損益表取得失敗：%s", ticker, error)
+            official = {"official_latest": {"status": "source_error"}}
     return {
+        **official,
         "ticker": ticker,
         "source": "FinMind",
         "dataset": DATASETS[dataset],

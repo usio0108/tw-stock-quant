@@ -39,7 +39,7 @@ tw-stock-quant/
 │   ├── indicators/           # 共用數值指標、TA-Lib K 線型態、fundamental.py
 │   └── data_service/         # FastAPI raw 資料 API
 │       ├── main.py
-│       ├── sources/          # Fugle（adjusted.py、minute.py）／官方估值（valuation.py）／yfinance／twstock／FinMind（fundamental.py）／官方年度財報
+│       ├── sources/          # Fugle（adjusted.py、minute.py）／官方估值與財報核對（valuation.py、official_statements.py）／yfinance／twstock／FinMind（fundamental.py）／官方年度財報
 │       ├── cache.py          # 記憶體 TTL
 │       └── store.py          # SQLite 歷史 K 線
 ├── data/                     # 執行期資料，data/cache.db 保留既有位置（gitignored）
@@ -69,7 +69,7 @@ tw-stock-quant/
   `evaluate_technical`；品質／來源問題回 null 分數。僅 Python／CLI 使用，不新增 HTTP endpoint，
   亦不替換 `/api/screening` 的示範合約。見 [技術篩選](docs/reference/technical-screening.md)。
 - **基本面研究** 🟡：中台 `/stocks/{ticker}/fundamentals` 依類型取 FinMind 三張財報、月營收與股利
-  （1800 秒記憶體快取，不另存 SQLite）；`backend.api.screen_fundamental` 組合
+  （1800 秒記憶體快取，不另存 SQLite）；損益表另附交易所整批的最新累計（`official_statements.py`）供自動核對；`backend.api.screen_fundamental` 組合
   `indicators/fundamental.py` 與 `screening/fundamental.py`；`check_fundamentals` 依
   `data/fundamental_references.json` 回品質摘要；`backend/data/fundamental_supplements.json`
   保存官方財報人工核對補充。整體 passed 保持 null，尚無已驗證候選名單。

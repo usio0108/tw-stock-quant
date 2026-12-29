@@ -1,0 +1,113 @@
+"""官方損益表整批核對；不連外。"""
+import io
+import json
+from datetime import date
+
+import pytest
+
+from backend.data_service.sources import fundamental, official_statements
+from backend.screening.fundamental import evaluate_fundamental
+from backend.screening.fundamental_quality import assess_fundamentals
+
+QUARTERS = ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"]
+OFFICIAL = {"period": "2026-09-30", "as_of": "2026-12-28", "basis": "year_to_date", "source_url": "https://x",
+            "Revenue": 600_000, "IncomeAfterTaxes": 60_000, "EquityAttributableToOwnersOfParent": None}
+
+
+def raw(official=OFFICIAL, quarters=QUARTERS, net="IncomeAfterTaxes", revenue=200_000, end="2026-12-29"):
+    return {"ticker": "6223", "source": "FinMind", "dataset": "TaiwanStockFinancialStatements",
+            "fetched_at": "2026-12-29T01:00:00+00:00", "start_date": "2025-01-01", "end_date": end,
+            "official_latest": official,
+            "records": [{"stock_id": "6223", "date": day, "type": kind, "value": value} for day in quarters
+                        for kind, value in (("Revenue", revenue), (net, 20_000), ("EPS", 1))]}
+
+
+@pytest.fixture
+def tables(monkeypatch):
+    pages: dict = {}
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        page = pages.get(url.rsplit("/", 1)[1], [])
+        if isinstance(page, Exception):
+            raise page
+        return page
+
+    monkeypatch.setattr(official_statements, "_fetch", fetch)
+    official_statements._income_table.cache_clear()
+    yield pages, asked
+    official_statements._income_table.cache_clear()
+
+
+def test_reads_both_markets_with_mixed_column_names(tables):
+    pages, asked = tables
+    pages["t187ap06_L_ci"] = [{"出表日期": "1151229", "年度": "115", "季別": "3", "公司代號": "2330", "營業收入": "1,000",
+                               "本期淨利（淨損）": "-20.00", "本期綜合損益總額": "9", "淨利（淨損）歸屬於母公司業主": ""}]
+    pages["t187ap06_L_fh"] = [{"出表日期": "1151229", "年度": "115", "季別": "3", "公司代號": "2881",
+                               "本期稅後淨利（淨損）": "5", "淨利（淨損）歸屬於母公司業主": "4", "綜合損益總額歸屬於母公司業主": "9"}]
+    pages["mopsfin_t187ap06_O_ci"] = [{"Date": "1151228", "Year": "", "Season": "", "SecuritiesCompanyCode": ""}]
+    pages["mopsfin_t187ap06_O_bd"] = [{"Date": "1151228", "年度": "115", "季別": "3", "公司代號": "6015", "本期淨利（淨損）": "7"}]
+    tsmc = official_statements.latest_income("2330")
+    assert (tsmc["period"], tsmc["as_of"]) == ("2026-09-30", "2026-12-29")
+    assert (tsmc["Revenue"], tsmc["IncomeAfterTaxes"], tsmc["EquityAttributableToOwnersOfParent"]) == (1_000_000, -20_000, None)
+    assert len(asked) == 1  # 一般業第一份就找到
+    fubon = official_statements.latest_income("2881")
+    assert (fubon["Revenue"], fubon["IncomeAfterTaxes"], fubon["EquityAttributableToOwnersOfParent"]) == (None, 5000, 4000)
+    assert official_statements.latest_income("6015")["IncomeAfterTaxes"] == 7000
+    assert official_statements.latest_income("0050") is None
+
+
+def test_matching_totals_confirm_the_period():
+    report = assess_fundamentals(raw())
+    assert report["official_check"]["status"] == "matched" and report["freshness"] == "at_least_official_period"
+    assert [c["field"] for c in report["checks"]] == ["Revenue", "IncomeAfterTaxes"]
+    assert report["can_screen"] is None  # 一期相符不代表整份財報已驗證
+
+
+def balance_sheet():
+    return {**raw(None), "dataset": "TaiwanStockBalanceSheet", "records": [
+        {"stock_id": "6223", "date": day, "type": "Equity", "value": 400_000} for day in ("2025-09-30", "2026-09-30")]}
+
+
+def test_amount_mismatch_blocks_rules_that_use_the_field():
+    data = {"income_statement": raw({**OFFICIAL, "IncomeAfterTaxes": 99_000}), "balance_sheet": balance_sheet()}
+    result = evaluate_fundamental(data, industry="半導體業")
+    assert result["quality"]["income_statement"]["official_check"]["status"] == "needs_review"
+    rules = {r["id"]: r for r in result["rules"]}
+    assert rules["roe_ttm"]["status"] == "needs_review" and rules["roe_ttm"]["condition_met"] is None
+    assert rules["eps_positive_four_quarters"]["condition_met"] is True  # 沒用到淨利，不受影響
+
+
+def test_newer_official_period_means_pending_update():
+    result = evaluate_fundamental({"income_statement": raw(quarters=["2025-09-30", *QUARTERS[:3]])}, industry="半導體業")
+    report = result["quality"]["income_statement"]
+    assert report["status"] == "pending_update" and "2026-09-30 財報官方已公布" in report["issues"][0]
+    assert result["rules"][0]["condition_met"] is None
+
+
+@pytest.mark.parametrize(("change", "status"), [
+    ({"official": None}, "not_available"),
+    ({"official": {"status": "source_error"}}, "source_error"),
+    ({"end": "2026-12-01"}, "not_compared"),  # 查詢當時還沒有這份官方資料
+    ({"quarters": ["2025-12-31", "2026-06-30", "2026-09-30"]}, "not_compared")])  # 半年報公司缺單季
+def test_missing_basis_is_neither_a_match_nor_a_conflict(change, status):
+    report = assess_fundamentals(raw(**change))
+    assert report["official_check"]["status"] == status
+    assert report["status"] == "unverified" and report["checks"] == []
+
+
+def test_bank_net_income_name_is_recognised():
+    assert assess_fundamentals(raw(net="IncomeAfterTax"))["official_check"]["status"] == "matched"
+    result = evaluate_fundamental({"income_statement": raw(net="IncomeAfterTax"), "balance_sheet": balance_sheet()},
+                                  industry="金融保險業")
+    assert next(r for r in result["rules"] if r["id"] == "roe_ttm")["value"]["percent"] == 20
+
+
+def test_official_failure_does_not_lose_the_financials(tables, monkeypatch):
+    tables[0]["t187ap06_L_ci"] = OSError("offline")
+    rows = [{"stock_id": "2330", "date": "2026-09-30", "type": "EPS", "value": 1}]
+    monkeypatch.setattr(fundamental, "urlopen", lambda *a, **kw: io.BytesIO(json.dumps({"status": 200, "data": rows}).encode()))
+    monkeypatch.setattr(fundamental, "fetch_announcements", lambda *a: {"status": "unsupported", "records": []})
+    data = fundamental.fetch_fundamentals.__wrapped__("2330", "income_statement", date(2026, 1, 1), date(2026, 12, 29))
+    assert data["records"] == rows and data["official_latest"] == {"status": "source_error"}

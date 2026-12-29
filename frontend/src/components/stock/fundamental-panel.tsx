@@ -13,6 +13,12 @@ const signalLabels: Record<string, string> = {
   no_equity_issued: "年度未發行普通股", improving_margin: "毛利率提高", improving_turnover: "資產周轉率提高",
 }
 
+const officialLabels: Record<string, string> = {
+  matched: "營收與淨利和官方累計數字一致", needs_review: "金額與官方累計數字不符，相關條件暫不判定",
+  pending_update: "官方已有更新的財報", not_compared: "這次無法與官方數字比對",
+  not_available: "官方整批資料沒有這家公司", source_error: "官方資料暫時取不到，尚未核對",
+}
+
 function verdict(rule: FundamentalRule | undefined): string {
   if (!rule) return "資料不足"
   if (rule.status === "pending_update") return "資料待更新，暫不判定"
@@ -77,7 +83,7 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
     </div>
     <div className="rounded-lg border border-zinc-800 p-4">
       <h4 className="text-sm text-zinc-200">最近四季每股盈餘（EPS）</h4>
-      <p className="mt-1 text-xs text-zinc-400">{verdict(eps)}；四季均須大於 0，與上方近 12 個月 EPS 卡片口徑不同。</p>
+      <p className="mt-1 text-xs text-zinc-400">{verdict(eps)}；四季均須大於 0，與上方近四季 EPS 卡片口徑不同。</p>
       {eps?.value ? <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">{eps.value.map((item) => <div key={item.period}>
         <dt className="text-xs text-zinc-400">{formatDate(item.period)}</dt><dd className="mt-1 text-lg tabular-nums text-zinc-100">{item.eps.toFixed(2)} <span className="text-xs text-zinc-400">元</span></dd>
       </div>)}</dl> : <p className="mt-3 text-sm text-zinc-400">尚無四個連續季度的完整 EPS。</p>}
@@ -101,9 +107,9 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
     <details className="rounded-lg border border-zinc-800 px-4">
       <summary className="flex min-h-11 cursor-pointer items-center text-sm text-zinc-200">資料來源、期間與限制</summary>
       <div className="space-y-2 pb-4 text-xs leading-relaxed text-zinc-400">
-        {Object.entries(quality).map(([name, item]) => <p key={name}>{tableLabels[name] ?? "資料"}：{item.source ?? "來源暫無資料"}{item.latest_period ? `，期間至 ${formatDate(item.latest_period)}` : ""}{item.fetched_at ? `，抓取 ${formatDateTime(item.fetched_at)}` : ""}。</p>)}
+        {Object.entries(quality).map(([name, item]) => <p key={name}>{tableLabels[name] ?? "資料"}：{item.source ?? "來源暫無資料"}{item.latest_period ? `，期間至 ${formatDate(item.latest_period)}` : ""}{item.fetched_at ? `，抓取 ${formatDateTime(item.fetched_at)}` : ""}。{item.official_check && `${officialLabels[item.official_check.status]}${item.official_check.period ? `（${formatDate(item.official_check.period)}）` : ""}。`}</p>)}
         {supplement ? <p>F-score 長債與普通股發行使用 <a className="text-blue-400 underline" href={supplement.source_url} target="_blank" rel="noreferrer">{supplement.year} 年官方合併財報人工核對資料</a>，核對日 {formatDate(supplement.reviewed_on)}。長債含非流動公司債、借款及租賃，排除一年內到期部分。只適用已核對股票及年度，尚非全市場自動更新。</p> : <p>尚無此股票／年度的完整長債與普通股發行核對紀錄，相關訊號保持缺資料。</p>}
-        <p>抓取時間很新不代表財報已更新；目前僅有限人工核對，沒有完整追蹤所有官方公告。資料有差異或落後時，暫不給出已驗證合格結論。</p>
+        <p>抓取時間很新不代表財報已更新；損益表會自動和交易所最新一期核對，其他報表目前僅有限人工核對。資料有差異或落後時，暫不給出已驗證合格結論。</p>
       </div>
     </details>
   </section>

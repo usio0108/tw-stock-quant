@@ -250,7 +250,9 @@ export interface FundamentalAnalysis {
   conditions_met?: boolean | null
   rules: FundamentalRule[]
   monthly_revenue?: MonthlyRevenue[]
-  quality?: Record<string, { status: FundamentalStatus; source?: string; fetched_at?: string; latest_period?: string; issues?: string[] }>
+  quality?: Record<string, { status: FundamentalStatus; source?: string; fetched_at?: string; latest_period?: string; issues?: string[]
+    // 損益表與交易所整批累計數字的自動核對
+    official_check?: { status: "matched" | "needs_review" | "pending_update" | "not_compared" | "not_available" | "source_error"; period?: string; as_of?: string } }>
 }
 
 // ─── /api/stock/[ticker]/chip ───────────────────────────────────────────────────

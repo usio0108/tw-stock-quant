@@ -33,3 +33,11 @@ def _isolated_market_db(tmp_path_factory: pytest.TempPathFactory, monkeypatch: p
     """market.db 指到不存在的暫存路徑，測試不會讀到開發者真正的證券清單（會退回 twstock）。"""
     from backend.data import market_db
     monkeypatch.setattr(market_db, "DB_PATH", tmp_path_factory.getbasetemp() / "no-market" / "market.db")
+
+
+@pytest.fixture(autouse=True)
+def _no_official_statement_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """官方整批財報不連外；需要內容的測試自己換掉 _fetch。"""
+    from backend.data_service.sources import official_statements
+    monkeypatch.setattr(official_statements, "_fetch", lambda url: [])
+    official_statements._income_table.cache_clear()

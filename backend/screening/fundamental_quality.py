@@ -10,6 +10,8 @@ from backend.data_service.sources.announcements import DATASETS, SOURCES, valid_
 _REFERENCES = json.loads(
     (Path(__file__).parents[1] / "data" / "fundamental_references.json").read_text(encoding="utf-8")
 )
+# FinMind 對銀行、金控的稅後淨利用不同科目名稱（8 家與官方累計核對一致）
+FIELD_ALIASES = {"IncomeAfterTax": "IncomeAfterTaxes"}
 PERIOD_BASIS = {
     "TaiwanStockFinancialStatements": "quarterly",
     "TaiwanStockBalanceSheet": "point_in_time",
@@ -17,6 +19,52 @@ PERIOD_BASIS = {
     "TaiwanStockMonthRevenue": "monthly",
     "TaiwanStockDividend": "distribution_record",
 }
+
+
+def _check_official(report: dict, official: dict | None, rows: list[dict], end: date) -> None:
+    """拿官方最新累計核對：來源落後→pending_update，金額不符→needs_review。
+
+    只比金額，不比 EPS：各季股數不同，單季 EPS 相加本來就不等於累計 EPS。
+    """
+    if not official:
+        report["official_check"] = {"status": "not_available"}
+        return
+    if official.get("status") == "source_error":
+        report["official_check"] = {"status": "source_error"}
+        return
+    period = official["period"]
+    summary = report["official_check"] = {"status": "not_compared", "period": period, "as_of": official["as_of"]}
+    # 查歷史區間時，當時還沒有這份官方資料
+    if date.fromisoformat(official["as_of"]) > end or report["latest_period"] > period:
+        return
+    if report["latest_period"] < period:
+        summary["status"] = "pending_update"
+        if report["status"] != "pending_update":
+            report["issues"].append(f"{period} 財報官方已公布；FinMind 財報資料目前僅到 {report['latest_period']}。")
+        report.update(freshness="pending_update", status="pending_update", can_screen=False)
+        return
+    if report["freshness"] == "unknown":
+        report["freshness"] = "at_least_official_period"
+    quarters = [f"{period[:4]}-{day}" for day in ("03-31", "06-30", "09-30", "12-31") if f"{period[:4]}-{day}" <= period]
+    for field in ("Revenue", "IncomeAfterTaxes", "EquityAttributableToOwnersOfParent"):
+        values = {row["date"]: row["value"] for row in rows if FIELD_ALIASES.get(row["type"], row["type"]) == field}
+        if official[field] is None or any(values.get(day) is None for day in quarters):
+            continue
+        observed = sum(values[day] for day in quarters)
+        matched = abs(observed - official[field]) < 1000  # 官方以千元申報
+        report["checks"].append({
+            "ticker": report["ticker"], "dataset": report["dataset"], "period": period, "field": field,
+            "basis": official["basis"], "unit": "TWD", "reference_value": str(official[field]),
+            "observed_value": observed, "source_url": official["source_url"],
+            "status": "matched" if matched else "needs_review"})
+        if not matched:
+            summary["status"] = "needs_review"
+            report["issues"].append(f"{period} {field}: 與官方累計不符")
+            report["can_screen"] = False
+            if report["status"] != "pending_update":
+                report["status"] = "needs_review"
+        elif summary["status"] == "not_compared":
+            summary["status"] = "matched"
 
 
 def assess_fundamentals(raw: dict) -> dict:
@@ -142,6 +190,9 @@ def assess_fundamentals(raw: dict) -> dict:
             else:
                 report["freshness"] = ("at_least_reviewed_period" if latest in manual
                                        else "at_least_announced_period")
+
+        if "official_latest" in raw:
+            _check_official(report, raw["official_latest"], rows, end)
 
         for reference in _REFERENCES["comparisons"]:
             if reference["ticker"] != ticker or reference["dataset"] != dataset:
