@@ -11,7 +11,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 |-------|---------------------|------|
 | 1 資料管線 | 中台快取持久化、股票清單、`yahoo_symbol()`、FinMind 原始資料入口 ✅；批次掃描與頻率控制 ✅ | ✅ |
 | 2 技術指標（第四層） | `backend.indicators.add_indicators`、KD／ATR、型態、還原失敗 503 已由 [PR #7](https://github.com/neilyonglu/tw-stock-quant/pull/7) 合併；和 Yahoo 股市逐項比對 ✅ | ✅ |
-| 3 策略回測 | 隊友範圍：`backend/strategies/`、`backend/backtest/`，必含交易成本 | ⬜（隊友 branch） |
+| 3 策略回測 | 隊友範圍：`backend/strategies/`、`backend/backtest/`，必含交易成本；設計見 [回測系統設計](docs/reference/backtest-design.md)（2026-12-29 定案，先用假資料開發） | 🟡（`feature/data-backtest`） |
 | 4 基本面整合（第二層） | FinMind 原始資料、TTM ROE／營收 YoY／F-score、四項研究門檻、前端呈現與全市場合格名單 ✅；FCF／Altman、金融業模型 ⬜ | 🟡 |
 | 5 籌碼面與總體環境（第一、三層） | 全市場籌碼訊號 `screening/chip.py`、市場環境 `screening/market_context.py` ✅；依市場環境調整排名與持股併入階段 6 | ✅ |
 | 6 選股系統、投組優化與排程 | 單股技術篩選與全市場技術掃描 ✅；綜合評分、`portfolio/optimizer.py`、`alerts/`、GitHub Actions 排程、Telegram 推播 ⬜ | 🟡 |

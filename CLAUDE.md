@@ -24,7 +24,7 @@
 | `todo.md` | 目前階段計畫＋任務清單，含下一個任務 | 完成任務打勾；新任務加進去；Phase 狀態變了改表格 |
 | `ARCHITECTURE.md` | 規劃中的整體架構（中台／前端／後端、四層篩選、資料表、真實 vs mock 對照），以 ✅／🟡／⬜ 標現況 | 架構或某部分完成度改變時更新標記 |
 | `NOTES.md` | 開發筆記：關鍵決策與原因、踩坑、API 合約原則、Python 環境、資料來源注意事項 | 有影響架構或未來會忘記原因的決策／踩坑才記，只留最終狀態 |
-| `docs/reference/` | 專題規格與核對紀錄：indicator-review、technical-screening、fundamental-screening、market-context、fundamental-data-review、taiwan-market-notes（台股領域速查）、backtest-basics（回測入門筆記） | 對應功能規格改變時；taiwan-market-notes 幾乎不動 |
+| `docs/reference/` | 專題規格與核對紀錄：indicator-review、technical-screening、fundamental-screening、market-context、fundamental-data-review、taiwan-market-notes（台股領域速查）、backtest-basics（回測入門筆記）、backtest-design（回測系統設計） | 對應功能規格改變時；taiwan-market-notes 幾乎不動 |
 | `docs/stock-data-audit.md` | 股票資料來源稽核中尚未完成的項目（todo 的下一個任務） | 項目做完並驗證後，刪掉對應內容（部分完成就只留未完成部分），編號不重排 |
 
 與其他文件衝突時，todo.md 是現況，其他可能過時。
