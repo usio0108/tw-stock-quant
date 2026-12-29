@@ -1,10 +1,10 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Search, TriangleAlert, X } from "lucide-react"
+import Link from "next/link"
+import { ArrowUpRight, ChevronDown, Search, TriangleAlert, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { DATA_SECTIONS, STATUS_DESCRIPTIONS, type DataEntry, type DataStatus } from "@/lib/data-sources"
 import { cn } from "@/lib/utils"
@@ -26,27 +26,25 @@ function StatusBadge({ status }: { status: DataStatus }) {
   )
 }
 
-function EntryCard({ entry }: { entry: DataEntry }) {
+function EntryCard({ entry, open }: { entry: DataEntry; open: boolean }) {
   return (
-    <Card id={entry.id} className="scroll-mt-6 bg-zinc-900 border-zinc-800">
-      <CardHeader>
-        <div className="flex items-start justify-between gap-3">
-          <CardTitle className="min-w-0">
-            <h3 className="text-base font-semibold text-white">{entry.name}</h3>
-          </CardTitle>
-          <StatusBadge status={entry.status} />
-        </div>
-        {entry.where && <p className="text-xs text-muted-foreground">出現位置：{entry.where}</p>}
-      </CardHeader>
-      <CardContent className="space-y-3">
+    <details id={entry.id} open={open} className="group scroll-mt-6 rounded-xl border border-zinc-800 bg-zinc-900">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-1 hover:bg-zinc-800/50 [&::-webkit-details-marker]:hidden">
+        <h3 className="min-w-0 flex-1 text-base font-semibold text-white">{entry.name}</h3>
+        <Link href={entry.href} aria-label={`前往畫面上的${entry.name}`}
+          className="flex min-h-11 shrink-0 items-center gap-0.5 text-xs text-sky-400 hover:underline">
+          前往<ArrowUpRight size={13} aria-hidden="true" />
+        </Link>
+        <StatusBadge status={entry.status} />
+        <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-zinc-500 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-3 px-4 pb-4 pt-1">
         <p className="text-sm leading-relaxed text-zinc-200">{entry.meaning}</p>
-        <dl className="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1.5 text-xs leading-relaxed">
+        <dl className="grid grid-cols-[2.5rem_1fr] gap-x-3 gap-y-1.5 text-xs leading-relaxed">
           <dt className="text-zinc-500">來源</dt>
           <dd className="min-w-0 break-words text-zinc-300">{entry.source}</dd>
           <dt className="text-zinc-500">單位</dt>
           <dd className="min-w-0 break-words text-zinc-300">{entry.unit}</dd>
-          <dt className="text-zinc-500">更新與快取</dt>
-          <dd className="min-w-0 break-words text-zinc-300">{entry.update}</dd>
         </dl>
         {entry.caveats.length > 0 && (
           <div className="rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2">
@@ -61,8 +59,8 @@ function EntryCard({ entry }: { entry: DataEntry }) {
             </ul>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </details>
   )
 }
 
@@ -112,8 +110,8 @@ export function DocsClient() {
       <div>
         <h1 className="text-xl font-semibold text-white">資料參考書</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">
-          這一頁說明網站上每一個數字、圖表和表格：它在觀察什麼、資料從哪裡來、多久更新一次，以及有哪些容易誤解的地方。
-          內容依目前程式的實際行為整理，並非規劃藍圖；不確定的地方會標示「待確認」。看到不熟的數字時，可以先在下方搜尋名稱。
+          這一頁說明網站上每一個數字、圖表和表格：它在觀察什麼、資料從哪裡來，以及有哪些容易誤解的地方。
+          內容依目前程式的實際行為整理，並非規劃藍圖；不確定的地方會標示「待確認」。看到不熟的數字時，可以先在下方搜尋名稱，或點開該項目看說明。
         </p>
       </div>
 
@@ -197,9 +195,9 @@ export function DocsClient() {
                   </h2>
                   <p className="mt-1 text-sm leading-relaxed text-zinc-400">{section.summary}</p>
                 </div>
-                <div className="grid gap-3 xl:grid-cols-2">
+                <div className="grid items-start gap-3 xl:grid-cols-2">
                   {section.entries.map((entry) => (
-                    <EntryCard key={entry.id} entry={entry} />
+                    <EntryCard key={entry.id} entry={entry} open={terms.length > 0} />
                   ))}
                 </div>
               </section>

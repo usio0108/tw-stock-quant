@@ -141,7 +141,7 @@ export function ScreeningView() {
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
       <TechnicalScanSection />
-      <hr className="border-zinc-800" />
+      <hr id="sample" className="scroll-mt-4 border-zinc-800" />
       <MockNotice reason="評分、進場價、停損價與配置比例都是寫死的範例，不是計算結果" />
       {/* 標題列 */}
       <div className="flex items-center justify-between">

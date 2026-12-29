@@ -122,10 +122,10 @@ export function MarketOverviewView() {
       ) : (
       <>
       {/* 大盤分時走勢 */}
-      <MarketIntradaySection refreshKey={refreshKey} />
+      <div id="intraday"><MarketIntradaySection refreshKey={refreshKey} /></div>
 
       {/* 五個指數/指標卡 */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div id="cards" className="grid scroll-mt-4 grid-cols-2 md:grid-cols-5 gap-3">
         {loading || !data || !indices ? (
           [...Array(5)].map((_, i) => <Skeleton key={i} className="h-24 bg-zinc-900" />)
         ) : (
@@ -187,10 +187,12 @@ export function MarketOverviewView() {
       </div>
 
       {/* 國際指數 */}
-      {loading || !indices ? <Skeleton className="h-20 bg-zinc-900" /> : <GlobalIndicesRow indices={indices.global} />}
+      <div id="global" className="scroll-mt-4">
+        {loading || !indices ? <Skeleton className="h-20 bg-zinc-900" /> : <GlobalIndicesRow indices={indices.global} />}
+      </div>
 
       {/* 三大法人 */}
-      <div>
+      <div id="institutional" className="scroll-mt-4">
         <p className="text-sm text-zinc-400 mb-2">上市三大法人買賣超（億元）</p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {loading || !data ? (
@@ -226,13 +228,13 @@ export function MarketOverviewView() {
       </div>
 
       {/* 台指期貨 */}
-      <div>
+      <div id="futures" className="scroll-mt-4">
         <p className="text-sm text-zinc-400 mb-2">台指期貨</p>
         <FuturesCard />
       </div>
 
       {/* 市場廣度與成交量 */}
-      <div>
+      <div id="breadth" className="scroll-mt-4">
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <p className="text-sm text-zinc-400">上市市場廣度與成交量</p>
           {data?.breadth && <UpdatedAt value={data.breadth.date} />}
@@ -265,10 +267,10 @@ export function MarketOverviewView() {
       </div>
 
       {/* 排行榜 */}
-      <RankingsSection />
+      <div id="rankings" className="scroll-mt-4"><RankingsSection /></div>
 
       {/* 新聞快訊 */}
-      <MarketNewsSection />
+      <div id="news" className="scroll-mt-4"><MarketNewsSection /></div>
 
       <p className="text-xs leading-relaxed text-muted-foreground">市場環境與操作強度：尚未判定。判斷規則還沒定義與驗證，這裡只呈現可核實的數據，不給操作建議。</p>
       </>
