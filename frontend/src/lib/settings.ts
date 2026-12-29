@@ -8,7 +8,7 @@ export const SETTINGS = {
   text: { label: "文字大小", help: "放大全站文字與按鈕，圖表內的數字不變。",
     options: [["standard", "標準"], ["large", "大"]] },
   tab: { label: "預設分頁", help: "打開個股時先看到的分頁。",
-    options: [["intraday", "分時"], ["chart", "K 線圖"], ["stats", "速查指標"], ["chip", "籌碼面"], ["profile", "基本面"], ["news", "新聞"]] },
+    options: [["overview", "總覽"], ["chart", "K 線圖"], ["stats", "速查指標"], ["chip", "籌碼面"], ["profile", "基本面"], ["news", "新聞"]] },
   interval: { label: "K 線週期", help: "看波段常用日 K，看長期趨勢用週 K 或月 K。",
     options: [["1d", "日 K"], ["1wk", "週 K"], ["1mo", "月 K"], ["60m", "60 分"], ["30m", "30 分"], ["15m", "15 分"], ["5m", "5 分"]] },
   turnover: { label: "最低成交值", help: "太冷門的股票不容易買賣。選股頁會先套用，也能臨時改。",

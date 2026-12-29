@@ -12,7 +12,7 @@ function RankRow({ item }: { item: RankedItem }) {
   return (
     <Link
       href={`/stock/${item.ticker}`}
-      className="flex items-center justify-between gap-3 py-2.5 px-1 min-h-11 rounded-md hover:bg-zinc-900 transition-colors"
+      className="flex items-center justify-between gap-3 min-h-11 rounded-lg px-2 hover:bg-white/5 transition-colors"
     >
       <span className="text-sm text-zinc-200 truncate">
         <span className="text-muted-foreground mr-1.5">{item.ticker}</span>
@@ -43,14 +43,14 @@ export function StockHomeView() {
   }, [])
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6">
+    <div className="mx-auto max-w-4xl space-y-5 px-4 py-4 md:px-6">
       <div>
         <h1 className="text-xl font-semibold text-white">個股分析</h1>
-        <p className="text-xs text-muted-foreground mt-1">輸入代碼或名稱查個股，或從下面排行榜點進去</p>
+        <p className="mt-1 text-sm text-zinc-400">輸入代碼或名稱查個股，或從下面排行榜點進去</p>
       </div>
 
       {/* 搜尋 */}
-      <div className="max-w-sm">
+      <div className="max-w-md">
         <TickerSearch onSelect={(t) => router.push(`/stock/${t}`)} />
       </div>
 
@@ -76,18 +76,18 @@ export function StockHomeView() {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">漲幅排行</p>
-              <div className="border-t border-zinc-800">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="surface p-4 pb-2">
+              <p className="mb-1 px-2 text-[0.8125rem] text-zinc-400">漲幅排行</p>
+              <div>
                 {rankings.gainers.slice(0, 5).map((item) => (
                   <RankRow key={item.ticker} item={item} />
                 ))}
               </div>
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">跌幅排行</p>
-              <div className="border-t border-zinc-800">
+            <div className="surface p-4 pb-2">
+              <p className="mb-1 px-2 text-[0.8125rem] text-zinc-400">跌幅排行</p>
+              <div>
                 {rankings.losers.slice(0, 5).map((item) => (
                   <RankRow key={item.ticker} item={item} />
                 ))}

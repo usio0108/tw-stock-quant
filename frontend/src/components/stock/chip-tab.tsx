@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Panel } from "@/components/panel"
 import { StatCard } from "@/components/stat-card"
 import type { StockChipData } from "@/lib/types"
 import { changeColor, formatDate } from "@/lib/utils"
@@ -46,30 +47,28 @@ export function ChipTab({ ticker }: { ticker: string }) {
 
   if (loading || !data) {
     return (
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-        {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-24 bg-zinc-900" />)}
+      <div className="grid sm:grid-cols-3 gap-3">
+        {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-28 rounded-2xl bg-zinc-900" />)}
       </div>
     )
   }
 
   const margin = data.margin
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {data.partial && <p role="status" className="text-xs text-amber-400">部分來源暫時取不到，顯示「—」的項目可能稍後會恢復。</p>}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+      <div className="grid sm:grid-cols-3 gap-3">
         <StatCard
           label="融資餘額"
           value={margin ? `${margin.margin_balance.toLocaleString()} 張` : "—"}
-          sub={margin ? fmtSigned(margin.margin_balance_change) : undefined}
-          valueClassName={changeColor(margin?.margin_balance_change)}
+          change={margin ? { text: fmtSigned(margin.margin_balance_change), value: margin.margin_balance_change } : undefined}
           updated={margin?.date}
           hint={margin ? "散戶借錢買股，餘額持續攀升代表籌碼浮動、容易追高被套" : "沒有資料；這檔股票可能不能融資融券"}
         />
         <StatCard
           label="融券餘額"
           value={margin ? `${margin.short_balance.toLocaleString()} 張` : "—"}
-          sub={margin ? fmtSigned(margin.short_balance_change) : undefined}
-          valueClassName={changeColor(margin?.short_balance_change)}
+          change={margin ? { text: fmtSigned(margin.short_balance_change), value: margin.short_balance_change } : undefined}
           updated={margin?.date}
           hint="借股票來放空，餘額大增代表有人看空；回補時反而會推升股價"
         />
@@ -81,8 +80,8 @@ export function ChipTab({ ticker }: { ticker: string }) {
         />
       </div>
 
-      <div>
-        <p className="text-sm text-zinc-400 mb-2">三大法人近 5 個交易日買賣超（張）</p>
+      <Panel title="三大法人買賣超" note="近 5 個交易日，單位張">
+        <div className="px-2 pb-4">
         <Table>
           <TableHeader>
             <TableRow className="border-zinc-800 hover:bg-transparent">
@@ -109,8 +108,9 @@ export function ChipTab({ ticker }: { ticker: string }) {
             ))}
           </TableBody>
         </Table>
-        <p className="text-xs text-muted-foreground mt-2">外資資金量體最大，連續買超或賣超比單日數字有參考價值；這裡的外資不含外資自營商</p>
-      </div>
+        <p className="mt-3 px-2 text-[0.8125rem] text-zinc-400">外資資金量體最大，連續買超或賣超比單日數字有參考價值；這裡的外資不含外資自營商</p>
+        </div>
+      </Panel>
     </div>
   )
 }

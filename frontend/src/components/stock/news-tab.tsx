@@ -9,7 +9,7 @@ import type { NewsItem } from "@/lib/types"
 const heading = <h3 className="font-medium text-zinc-100">媒體新聞 <span className="text-xs font-normal text-zinc-400">最近 3 天，由程式彙整，可能混入只順帶提到這家公司的文章</span></h3>
 
 export function NewsTab({ ticker }: { ticker: string }) {
-  return <div className="space-y-6"><AnnouncementList ticker={ticker} /><MediaNews ticker={ticker} /></div>
+  return <div className="space-y-3"><AnnouncementList ticker={ticker} /><MediaNews ticker={ticker} /></div>
 }
 
 function MediaNews({ ticker }: { ticker: string }) {
@@ -35,7 +35,7 @@ function MediaNews({ ticker }: { ticker: string }) {
 
   if (error) {
     return (
-      <div className="space-y-2">
+      <div className="surface space-y-2 p-4">
         {heading}
         <div className="flex items-center justify-center h-14 text-sm text-muted-foreground">
           暫時無法載入新聞（資料服務可能未啟動）
@@ -46,15 +46,15 @@ function MediaNews({ ticker }: { ticker: string }) {
 
   if (!items) {
     return (
-      <div className="space-y-2">
+      <div className="surface space-y-2 p-4">
         {heading}
-        {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-14 bg-zinc-900" />)}
+        {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-14 bg-zinc-800" />)}
       </div>
     )
   }
 
   return (
-    <div className="space-y-2">
+    <div className="surface space-y-2 p-4">
       {heading}
       <NewsList items={items} />
     </div>

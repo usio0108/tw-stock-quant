@@ -81,7 +81,7 @@ export interface MarketIndicesData {
 // [真實] Fugle 日內 1 分 K，個股與大盤共用
 
 export interface IntradayPoint {
-  time: number // 假 UTC epoch（秒，台北壁鐘當 UTC）；格式化用 formatWallClockEpoch
+  time: number // 假 UTC epoch（秒，台北壁鐘當 UTC）
   price: number
   avg_price: number | null // 來源計算的累計成交均價；指數沒有均價，為 null
   volume: number // 個股：股；指數：成交金額（元）

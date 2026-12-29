@@ -23,7 +23,7 @@ export function AnnouncementList({ ticker }: { ticker: string }) {
   }, [ticker])
 
   return (
-    <section aria-labelledby="announcement-heading">
+    <section aria-labelledby="announcement-heading" className="surface p-4">
       <h3 id="announcement-heading" className="font-medium text-zinc-100">公司重大訊息</h3>
       <p className="my-2 text-xs leading-relaxed text-zinc-400">
         公司依規定自行公告的內容，每天凌晨同步一次，所以看不到今天剛發布的。

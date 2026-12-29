@@ -46,7 +46,7 @@ function ProfileSummary({ ticker }: { ticker: string }) {
   if (loading || !data) {
     return (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[...Array(9)].map((_, i) => <Skeleton key={i} className="h-24 bg-zinc-900" />)}
+        {[...Array(9)].map((_, i) => <Skeleton key={i} className="h-28 rounded-2xl bg-zinc-900" />)}
       </div>
     )
   }

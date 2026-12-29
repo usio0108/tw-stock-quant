@@ -108,8 +108,6 @@ assert.equal(store.toggleWatchlist("2330"), true, "readable corrupt storage can 
 assert.equal(store.useWatchlist().join(), "2330")
 
 for (const [file, name, payload] of [
-  ["components/stock/intraday-tab.tsx", "IntradayTab", { points: [{ time: 1, price: 2 }], prev_close: 1 }],
-  ["components/stock/order-book.tsx", "OrderBook", { asks: [{ price: 2, volume: 1 }], bids: [] }],
   ["components/market/intraday-section.tsx", "MarketIntradaySection", { points: [{ time: 1, price: 2 }], prev_close: 1 }],
 ]) {
   let requests = 0
@@ -121,6 +119,19 @@ for (const [file, name, payload] of [
   h.render(name, { ticker: "2330", refreshKey: 1 })
   await settle()
   assert.equal(requests, 2, `${name} follows parent refresh`)
+}
+
+{
+  let requests = 0, ok = true
+  const h = harness("lib/use-api.ts", { fetch: async () => { requests++; return { ok, json: async () => requests } } })
+  const read = async (key) => { h.render("useApi", ["/x", key]); await settle(); return h.render("useApi", ["/x", key]) }
+  h.exports.hook = h.exports.useApi
+  h.exports.useApi = ([url, key]) => h.exports.hook(url, key)
+  assert.equal((await read(0)).data, 1)
+  assert.equal((await read(1)).data, 2, "shared loader follows parent refresh")
+  ok = false
+  const stale = await read(2)
+  assert(stale.data === 2 && stale.failed, "failed refresh keeps old data and says so")
 }
 
 let selectedTicker
@@ -141,6 +152,21 @@ const activeOption = nodes(searchTree).find((node) => node.props?.id === input.p
 assert(activeOption.props["aria-selected"])
 input.props.onKeyDown({ key: "Enter" })
 assert.equal(selectedTicker, "2454", "keyboard selection agrees with announced active option")
+
+const typed = async (value, found) => {
+  const h = harness("components/ticker-search.tsx", { fetch: async () => ({ ok: true, json: async () => found }) })
+  const box = () => nodes(h.render("TickerSearch", searchProps)).find((node) => node.props?.role === "combobox")
+  selectedTicker = undefined
+  box().props.onChange({ target: { value } })
+  box().props.onKeyDown({ key: "Enter" }) // 建議清單還沒出現就按 Enter
+  await settle()
+  const alert = nodes(h.render("TickerSearch", searchProps)).find((node) => node.props?.role === "alert")
+  return [selectedTicker, alert?.props.children]
+}
+assert.deepEqual(await typed("00631l", []), ["00631L", undefined], "a code opens directly")
+assert.deepEqual(await typed("台積電", [{ ticker: "9999", name: "台積電二" }, { ticker: "2330", name: "台積電" }]), ["2330", undefined], "a name resolves to its code")
+const [none, note] = await typed("沒這家", [])
+assert(none === undefined && note.includes("找不到"), "an unknown name stays on the page")
 
 const charts = []
 function createChart() {
@@ -179,7 +205,7 @@ chartArea.onPointerMoveCapture({ clientX: 90, buttons: 1 })
 assert.equal(requested, 2, "zooming out and dragging at the left edge each load once")
 const { readSettings } = harness("lib/settings.ts").exports
 const saved = { "setting-home": "watchlist", "setting-tab": "//evil.example", "setting-interval": "1wk" }
-assert.deepEqual({ ...readSettings((name) => saved[name]) }, { home: "watchlist", text: "standard", tab: "intraday", interval: "1wk", turnover: "0" },
+assert.deepEqual({ ...readSettings((name) => saved[name]) }, { home: "watchlist", text: "standard", tab: "overview", interval: "1wk", turnover: "0" },
   "saved settings apply; unknown or missing values fall back to defaults")
 
 let stored = '["2330"]'

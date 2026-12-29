@@ -396,7 +396,7 @@ export const DATA_SECTIONS: DataSection[] = [
       {
         id: "stock-intraday",
         name: "分時走勢（個股）",
-        href: "/stock/2330",
+        href: "/stock/2330?tab=overview",
         meaning: "今天每分鐘的成交價（橘線是累計成交均價）。灰色虛線是平盤（當日參考價），價格在虛線上方代表今天上漲；除權息日的參考價會低於昨天收盤。",
         source: "Fugle 日內 1 分 K；累計均價由來源計算；平盤線是當日參考價",
         status: "真實",
@@ -409,7 +409,7 @@ export const DATA_SECTIONS: DataSection[] = [
       {
         id: "stock-orderbook",
         name: "五檔報價",
-        href: "/stock/2330",
+        href: "/stock/2330?tab=overview",
         meaning: "買賣雙方目前最靠近成交價的 5 檔掛單。紅色委買是想買的人掛的價與張數，綠色委賣是想賣的人掛的；長條越長代表掛單越多。",
         source: "Fugle 日內報價，與今日 K 棒同一份資料",
         status: "真實",

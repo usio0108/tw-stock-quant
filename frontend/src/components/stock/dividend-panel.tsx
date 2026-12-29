@@ -1,9 +1,12 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { DividendHistory, DividendRecord } from "@/lib/types"
 import { formatDate } from "@/lib/utils"
+
+const FIRST = 8 // 季配息的公司五年有 20 筆，先列最近的
 
 function exDates({ ex_cash_date: cash, ex_stock_date: stock, status }: DividendRecord) {
   if (!cash && !stock) return status ? `${status}，除權息日未取得` : "—"
@@ -18,6 +21,7 @@ function perShare(value: number) {
 export function DividendPanel({ ticker }: { ticker: string }) {
   const [data, setData] = useState<DividendHistory | null>(null)
   const [error, setError] = useState(false)
+  const [showAll, setShowAll] = useState(false)
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -32,9 +36,9 @@ export function DividendPanel({ ticker }: { ticker: string }) {
   }, [ticker])
 
   return (
-    <section aria-labelledby="dividend-heading">
+    <section aria-labelledby="dividend-heading" className="surface p-4">
       <h3 id="dividend-heading" className="font-medium text-zinc-100">股利紀錄（近五年）</h3>
-      <p className="my-2 text-xs leading-relaxed text-zinc-400">
+      <p className="my-2 text-[0.8125rem] leading-relaxed text-zinc-400">
         除息日前一個交易日收盤仍持有才領得到。除息當天股價會先扣掉股利，領股利不等於多賺。
       </p>
       {data?.partial && <p role="status" className="my-2 text-xs text-amber-400">部分股利來源暫時無回應，紀錄可能不完整。</p>}
@@ -46,7 +50,7 @@ export function DividendPanel({ ticker }: { ticker: string }) {
             <TableHead>所屬期間</TableHead><TableHead className="text-right">現金（元／股）</TableHead>
             <TableHead className="text-right">股票（元／股）</TableHead><TableHead>除權息日</TableHead><TableHead>現金發放日</TableHead>
           </TableRow></TableHeader>
-          <TableBody>{data.records.map((row, i) => <TableRow key={`${row.period}-${i}`} className="border-zinc-800">
+          <TableBody>{(showAll ? data.records : data.records.slice(0, FIRST)).map((row, i) => <TableRow key={`${row.period}-${i}`} className="border-zinc-800">
             <TableCell className="text-zinc-300">{row.period}</TableCell>
             <TableCell className="text-right tabular-nums">{row.cash ? perShare(row.cash) : "—"}</TableCell>
             <TableCell className="text-right tabular-nums">{row.stock ? perShare(row.stock) : "—"}</TableCell>
@@ -54,7 +58,8 @@ export function DividendPanel({ ticker }: { ticker: string }) {
             <TableCell className="tabular-nums text-zinc-300">{row.cash_payment_date ? formatDate(row.cash_payment_date) : "—"}</TableCell>
           </TableRow>)}</TableBody>
         </Table>}
-      <p className="mt-2 text-xs leading-relaxed text-zinc-400">股票股利 1 元代表每張配 100 股（面額 10 元的公司）。尚無除權息日的列是決議金額，實際每股金額可能因股數變動而調整。</p>
+      {data && data.records.length > FIRST && !showAll && <Button variant="outline" className="mt-3 h-11 border-zinc-700 px-4" onClick={() => setShowAll(true)}>顯示全部 {data.records.length} 筆</Button>}
+      <p className="mt-2 text-[0.8125rem] leading-relaxed text-zinc-400">股票股利 1 元代表每張配 100 股（面額 10 元的公司）。尚無除權息日的列是決議金額，實際每股金額可能因股數變動而調整。</p>
     </section>
   )
 }
