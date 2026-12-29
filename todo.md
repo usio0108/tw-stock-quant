@@ -108,7 +108,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
     - 有漲停開盤、跌停開盤和停牌日（當天沒有 K 棒）可以測撮合
     - 同一個 seed 跑兩次內容完全相同
     - 「埋規律」模式要用到 B2 的積木判斷訊號，移到 B5 做
-- [ ] **B2 資料載入與積木庫** `backend/backtest/data.py`、`backend/strategies/blocks.py`
+- [x] **B2 資料載入與積木庫** `backend/backtest/data.py`、`backend/strategies/blocks.py`、`presets.py`（2026-12-29；一致性測試用 3 檔 1 年假資料，約 690 個交易日逐日比對）
   - 驗收：
     - 載入：指定資料庫路徑、股票、期間，回每檔一個日 K DataFrame；期間開始前多讀暖身資料，讓 60 日均線在第一天就有值
     - 第一批 11 塊積木都有名稱、種類、參數範圍、中文說明
