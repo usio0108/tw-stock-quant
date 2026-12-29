@@ -250,8 +250,8 @@ export function StockAnalysisView({ initialTicker, initialTab = "", initialInter
               <OverviewTab ticker={activeTicker} refreshKey={refreshKey} data={data} intervalLabel={`${activeInterval.label} K`} openTab={openTab} />
             </TabsContent>
 
-            {/* 週期只影響 K 線圖與指標，其他分頁不顯示 */}
-            {(tab === "chart" || tab === "stats") && (
+            {/* 週期在這裡切換；速查指標與總覽的技術訊號沿用，並標明是哪種 K */}
+            {tab === "chart" && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <Segments label="K 線週期" value={interval} options={INTERVALS} onChange={handleIntervalChange} />
@@ -266,7 +266,7 @@ export function StockAnalysisView({ initialTicker, initialTab = "", initialInter
                 <p className="text-[0.8125rem] leading-relaxed text-zinc-400" aria-live="polite">
                   每根 K 棒代表 {barUnit}，SMA20 就是最近 20 根的平均。
                   {data && `目前 ${data.candles.length} 根。`}
-                  {tab === "chart" && "periods" in activeInterval && "往左拖曳或縮小，會載入更早的資料。"}
+                  {"periods" in activeInterval && "往左拖曳或縮小，會載入更早的資料。"}
                   {latest?.bar_change != null && `最後一根比前一根 ${formatChange(latest.bar_change, latest.bar_change_pct)}。`}
                 </p>
               </div>
@@ -306,7 +306,7 @@ export function StockAnalysisView({ initialTicker, initialTab = "", initialInter
 
             {/* 速查 StatCard */}
             <TabsContent value="stats">
-              <p className="mb-3 text-[0.8125rem] leading-relaxed text-zinc-400">滑過或點按有虛線的名稱可看說明；最新 K 棒可能尚未收完，成交量需等收完後再比較。</p>
+              <p className="mb-3 text-[0.8125rem] leading-relaxed text-zinc-400">依{activeInterval.label} K 計算，要換週期請到 K 線圖。滑過或點按有虛線的名稱可看說明；最新 K 棒可能尚未收完，成交量需等收完後再比較。</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {loading ? (
                   [...Array(10)].map((_, i) => <Skeleton key={i} className="h-28 rounded-2xl bg-zinc-900" />)
