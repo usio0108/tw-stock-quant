@@ -194,3 +194,15 @@ def test_cli_run_and_check(fake_db, tmp_path, capsys):
     spec_file.write_text(json.dumps({**TECHNICAL_V1_MA20_EXIT, "entry": {"block": "nope"}}), encoding="utf-8")
     assert cli.main(["check", str(spec_file), "--db", str(fake_db)]) == 2
     assert "entry.block" in capsys.readouterr().err
+
+
+def test_cli_explains_missing_or_broken_files_and_accepts_bom(fake_db, tmp_path, capsys):
+    assert cli.main(["run", str(tmp_path / "規格.json"), "--db", str(fake_db)]) == 2
+    assert cli.EXAMPLE in capsys.readouterr().err
+    broken = tmp_path / "broken.json"
+    broken.write_text('{"name": ', encoding="utf-8")
+    assert cli.main(["check", str(broken), "--db", str(fake_db)]) == 2
+    assert "不是有效的 JSON" in capsys.readouterr().err
+    bom = tmp_path / "bom.json"  # PowerShell 的 Set-Content -Encoding utf8 會加 BOM
+    bom.write_text(json.dumps(TECHNICAL_V1_MA20_EXIT, ensure_ascii=False), encoding="utf-8-sig")
+    assert cli.main(["check", str(bom), "--db", str(fake_db)]) == 0

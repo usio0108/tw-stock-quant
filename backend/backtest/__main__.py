@@ -13,6 +13,8 @@ from pathlib import Path
 
 from backend.backtest import tools
 
+EXAMPLE = "backend/strategies/examples/technical_v1_ma20_exit.json"
+
 
 def _pct(value) -> str:
     return "—" if value is None else f"{value:.2%}"
@@ -51,7 +53,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "blocks":
         print(json.dumps(tools.list_blocks(), ensure_ascii=False, indent=2))
         return 0
-    spec = json.loads(args.spec.read_text(encoding="utf-8"))
+    if not args.spec.is_file():
+        print(f"✗ 找不到規格檔 {args.spec}；範例：{EXAMPLE}", file=sys.stderr)
+        return 2
+    try:
+        spec = json.loads(args.spec.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as error:
+        print(f"✗ {args.spec} 不是有效的 JSON：第 {error.lineno} 行第 {error.colno} 字，{error.msg}", file=sys.stderr)
+        return 2
     result = (tools.validate_strategy if args.command == "check" else tools.run_backtest)(spec, args.db)
     if not result["ok"]:
         for error in result["errors"]:
