@@ -15,6 +15,7 @@ from backend.data_service.cache import ttl_cache
 from backend.data_service.sources.announcements import fetch_announcements
 from backend.data_service.sources.official import annual_cash_flow
 from backend.data_service.sources.official_statements import latest as latest_official
+from backend.data_service.sources.official_statements import latest_revenue
 
 logger = logging.getLogger("data_service.candles")  # handler 由 stock.py 接上
 
@@ -86,10 +87,15 @@ def fetch_fundamentals(ticker: str, dataset: Dataset, start_date: date, end_date
     if not rows:
         raise HTTPException(404, "指定股票與期間沒有這類基本面資料")
     official = {}
-    if dataset in ("income_statement", "balance_sheet", "cash_flow"):
+    if dataset != "dividends":
         try:
-            official = {"official_latest": annual_cash_flow(ticker, date.today()) if dataset == "cash_flow"
-                        else latest_official(ticker, dataset)}
+            if dataset == "cash_flow":
+                latest = annual_cash_flow(ticker, date.today())
+            elif dataset == "monthly_revenue":
+                latest = latest_revenue(ticker)
+            else:
+                latest = latest_official(ticker, dataset)
+            official = {"official_latest": latest}
         except Exception as error:  # 核對資料失敗不影響原始財報
             logger.warning("%s: 官方 %s 取得失敗：%s", ticker, dataset, error)
             official = {"official_latest": {"status": "source_error"}}

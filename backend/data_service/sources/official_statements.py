@@ -1,4 +1,4 @@
-"""證交所／櫃買中心整批財報：每家公司最新一期的官方數字，供核對 FinMind 是否過期或有誤。"""
+"""證交所／櫃買中心整批財報與月營收：每家公司最新一期的官方數字，供核對 FinMind 是否過期或有誤。"""
 import json
 import urllib.request
 from datetime import date
@@ -24,6 +24,8 @@ _STATEMENTS = {
         "CurrentLiabilities": lambda name: name == "流動負債",
     }),
 }
+_REVENUE_URLS = {"上市": "https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
+                 "上櫃": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O"}
 _QUARTER_END = {"1": "03-31", "2": "06-30", "3": "09-30", "4": "12-31"}
 
 
@@ -31,6 +33,10 @@ def _fetch(url: str) -> list[dict]:
     request = urllib.request.Request(url, headers={"User-Agent": "tw-stock-quant data-service"})
     with urllib.request.urlopen(request, timeout=20) as resp:
         return json.loads(resp.read().decode("utf-8-sig"))
+
+
+def _roc_date(text: str) -> str:
+    return date(int(text[:-4]) + 1911, int(text[-4:-2]), int(text[-2:])).isoformat()
 
 
 def _amount(row: dict, matches) -> int | None:
@@ -52,7 +58,7 @@ def _table(dataset: str, url: str) -> dict[str, dict]:
         as_of = row.get("出表日期") or row["Date"]
         table[code.strip()] = {
             "period": f"{int(year) + 1911}-{_QUARTER_END[season]}",
-            "as_of": date(int(as_of[:-4]) + 1911, int(as_of[-4:-2]), int(as_of[-2:])).isoformat(),
+            "as_of": _roc_date(as_of),
             "basis": basis,
             "source_url": url,
             "amounts": {field: _amount(row, matches) for field, matches in fields.items()},
@@ -67,3 +73,25 @@ def latest(ticker: str, dataset: str) -> dict | None:
         if found := _table(dataset, template.format(_STATEMENTS[dataset][0], kind)).get(ticker):
             return found
     return None
+
+
+@ttl_cache(seconds=21600)
+def _revenue_table(url: str) -> dict[str, dict]:
+    table = {}
+    for row in _fetch(url):
+        month = _roc_date(row["資料年月"] + "01")
+        year, number = int(month[:4]), int(month[5:7])
+        previous = f"{year}-{number - 1:02d}-01" if number > 1 else f"{year - 1}-12-01"
+        table[row["公司代號"].strip()] = {
+            "period": month, "as_of": _roc_date(row["出表日期"]), "basis": "monthly", "source_url": url,
+            # 去年同月是官方現行口徑：會計準則變動後可能已重編，和當年公布的數字不同
+            "period_amounts": {day: {"revenue": _amount(row, lambda name, field=field: name == f"營業收入-{field}")}
+                               for day, field in ((month, "當月營收"), (previous, "上月營收"),
+                                                  (f"{year - 1}{month[4:]}", "去年當月營收"))},
+        }
+    return table
+
+
+def latest_revenue(ticker: str) -> dict | None:
+    """官方最新月份、上月與去年同月營收（元）；整批沒有這家公司時回 None。"""
+    return _revenue_table(_REVENUE_URLS[security(ticker)["market"]]).get(ticker)

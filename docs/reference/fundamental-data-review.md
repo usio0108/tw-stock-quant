@@ -136,7 +136,7 @@ quarterly／point_in_time／year_to_date／monthly／distribution_record。
 沒有任意百分比容差；營收採完整核閱財報的千元精度。簡報差異保留紀錄，
 不會覆寫來源或自動選成權威值。人工紀錄更新時需重新查證原始文件。
 
-at_least_official_period 表示不早於交易所整批資料的最新一期（限損益表與資產負債表，結果在 `official_check`）。
+at_least_official_period 表示不早於交易所整批資料的最新一期（限損益表、資產負債表與月營收，結果在 `official_check`）。
 freshness=unknown 表示沒有適用的公告紀錄；at_least_reviewed_period 與 at_least_announced_period
 只表示不落後對應人工或自動公告，不代表目前最新。查詢結束日以後的公告不列入更新要求，
 區間外的歷史比較也不阻擋本次查詢；這不提供歷史可知時間保證。

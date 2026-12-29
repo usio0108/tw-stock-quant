@@ -40,7 +40,9 @@ def tables(monkeypatch):
 
     monkeypatch.setattr(official_statements, "_fetch", fetch)
     official_statements._table.cache_clear()
+    official_statements._revenue_table.cache_clear()
     yield pages, asked
+    official_statements._revenue_table.cache_clear()
     official_statements._table.cache_clear()
 
 
@@ -132,7 +134,7 @@ def test_official_failure_does_not_lose_the_financials(tables, monkeypatch):
 
 def test_annual_cash_flow_mismatch_blocks_only_that_year():
     official = {"period": "2025-12-31", "as_of": "2026-03-31", "basis": "annual_filing", "source_url": "https://x",
-                "annual_amounts": {"2025-12-31": {"CashFlowsFromOperatingActivities": 100_000},
+                "period_amounts": {"2025-12-31": {"CashFlowsFromOperatingActivities": 100_000},
                                    "2024-12-31": {"CashFlowsFromOperatingActivities": 999_000}}}
     data = {**raw(official), "dataset": "TaiwanStockCashFlowsStatement", "start_date": "2024-01-01", "records": [
         {"stock_id": "6223", "date": day, "type": "CashFlowsFromOperatingActivities", "value": 100_000}
@@ -141,3 +143,39 @@ def test_annual_cash_flow_mismatch_blocks_only_that_year():
     assert report["official_check"]["status"] == report["status"] == "needs_review"
     assert {c["period"]: c["status"] for c in report["checks"]} == {"2025-12-31": "matched", "2024-12-31": "needs_review"}
     assert report["freshness"] == "unknown"  # 年報相符不代表最新季報沒有過期
+
+
+def revenue(official, **overrides):
+    values = {"2025-11": 80_000, "2026-09": 90_000, "2026-10": 95_000, "2026-11": 100_000, **overrides}
+    return {**raw(official), "dataset": "TaiwanStockMonthRevenue", "records": [
+        {"stock_id": "6223", "date": "2026-12-01", "revenue_year": int(m[:4]), "revenue_month": int(m[5:]), "revenue": v}
+        for m, v in values.items() if v is not None]}
+
+
+def test_monthly_revenue_checks_current_previous_and_last_year(tables):
+    tables[0]["mopsfin_t187ap05_O"] = [{"出表日期": "1151217", "資料年月": "11511", "公司代號": "6223",
+                                        "營業收入-當月營收": "100", "營業收入-上月營收": "95", "營業收入-去年當月營收": "80"}]
+    official = official_statements.latest_revenue("6223")
+    assert official["period_amounts"] == {"2026-11-01": {"revenue": 100_000}, "2026-10-01": {"revenue": 95_000},
+                                          "2025-11-01": {"revenue": 80_000}}
+    report = assess_fundamentals(revenue(official))
+    assert report["official_check"]["status"] == "matched" and len(report["checks"]) == 3
+    assert report["freshness"] == "at_least_official_period"
+    # FinMind 還沒有最新月份
+    late = assess_fundamentals(revenue(official, **{"2026-11": None}))
+    assert late["status"] == "pending_update" and "2026-11 月營收官方已公布" in late["issues"][0]
+
+
+def test_january_previous_month_is_last_december(tables):
+    tables[0]["t187ap05_L"] = [{"出表日期": "1160117", "資料年月": "11601", "公司代號": "2330",
+                               "營業收入-當月營收": "3", "營業收入-上月營收": "2", "營業收入-去年當月營收": "1"}]
+    assert list(official_statements.latest_revenue("2330")["period_amounts"]) == ["2027-01-01", "2026-12-01", "2026-01-01"]
+
+
+def test_restated_last_year_blocks_growth_rule():
+    official = {"period": "2026-11-01", "as_of": "2026-12-17", "basis": "monthly", "source_url": "https://x",
+                "period_amounts": {"2026-11-01": {"revenue": 100_000}, "2025-11-01": {"revenue": 70_000}}}
+    full = {"2025-09": 80_000, "2025-10": 80_000}
+    rules = evaluate_fundamental({"monthly_revenue": revenue(official, **full)}, industry="金融保險業")["rules"]
+    growth = next(r for r in rules if r["id"] == "revenue_yoy_three_months")
+    assert growth["status"] == "needs_review" and growth["condition_met"] is None

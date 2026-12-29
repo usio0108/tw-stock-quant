@@ -210,7 +210,7 @@ def test_annual_cash_flow_reads_both_full_years_and_keeps_the_sign(monkeypatch):
 
     monkeypatch.setattr(official, "fetch_official_financials", fetch)
     result = official.annual_cash_flow("2409", date(2026, 4, 1))
-    assert result["annual_amounts"] == {"2025-12-31": {"CashFlowsFromOperatingActivities": -1_234_000},
+    assert result["period_amounts"] == {"2025-12-31": {"CashFlowsFromOperatingActivities": -1_234_000},
                                         "2024-12-31": {"CashFlowsFromOperatingActivities": 500_000}}
     official.annual_cash_flow("2409", date(2026, 3, 31))
     assert asked == [2025, 2024]  # 申報期限前先用前一年的年報

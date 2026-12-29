@@ -37,20 +37,27 @@ def _check_official(report: dict, official: dict | None, rows: list[dict], end: 
     # 查歷史區間時，當時還沒有這份官方資料
     if date.fromisoformat(official["as_of"]) > end:
         return
-    if official["basis"] == "annual_filing":  # 年報只核對全年值，不能判斷季報是否過期
-        for year_end, amounts in official["annual_amounts"].items():
-            _compare(report, official, year_end, amounts, [year_end], rows)
+    monthly = official["basis"] == "monthly"
+    # 年報只核對全年值，不能判斷季報是否過期
+    if official["basis"] != "annual_filing" and report["latest_period"] < period:
+        summary["status"] = "pending_update"
+        if report["status"] != "pending_update":
+            report["issues"].append(
+                f"{period[:7]} 月營收官方已公布；FinMind 月營收目前僅到 {report['latest_period'][:7]}。" if monthly else
+                f"{period} 財報官方已公布；FinMind 財報資料目前僅到 {report['latest_period']}。")
+        report.update(freshness="pending_update", status="pending_update", can_screen=False)
+        return
+    if official["basis"] != "annual_filing" and report["freshness"] == "unknown":
+        report["freshness"] = "at_least_official_period"
+    if "period_amounts" in official:
+        if monthly:
+            rows = [{"date": date(row["revenue_year"], row["revenue_month"], 1).isoformat(), "type": "revenue",
+                     "value": row["revenue"]} for row in rows]
+        for day, amounts in official["period_amounts"].items():
+            _compare(report, official, day, amounts, [day], rows)
         return
     if report["latest_period"] > period:
         return
-    if report["latest_period"] < period:
-        summary["status"] = "pending_update"
-        if report["status"] != "pending_update":
-            report["issues"].append(f"{period} 財報官方已公布；FinMind 財報資料目前僅到 {report['latest_period']}。")
-        report.update(freshness="pending_update", status="pending_update", can_screen=False)
-        return
-    if report["freshness"] == "unknown":
-        report["freshness"] = "at_least_official_period"
     quarters = [period]  # 資產負債表是期末餘額，不跨季相加
     if official["basis"] == "year_to_date":
         quarters = [f"{period[:4]}-{day}" for day in ("03-31", "06-30", "09-30", "12-31") if f"{period[:4]}-{day}" <= period]

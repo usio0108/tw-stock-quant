@@ -266,4 +266,4 @@ def annual_cash_flow(ticker: str, today: date) -> dict | None:
     if not amounts:
         return None
     return {"period": max(amounts), "as_of": f"{year + 1}-03-31", "basis": "annual_filing",
-            "source_url": report["source_url"], "annual_amounts": amounts}
+            "source_url": report["source_url"], "period_amounts": amounts}
