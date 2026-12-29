@@ -51,6 +51,13 @@ const INTERVALS = [
   { label: "月", value: "1mo", periods: MONTH_PERIODS, defaultPeriod: "10y" },
 ] as const
 
+type Interval = (typeof INTERVALS)[number]["value"]
+
+function defaultPeriod(value: Interval) {
+  const iv = INTERVALS.find((i) => i.value === value)!
+  return "periods" in iv ? iv.defaultPeriod : iv.fixedPeriod
+}
+
 // 日／週／月 K 往左看到底時，依序改要更長的區間
 const HISTORY_PERIODS = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"]
 
@@ -58,14 +65,14 @@ const HISTORY_PERIODS = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"]
 
 const TABS = ["intraday", "chart", "stats", "chip", "profile", "news"]
 
-export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialTicker: string; initialTab?: string }) {
+export function StockAnalysisView({ initialTicker, initialTab = "", initialInterval }: { initialTicker: string; initialTab?: string; initialInterval: Interval }) {
   const router = useRouter()
   const activeTicker = initialTicker
   const [refreshKey, setRefreshKey] = useState(0)
   const [saveError, setSaveError] = useState(false)
-  const [interval, setIntervalValue] = useState<(typeof INTERVALS)[number]["value"]>("1d")
-  const [period, setPeriod] = useState("6mo")
-  const [loadedPeriod, setLoadedPeriod] = useState("6mo") // 往左載入後會比選的區間長
+  const [interval, setIntervalValue] = useState(initialInterval)
+  const [period, setPeriod] = useState<string>(defaultPeriod(initialInterval))
+  const [loadedPeriod, setLoadedPeriod] = useState(period) // 往左載入後會比選的區間長
   const [olderState, setOlderState] = useState<"idle" | "loading" | "failed">("idle")
   const loadingOlderRef = useRef(false)
   const [data, setData] = useState<StockData | null>(null)
@@ -165,7 +172,7 @@ export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialT
     const iv = INTERVALS.find((i) => i.value === value)
     if (!iv) return
     setIntervalValue(iv.value)
-    setPeriod("periods" in iv ? iv.defaultPeriod : iv.fixedPeriod)
+    setPeriod(defaultPeriod(iv.value))
   }
 
   const latest = data?.latest

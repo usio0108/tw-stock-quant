@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation"
+import { getSettings } from "@/lib/server-settings"
 
-export default function Home() {
-  redirect("/market")
+export default async function Home() {
+  redirect(`/${(await getSettings()).home}`)
 }

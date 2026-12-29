@@ -177,5 +177,16 @@ chartArea.onPointerDownCapture({ clientX: 0 })
 chartArea.onPointerMoveCapture({ clientX: 50, buttons: 1 })
 chartArea.onPointerMoveCapture({ clientX: 90, buttons: 1 })
 assert.equal(requested, 2, "zooming out and dragging at the left edge each load once")
-console.log("PASS: screening failure/retry, storage read/write failures, quote refresh, search label, chart range")
+const { readSettings } = harness("lib/settings.ts").exports
+const saved = { "setting-home": "watchlist", "setting-tab": "//evil.example", "setting-interval": "1wk" }
+assert.deepEqual({ ...readSettings((name) => saved[name]) }, { home: "watchlist", text: "standard", tab: "intraday", interval: "1wk" },
+  "saved settings apply; unknown or missing values fall back to defaults")
+
+let stored = '["2330"]'
+const lists = harness("lib/watchlist.ts", { window: { localStorage: { getItem: () => stored, setItem: (_key, value) => { stored = value } }, dispatchEvent() {} } }).exports
+assert.deepEqual({ ...lists.importWatchlist("\uFEFF2330 台積電\r\n0050,00631l、2887Z1\n0050\nhello") }, { found: 4, added: 3 })
+assert.equal(stored, '["2330","0050","00631L","2887Z1"]', "import adds new tickers and keeps existing ones")
+assert.deepEqual({ ...lists.importWatchlist("no codes") }, { found: 0, added: 0 })
+
+console.log("PASS: settings, watchlist import, screening failure/retry, storage read/write failures, quote refresh, search label, chart range")
 

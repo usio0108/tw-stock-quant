@@ -18,7 +18,7 @@
 | 層 | 位置 | 職責 | 狀態 |
 |----|------|------|------|
 | 中台 | `backend/data_service/` | FastAPI（port 8001），只回 raw 資料不算指標；記憶體 TTL＋SQLite 快取 | ✅ |
-| 前端 | `frontend/` | Next.js 16 + Tailwind v4 + shadcn/ui（base-nova）+ lightweight-charts，只負責顯示；頁面 `/market`、`/stock/[ticker]`、`/watchlist`、`/screening`，另有 `/docs` 資料參考書（每個數字的來源、意義、TTL 與真實／估算／示範資料狀態，內容在 `frontend/src/lib/data-sources.ts`，與下方真實 vs mock 表同步維護） | ✅ 建皮；🟡 部分欄位仍 mock |
+| 前端 | `frontend/` | Next.js 16 + Tailwind v4 + shadcn/ui（base-nova）+ lightweight-charts，只負責顯示；頁面 `/market`、`/stock/[ticker]`、`/watchlist`、`/screening`、`/settings`，另有 `/docs` 資料參考書（每個數字的來源、意義、TTL 與真實／估算／示範資料狀態，內容在 `frontend/src/lib/data-sources.ts`，與下方真實 vs mock 表同步維護） | ✅ 建皮；🟡 部分欄位仍 mock |
 | 後端（計算層） | `backend/indicators/`、`backend/screening/`、`backend/api/` | 共用指標、選股規則、個股 JSON 組裝 | 🟡 |
 
 中台 HTTP contract 是給後端隊友的穩定介面，改 endpoint 或回傳格式前一律先問使用者；endpoint 見 [中台文件](backend/data_service/README.md)。
@@ -75,7 +75,8 @@ tw-stock-quant/
   `data/fundamental_references.json` 回品質摘要；`backend/data/fundamental_supplements.json`
   保存官方財報人工核對補充。整體 passed 保持 null，尚無已驗證候選名單。
   見 [基本面計算](docs/reference/fundamental-screening.md)、[基本面資料核對](docs/reference/fundamental-data-review.md)。
-- **自選股** ✅：存瀏覽器 localStorage（單機）；多裝置同步成為實際需求時再評估後端保存。
+- **使用者設定** ✅：`lib/settings.ts` 定義選項，每項存一個瀏覽器 cookie，由伺服器端讀取後輸出畫面；不進資料庫，掃描門檻不開放調整。
+- **自選股** ✅：存瀏覽器 localStorage（單機），可在設定頁下載與匯入；多裝置同步成為實際需求時再評估後端保存。
 
 ### 1.3 部署
 
@@ -282,7 +283,7 @@ backend/
 | 排行榜（類股／成交值／漲跌幅） | ✅ 真實 | 證交所＋櫃買中心同日收盤；類股並列個股平均與官方指數 |
 | 公司重大訊息 | ✅ 真實 | market.db `announcements` |
 | 新聞（個股／大盤） | ✅ 真實 | FinMind 媒體新聞；中央社財經 RSS |
-| 市場環境與操作強度 | ⬜ 未提供 | 判斷規則未定義，畫面只寫「尚未判定」 |
+| 操作強度 | ⬜ 未提供 | 判斷規則未定義 |
 | 市場環境（`/api/market/context`） | ✅ 真實 | 每天凌晨計算，只供顯示 |
 | 全市場技術掃描（`/api/screening/technical`） | ✅ 真實 | `technical-v1` 每天凌晨掃描全部普通股；只有技術條件，尚未回測 |
 | 全市場基本面掃描（`/api/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自觀測站彙總表；金融業不適用 F-score、不會入選，尚未回測 |

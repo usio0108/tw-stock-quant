@@ -2,7 +2,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ChevronLeft, ChevronRight, BarChart2, BookOpen, LineChart, ListFilter, Star } from "lucide-react"
+import { ChevronLeft, ChevronRight, BarChart2, BookOpen, LineChart, ListFilter, Settings, Star } from "lucide-react"
 
 const navItems = [
   { label: "市場總覽", href: "/market",     match: "/market",    icon: BarChart2 },
@@ -10,6 +10,7 @@ const navItems = [
   { label: "自選股",   href: "/watchlist",  match: "/watchlist", icon: Star },
   { label: "每週選股", href: "/screening",  match: "/screening", icon: ListFilter },
   { label: "資料參考書", href: "/docs",     match: "/docs",      icon: BookOpen },
+  { label: "設定",     href: "/settings",   match: "/settings",  icon: Settings },
 ]
 
 export function Sidebar() {
@@ -34,7 +35,7 @@ export function Sidebar() {
               href="https://github.com/neilyonglu/tw-stock-quant"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[10px] text-muted-foreground hover:text-zinc-300 transition-colors"
+              className="text-[0.625rem] text-muted-foreground hover:text-zinc-300 transition-colors"
             >
               GitHub
             </a>
@@ -82,7 +83,7 @@ export function Sidebar() {
               key={href}
               href={href}
               aria-label={label}
-              className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[11px] ${
+              className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[0.6875rem] ${
                 active ? "text-sidebar-primary" : "text-muted-foreground"
               }`}
             >
