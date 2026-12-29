@@ -118,6 +118,41 @@ CREATE TABLE IF NOT EXISTS technical_scan (
     scanned_at    TEXT NOT NULL
 );
 
+-- 每季財報彙總（觀測站）；_ytd 是年初起累計，其餘是期末餘額。單位元，NULL＝表上沒有
+CREATE TABLE IF NOT EXISTS financial_summaries (
+    ticker                  TEXT NOT NULL,
+    period                  TEXT NOT NULL,
+    revenue_ytd             INTEGER,
+    gross_profit_ytd        INTEGER,
+    net_income_ytd          INTEGER,
+    parent_net_income_ytd   INTEGER,
+    assets                  INTEGER,
+    current_assets          INTEGER,
+    current_liabilities     INTEGER,
+    equity                  INTEGER,
+    operating_cash_flow_ytd INTEGER,
+    fetched_at              TEXT NOT NULL,
+    PRIMARY KEY(ticker, period)
+);
+
+-- 年報解析出的長債與是否發行普通股（JSON，兩個年度）；判斷不了的項目不在裡面
+CREATE TABLE IF NOT EXISTS filing_facts (
+    ticker     TEXT NOT NULL,
+    year       INTEGER NOT NULL,
+    facts      TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY(ticker, year)
+);
+
+-- 最近一次全市場基本面掃描（只留一次，每次整表替換）
+CREATE TABLE IF NOT EXISTS fundamental_scan (
+    ticker     TEXT PRIMARY KEY,
+    status     TEXT NOT NULL,
+    period     TEXT,
+    rules      TEXT NOT NULL,
+    scanned_at TEXT NOT NULL
+);
+
 -- Fugle 還原日行情；同一 ticker 永遠只有單一還原基準（除權息時整檔替換）
 CREATE TABLE IF NOT EXISTS daily_prices_adjusted (
     ticker        TEXT NOT NULL,

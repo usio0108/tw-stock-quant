@@ -2,7 +2,7 @@
 
 [繁體中文](README.zh-TW.md) | English
 
-A personal quantitative research dashboard for the Taiwan stock market (TWSE/TPEX). It provides market data, technical indicators, single-stock research calculations, and data-quality checks. A daily scan applies the technical rules to every listed common stock. Multi-factor screening, portfolio optimization, and Telegram notifications remain planned.
+A personal quantitative research dashboard for the Taiwan stock market (TWSE/TPEX). It provides market data, technical indicators, single-stock research calculations, and data-quality checks. Daily scans apply the technical rules and four fundamental thresholds to every listed common stock. Multi-factor screening, portfolio optimization, and Telegram notifications remain planned.
 
 > **Disclaimer**: For personal learning and research only. Not investment advice.
 
@@ -14,7 +14,7 @@ A personal quantitative research dashboard for the Taiwan stock market (TWSE/TPE
 |--------|------------|
 | Connected | Single-stock candles and technical indicators, watchlists, search, market indices, breadth, institutional flows, futures, rankings, chip data and news |
 | Research calculations | Single-stock technical rules and scores; EPS, TTM ROE, revenue YoY, and F-score with quality limits. Reviewed annual supplements cover four stocks; verified screening pass remains unknown. |
-| Sample UI | Weekly multi-factor picks and portfolio allocation (the full-market technical scan above them is real) |
+| Sample UI | Weekly multi-factor picks and portfolio allocation (the full-market technical and fundamental scans above them are real) |
 | Planned | Multi-factor screening, chip analysis, portfolio optimization, Friday scheduling, and Telegram notifications |
 | Separate branch | Strategy backtesting contributed by a teammate, pending integration |
 
@@ -166,7 +166,7 @@ See [technical screening v1](docs/reference/technical-screening.md) for rules an
 | 1 | Data pipeline — full-market scan | Universe + TWSE/TPEX routing implemented; SQLite already available. Bulk scanning and rate control remain. |
 | 2 | Technical indicators | Implemented and connected, including KD/ATR, help and adjustment-quality handling. KD, moving averages and RSI match the Yahoo Taiwan charts on the same prices; MACD differs slightly because Yahoo uses a different input price — see [indicator review](docs/reference/indicator-review.md). |
 | 3 | Strategy backtesting (backtesting.py) | Teammate's scope (separate branch) |
-| 4 | Fundamental integration (FinMind) | Stock Fundamentals UI and real revenue connected; reviewed annual inputs complete F-score for four stocks, full-market verification pending |
+| 4 | Fundamental integration (FinMind) | Stock Fundamentals UI and real revenue connected; a daily full-market scan lists stocks passing four thresholds, using official MOPS summaries; financial companies are not rated |
 | 5 | Chip data + macro context (FinMind) | Pending |
 | 6 | Stock screener + portfolio optimizer + scheduling | Single-stock technical rules/score/reasons implemented; batch and multi-factor screening, portfolio and scheduling remain pending. |
 | 7 | Factor validation + event study | Pending |

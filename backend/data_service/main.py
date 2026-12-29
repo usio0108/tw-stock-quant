@@ -27,7 +27,7 @@ from backend.data_service.sources import (
     stock,
 )
 from backend.indicators.fundamental import next_quarter
-from backend.screening import scan
+from backend.screening import fundamental_scan, scan
 
 app = FastAPI(title="tw-stock-quant data service")
 
@@ -178,6 +178,11 @@ def get_market_rankings():
 @app.get("/screening/technical")
 def get_technical_scan():
     return scan.latest()  # 只讀排程存下的結果，不在請求時計算
+
+
+@app.get("/screening/fundamental")
+def get_fundamental_scan():
+    return fundamental_scan.latest()
 
 
 @app.get("/market/news")

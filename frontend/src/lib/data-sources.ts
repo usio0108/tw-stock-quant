@@ -700,7 +700,7 @@ export const DATA_SECTIONS: DataSection[] = [
     id: "screening",
     title: "每週選股",
     route: "/screening",
-    summary: "最上方的全市場技術面掃描是真實結果；下方的評分、進場價、停損與配置仍是示範資料。",
+    summary: "上方的技術面掃描與基本面合格名單是真實結果；下方的評分、進場價、停損與配置仍是示範資料。",
     entries: [
       {
         id: "screening-technical",
@@ -714,6 +714,21 @@ export const DATA_SECTIONS: DataSection[] = [
           "只看技術條件，沒有基本面與籌碼，也還沒有回測驗證，不是買進建議。",
           "掛牌未滿 60 天、最近交易日沒有成交或行情沒更新到的股票無法評分，檔數會列在標題下方。",
           "成交值太小的股票可能不容易買賣。",
+        ],
+      },
+      {
+        id: "screening-fundamental",
+        name: "全市場基本面合格名單",
+        href: "/screening#fundamental",
+        meaning: "體質先過關的公司：最近四季都賺錢、近四季 ROE 超過 12%、最近三個月營收都比去年同月成長、年度 F-score 至少 6 分。",
+        source: "公開資訊觀測站的每季財報彙總、月營收彙總與年報，存 market.db；門檻由計算層套用",
+        status: "真實",
+        unit: "ROE 與年增率為 %；F-score 為分（滿分 9）",
+        caveats: [
+          "金融業不適用 F-score，都列為無法判定，不代表體質不好。",
+          "F-score 顯示成範圍（例如 7–9）時，代表有項目沒查，但不影響是否達到 6 分。",
+          "只看過去的財報，沒有比較股價貴不貴，也還沒有回測驗證，不是買進建議。",
+          "個股頁的基本面研究取自 FinMind，和這裡的官方彙總可能有極小差異。",
         ],
       },
       {

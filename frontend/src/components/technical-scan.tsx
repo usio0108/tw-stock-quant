@@ -5,11 +5,16 @@ import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
 import { UpdatedAt } from "@/components/updated-at"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import type { TechnicalScan } from "@/lib/types"
+import { FundamentalScanSection } from "@/components/fundamental-scan"
+import type { FundamentalScan, FundamentalScanStatus, TechnicalScan } from "@/lib/types"
 
-export function TechnicalScanSection() {
+const FUNDAMENTAL_LABEL: Record<FundamentalScanStatus, string> = { passed: "合格", failed: "不合格", unknown: "無法判定" }
+
+export function MarketScans() {
   const [data, setData] = useState<TechnicalScan | null>(null)
   const [failed, setFailed] = useState(false)
+  const [fundamental, setFundamental] = useState<FundamentalScan | null>(null)
+  const [fundamentalFailed, setFundamentalFailed] = useState(false)
 
   useEffect(() => {
     fetch("/api/screening/technical")
@@ -18,11 +23,18 @@ export function TechnicalScanSection() {
         setData(await res.json())
       })
       .catch(() => setFailed(true))
+    fetch("/api/screening/fundamental")
+      .then(async (res) => {
+        if (!res.ok) throw new Error()
+        setFundamental(await res.json())
+      })
+      .catch(() => setFundamentalFailed(true))
   }, [])
 
   const unscored = data ? data.total - (data.counts.evaluated ?? 0) : 0
 
   return (
+    <>
     <section className="space-y-3">
       <div>
         <div className="flex items-baseline justify-between gap-2">
@@ -60,6 +72,7 @@ export function TechnicalScanSection() {
                 <TableHead className="text-right text-zinc-400">量比</TableHead>
                 <TableHead className="text-right text-zinc-400">RSI</TableHead>
                 <TableHead className="text-zinc-400">偏多型態</TableHead>
+                <TableHead className="text-zinc-400">基本面</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -77,6 +90,9 @@ export function TechnicalScanSection() {
                   <TableCell className="text-right tabular-nums text-zinc-200">{stock.volume_ratio.toFixed(2)}</TableCell>
                   <TableCell className="text-right tabular-nums text-zinc-200">{stock.rsi?.toFixed(1) ?? "—"}</TableCell>
                   <TableCell className="text-zinc-400">{stock.patterns.join("、") || "—"}</TableCell>
+                  <TableCell className={fundamental?.statuses[stock.ticker] === "passed" ? "text-red-400" : "text-zinc-500"}>
+                    {fundamental?.statuses[stock.ticker] ? FUNDAMENTAL_LABEL[fundamental.statuses[stock.ticker]] : "—"}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -84,5 +100,8 @@ export function TechnicalScanSection() {
         </div>
       )}
     </section>
+    <hr id="fundamental" className="scroll-mt-4 border-zinc-800" />
+    <FundamentalScanSection data={fundamental} failed={fundamentalFailed} />
+    </>
   )
 }

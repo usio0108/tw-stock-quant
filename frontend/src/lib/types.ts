@@ -389,6 +389,28 @@ export interface TechnicalScan {
   }[] // 四項必要條件全部符合，成交值大的在前
 }
 
+// ─── /api/screening/fundamental ─────────────────────────────────────────────────
+// [真實] 每天凌晨用四項基本面門檻掃描全市場普通股的結果，數字取自觀測站財報彙總與月營收
+
+export type FundamentalScanStatus = "passed" | "failed" | "unknown"
+
+export interface FundamentalScan {
+  scanned_at: string | null // null＝還沒掃描過
+  counts: Partial<Record<FundamentalScanStatus, number>>
+  passed: {
+    ticker: string
+    name: string
+    industry: string | null
+    period: string // 採用的最新一季期末 YYYY-MM-DD
+    roe: number // 近四季，%
+    revenue_yoy: number[] // 最近三個月，舊到新，%
+    revenue_month: string // YYYY-MM
+    f_score: [number, number] // 可能的最低與最高分；相同代表九項都能計算
+    technical: boolean // 最近一次技術掃描也符合
+  }[] // ROE 高的在前
+  statuses: Record<string, FundamentalScanStatus>
+}
+
 export interface ScreeningResult {
   rank: number
   ticker: string

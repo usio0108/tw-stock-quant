@@ -34,8 +34,8 @@ tw-stock-quant/
 │       └── lib/              # 中台 client、Python 子程序、指標判讀與合約型別
 ├── backend/                  # Python 程式，與前端共用根目錄的 uv 環境
 │   ├── api/                  # get_stock_data.py（個股 JSON）、screen_stock.py、check_fundamentals.py、screen_fundamental.py
-│   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、daily_prices_sync.py（官方日行情）、announcements_sync.py（重大訊息）、adjusted_prices_sync.py（全市場還原日 K）、monthly_revenue_sync.py（月營收與公布日）、universe.py（清單與市場代碼解析）
-│   ├── screening/            # technical.py、scan.py（全市場技術掃描）、fundamental.py、fundamental_quality.py
+│   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、daily_prices_sync.py（官方日行情）、announcements_sync.py（重大訊息）、adjusted_prices_sync.py（全市場還原日 K）、financials_sync.py（每季財報彙總）、monthly_revenue_sync.py（月營收與公布日）、universe.py（清單與市場代碼解析）
+│   ├── screening/            # technical.py、scan.py（全市場技術掃描）、fundamental_scan.py（全市場基本面掃描）、fundamental.py、fundamental_quality.py
 │   ├── indicators/           # 共用數值指標、TA-Lib K 線型態、fundamental.py
 │   └── data_service/         # FastAPI raw 資料 API
 │       ├── main.py
@@ -205,6 +205,9 @@ scorer.py（四層加權評分）
 | `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at, prior_year_revenue） | ✅ | 上市櫃月營收、官方表列的去年當月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最近 3 個月 |
 | `report_uploads`（ticker, period, kind, filename, note, uploaded_at, fetched_at） | ✅ | 財報電子檔上傳時間，看個股時抓（`sources/report_uploads.py`），全市場用 `backend/data/report_uploads_sync.py` 手動回補；缺漏用 `backend/data/completeness.py` 查 |
 | `technical_scan`（ticker, as_of, status, passed, score, close_cents, volume_shares, rules, reason, scanned_at） | ✅ | 最近一次全市場技術掃描，每次整表替換；`backend/screening/scan.py` 寫入，`/screening/technical` 讀取 |
+| `financial_summaries`（ticker, period, 損益與現金流累計、期末餘額, fetched_at） | ✅ | 觀測站每季財報彙總，一頁含整個市場；`backend/data/financials_sync.py` 每日更新申報期內的季度 |
+| `filing_facts`（ticker, year, facts, fetched_at） | ✅ | 年報解析出的長債與是否發行普通股，只有會影響 F-score 是否過關的公司才查 |
+| `fundamental_scan`（ticker, status, period, rules, scanned_at） | ✅ | 最近一次全市場基本面掃描，每次整表替換 |
 | `securities-sync` 服務（`backend/data/securities_sync.py`） | ✅ | docker-compose 內於啟動時與每天台北 02:00 同步；任一市場抓取或解析失敗、某市場零股票列、或單市場將下架超過 5% 皆整批中止 |
 | 記憶體 TTL 快取（`cache.py`） | ✅ | 五檔／分時／指數 30 秒、K 線 60 秒、基本面 1800 秒 |
 | 人工核對 JSON（`fundamental_references.json`、`fundamental_supplements.json`） | ✅ | 公告參考值與官方財報補充，不覆寫 raw |
@@ -277,6 +280,7 @@ backend/
 | 新聞（個股／大盤） | ✅ 真實 | FinMind 媒體新聞；中央社財經 RSS |
 | 市場環境與操作強度 | ⬜ 未提供 | 判斷規則未定義，畫面只寫「尚未判定」 |
 | 全市場技術掃描（`/api/screening/technical`） | ✅ 真實 | `technical-v1` 每天凌晨掃描全部普通股；只有技術條件，尚未回測 |
+| 全市場基本面掃描（`/api/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自觀測站彙總表；金融業無法判定，尚未回測 |
 | 選股結果、投組配置（`/api/screening`） | ⬜ mock | 自建計算層（評分／優化）；單股技術篩選與基本面研究已有 Python／CLI，但尚未接進此頁 |
 
 ## 六、工具索引
