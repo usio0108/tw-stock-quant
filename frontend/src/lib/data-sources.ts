@@ -568,6 +568,21 @@ export const DATA_SECTIONS: DataSection[] = [
         ],
       },
       {
+        id: "stock-dividends",
+        name: "股利紀錄",
+        where: "個股分析 > 基本面分頁 > 最下方",
+        meaning: "公司每次發多少現金或股票給股東，以及除權息日與發放日。用來看配息是否穩定，不能保證未來照發。",
+        source: "已有除權息日：FinMind TaiwanStockDividend；已決議但還沒有除權息日：交易所股利分派表（t187ap45）",
+        status: "真實",
+        unit: "元／股",
+        update: "FinMind 快取 1800 秒，交易所分派表快取 6 小時；切換股票時才載入",
+        caveats: [
+          "決議金額和實際金額可能不同：除權息前股數改變，每股金額會跟著調整。",
+          "除息當天股價會先扣掉股利，領到股利不等於多賺；股利還可能要繳稅。",
+          "「除權息日未取得」表示來源還沒有日期，不代表一定還沒除息。",
+        ],
+      },
+      {
         id: "stock-revenue",
         name: "近六個月營收與年增率（YoY）",
         where: "個股分析 > 基本面分頁 > 基本面研究",

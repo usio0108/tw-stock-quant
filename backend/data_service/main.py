@@ -12,7 +12,15 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI, HTTPException
 
 from backend.data.universe import yahoo_symbol
-from backend.data_service.sources import adjusted, fundamental, intraday, market, official, stock
+from backend.data_service.sources import (
+    adjusted,
+    dividends,
+    fundamental,
+    intraday,
+    market,
+    official,
+    stock,
+)
 
 app = FastAPI(title="tw-stock-quant data service")
 
@@ -66,6 +74,12 @@ def get_fundamentals(
     if not start_date <= end_date <= today:
         raise HTTPException(422, "日期須符合 start_date ≤ end_date ≤ 台北今日")
     return fundamental.fetch_fundamentals(ticker, dataset, start_date, end_date)
+
+
+@app.get("/stocks/{ticker}/dividends")
+def get_dividends(ticker: str):
+    _stock_symbol(ticker)
+    return dividends.fetch_dividends(ticker)
 
 
 @app.get("/stocks/{ticker}/official-financials")

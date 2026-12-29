@@ -207,7 +207,7 @@ scorer.py（四層加權評分）
 | `data/raw/`、`processed/`、`chip/`、`macro/`、`universe/`（Parquet） | ⬜ | 原藍圖的批次資料落地目錄；Parquet 降級為未來「回測批次匯出」的可選格式 |
 | 籌碼、總體、選股結果等資料表 | ⬜ | 尚未設計 schema，待 Phase 5／6 資料源接入時才定 |
 
-### 3.1 規劃中的資料表（⬜ 草案，對應 [stock-data-audit.md](docs/stock-data-audit.md) S10–S14）
+### 3.1 規劃中的資料表（⬜ 草案，對應 [stock-data-audit.md](docs/stock-data-audit.md)）
 
 設計原則：每列都記 `source` 與 `fetched_at`，另存來源自身的 `trade_date`／`as_of`；單位寫進欄位名（`volume_shares`／`volume_lots`／`*_twd`／`*_pct`）；NULL＝未知、0＝真的零，不設 `DEFAULT 0`；週月 K 由日 K 彙整，指標即時計算不落地。價格建議以 INTEGER 存 0.01 元，避免浮點誤差。
 
@@ -219,7 +219,6 @@ scorer.py（四層加權評分）
 | `valuation_daily` | ticker, trade_date, source | pe, pb, dividend_yield_pct, financial_period；個股頁已直接用整批快取，等選股需要歷史時再建 | — |
 | `financial_items`（長表） | ticker, statement, period_end, period_type, item, source | value, scope, published_on；period_type 分 Q／YTD／FY | S10–S12 |
 | `monthly_revenue` | ticker, revenue_month, source | revenue_twd, published_on（所屬月≠公告日） | S13 |
-| `dividends` | — | fiscal_year, 現金／股票股利, 除權息日, 發放日, raw_json | S14 |
 | `fetch_log`（✅ 已上線於 market.db，尚無 params 欄） | id | source, endpoint, started_at, finished_at, status（ok／empty／error）, row_count, error | 解 R05 |
 
 五檔、漲跌停、分鐘 K、盤中分時、盤中指數維持記憶體快取不落地。
@@ -263,7 +262,8 @@ backend/
 | 五檔報價 | ✅ 真實 | 中台 ← Fugle 日內報價（盤前或鎖漲跌停時單側可能是空陣列） |
 | 漲跌停價 | ✅ 真實 | 中台 ← Fugle 個股資料（交易所數字） |
 | K 線型態辨識 | ✅ 真實計算 | `backend/indicators/pattern.py` 用 TA-Lib 辨識晨星／黃昏星／錘子線／上吊線／吞噬，只回最近 5 根；沒有訊號時回空陣列 |
-| 月營收／三張財報／股利原始資料 | 🟡 真實，前端月營收已換真 | FinMind fundamentals 入口＋計算層；部分年度 F-score 輸入由官方財報人工核對，非全市場自動更新 |
+| 股利紀錄 | ✅ 真實 | FinMind 實際配發＋交易所已決議方案（`sources/dividends.py`） |
+| 月營收／三張財報原始資料 | 🟡 真實，前端月營收已換真 | FinMind fundamentals 入口＋計算層；部分年度 F-score 輸入由官方財報人工核對，非全市場自動更新 |
 | USD/TWD、美債 10Y | ⬜ mock | yfinance 其實拿得到（`USDTWD=X`、`^TNX`），等 `/api/market` 其他欄位一起換 |
 | 景氣燈號、市場廣度、三大法人 | ⬜ mock | Phase 1 + Phase 5（FinMind／data.gov.tw） |
 | 個股籌碼（法人／融資券／大戶） | ⬜ mock | Phase 5 FinMind |

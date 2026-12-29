@@ -184,6 +184,24 @@ export interface StockData {
 // [真實] 產業別/上市櫃別來自 twstock；本益比/股價淨值比/殖利率/股數來自交易所，52 週高低來自 Fugle，目標價來自 yfinance
 // 月營收另由 /api/stock/[ticker]/fundamentals 回傳計算層結果。
 
+// ─── /api/stock/[ticker]/dividends ──────────────────────────────────────────────
+// [真實] FinMind 實際配發（已依除權息時股數調整）＋交易所已決議方案
+
+export interface DividendRecord {
+  period: string // 例如 "2026 第3季"、"2025 年度"
+  cash: number // 元／股
+  stock: number // 元／股
+  ex_cash_date: string | null
+  ex_stock_date: string | null
+  cash_payment_date: string | null
+  status: string | null // 只有「已決議、尚無除權息日」的列才有，內容是決議進度
+}
+
+export interface DividendHistory {
+  records: DividendRecord[] // 新到舊
+  partial: boolean // true＝有來源失敗，紀錄可能不完整
+}
+
 export interface MonthlyRevenue {
   month: string // YYYY-MM
   revenue: number | null // 新台幣元，顯示時才換算億元
