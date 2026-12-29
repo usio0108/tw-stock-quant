@@ -76,37 +76,3 @@
 | 資料／入口 | 欄位與運算 | 使用位置／程式證據 | 待核實／尚未存在 |
 |---|---|---|---|
 | 計畫與研究依賴 | FRED DGS10／fredapi、pytrends、Telegram、APScheduler、Alphalens、回測／最佳化套件 | [架構規劃](../ARCHITECTURE.md#L285)、[研究依賴](../pyproject.toml#L18) | 安裝或寫入藍圖不等於已串接；本次來源程式搜尋未見實作，不列為現有抓取來源 |
-
-## 程式精簡候選（未刪除）
-
-| 排序／標籤 | 可刪／縮小的具體位置 | 證據、替代與影響 | 確定程度 |
-|---|---|---|---|
-| 1 `delete` | [ui/chart.tsx:273](../frontend/src/components/ui/chart.tsx#L273) 的ChartLegend／ChartLegendContent及exports | 全frontend/src只有定義／exports；screening-view只用ChartContainer/Tooltip/TooltipContent。可刪約56行的unused圖例段及exports；保留tooltip共用getPayloadConfigFromPayload | 靜態無呼叫；不刪整個chart或recharts，圓餅仍用 |
-| 2 `delete` | [ui/progress.tsx:54](../frontend/src/components/ui/progress.tsx#L54) ProgressLabel/ProgressValue | 全src無外部引用；screening只用Progress，刪兩個未用wrapper約22行及exports即可；Track/Indicator仍被內部使用 | 靜態無呼叫 |
-| 3 `delete` | [ui/toggle.tsx:30](../frontend/src/components/ui/toggle.tsx#L30) 的Toggle wrapper | ToggleGroup直接用Base UI Toggle，只引用此檔toggleVariants；可刪wrapper約14行及對應unused import/export，**保留variants** | 靜態無呼叫；不可整檔刪除 |
-| 4 `delete` | [main.py:1](../main.py#L1) 的Hello from stock-analysis入口（6行） | Docker／dev／文件啟動均使用backend.data_service.main或Next；沒有專案功能呼叫。替代：無 | 靜態未見使用；手動跑根main的外部習慣未知 |
-| 5 `shrink` | stock-analysis-view.tsx:57、watchlist-view.tsx:16的同形fmtChange | 完全相同的漲跌字串格式；若已因格式變更同時維護兩份，可放既有utils.ts。當下不需另建formatter服務 | 已確認重複；小函式共用收益低，非必改 |
-| 6 `yagni` | pyproject.toml:18 research與:42 default-groups | research套件在目前backend／frontend來源沒有執行呼叫，多數是未來藍圖；先前 uv run因research→backtesting→bokeh下載而先失敗。日常啟動可考慮明確選group，**不因未接功能就刪研究工具** | 靜態使用關係＋先前下載失敗；不知使用者repo外研究方式，未建議刪依賴 |
-## 先前清理與驗證紀錄
-
-以下為早期審查紀錄。2026-12-28 使用專案既有虛擬環境執行 `.venv/Scripts/python.exe -m pytest -q`，165 項通過、4 項警告。已決定的改動仍待實作。
-
-| 8 `shrink` | docs/ARCHITECTURE.md:3、:29及末段的Archify圖連結／產物說明 | 本次刪圖後會失效；文件還有現行架構說明，**保留整份**，於本報告列出殘留引用。依本次只新增盤點文件的範圍，未順手改舊文件 | 已確認；不是可確定由Archify生成的文件 |
-
-| 刪除檔案（相對共同父目錄） | 明確歸屬證據 | 刪除前bytes |
-|---|---|---:|
-| candidate.json | schema_version=1、diagram_type=architecture；meta.title台股分析系統、repository.url=neilyonglu/tw-stock-quant，output指同目錄HTML，sources指向本專案程式 | 5700 |
-| tw-stock-quant.html | delivery/finalize/browser-check三份收據的同一路徑、SHA及大小均指向此互動架構圖；實際檔案SHA與收據一致 | 822308 |
-| tw-stock-quant.delivery.json | command=deliver/type=architecture，receiptId=`6a877081-c7e3-4d81-af3e-26277b870b2b`，明列candidate及HTML | 646 |
-| tw-stock-quant.finalize.json | command=finalize，stages.command明列`.agents/skills/archify/bin/archify.mjs deliver architecture`與上述input/output及repo-root | 36193 |
-| tw-stock-quant.finalize-summary.json | command=finalize，specification/artifact SHA，evidence明列finalize與browser-check收據 | 1627 |
-| tw-stock-quant.browser-check.json | command=browser-check、evidenceKind=automated-browser、deliveryReceiptId與delivery一致，artifact SHA指同HTML | 22098 |
-
-| 命令／方法 | 本次實際結果 | 可以證明／不能證明 |
-|---|---|---|
-| `uv run pytest` | **未進入測試**，exit1；uv預設cache下sdists-v9/.git存取被拒(os error5) | 不是測試失敗，也不是測試通過 |
-| PowerShell設`$env:UV_CACHE_DIR=Join-Path (Get-Location) '.uv-cache'`後`uv run pytest` | **仍未進入測試**，exit1；建立.venv後，research/backtesting的bokeh==3.9.1輪子下載遭網路限制(os error10013) | 不改pyproject／測試、不降低原驗證標準；需可存取既有cache或依賴下載後重跑指定命令 |
-| Node stdin離線時間斷言 | exit0：Date.UTC建立09:00，轉Asia/Taipei得17:00 | 舊版 R01 紀錄，現行格式化已修正；沒有執行完整UI |
-| `uv run --no-sync python -`離線分時假來源 | exit0：stdlib MagicMock替代yfinance history，執行真fetch_intraday，daily=[99,100]、當日分鐘101，斷言prev_close==99 | 舊版 R02 紀錄，現行取值已修正；不聲稱實際Yahoo今日發生同狀態 |
-| `uv run --no-sync python -`離線品質評估 | exit0：唯讀AST擷取現有test_fundamental_screening.sample；只繞過未安裝的指標套件初始化，執行真品質／基本面模組；加入公告source_error後EPS仍True，passed仍None | 證明R04；未安裝pandas/TA-Lib，沒有執行完整指標套件或pytest |
-| 檔案／來源掃描、SHA核對、最終git差異 | 六個產物的身份先驗證才刪除；最終確認只有本文件及六項刪除屬worker差異 | 沒有stage、commit、push、改branch或git metadata；原有技能stage保留；獨立verifier仍須驗收 |
