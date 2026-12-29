@@ -206,7 +206,7 @@ scorer.py（四層加權評分）
 | `data/raw/`、`processed/`、`chip/`、`macro/`、`universe/`（Parquet） | ⬜ | 原藍圖的批次資料落地目錄；Parquet 降級為未來「回測批次匯出」的可選格式 |
 | 籌碼、總體、選股結果等資料表 | ⬜ | 尚未設計 schema，待 Phase 5／6 資料源接入時才定 |
 
-### 3.1 規劃中的資料表（⬜ 草案，對應 [stock-data-audit.md](docs/stock-data-audit.md) S05–S14）
+### 3.1 規劃中的資料表（⬜ 草案，對應 [stock-data-audit.md](docs/stock-data-audit.md) S10–S14）
 
 設計原則：每列都記 `source` 與 `fetched_at`，另存來源自身的 `trade_date`／`as_of`；單位寫進欄位名（`volume_shares`／`volume_lots`／`*_twd`／`*_pct`）；NULL＝未知、0＝真的零，不設 `DEFAULT 0`；週月 K 由日 K 彙整，指標即時計算不落地。價格建議以 INTEGER 存 0.01 元，避免浮點誤差。
 
@@ -219,7 +219,6 @@ scorer.py（四層加權評分）
 | `financial_items`（長表） | ticker, statement, period_end, period_type, item, source | value, scope, published_on；period_type 分 Q／YTD／FY | S10–S12 |
 | `monthly_revenue` | ticker, revenue_month, source | revenue_twd, published_on（所屬月≠公告日） | S13 |
 | `dividends` | — | fiscal_year, 現金／股票股利, 除權息日, 發放日, raw_json | S14 |
-| `index_daily` | index_code, trade_date | close；國際指數用當地市場日期 | S09 |
 | `fetch_log`（✅ 已上線於 market.db，尚無 params 欄） | id | source, endpoint, started_at, finished_at, status（ok／empty／error）, row_count, error | 解 R05 |
 
 五檔、漲跌停、分鐘 K、盤中分時、盤中指數維持記憶體快取不落地。

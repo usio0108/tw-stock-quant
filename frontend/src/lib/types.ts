@@ -43,8 +43,10 @@ export interface IndexQuote {
 
 export interface GlobalIndex {
   name: string // 道瓊工業 / 那斯達克 / 日經225 / 上證指數
-  value: number
-  change_pct: number
+  value: number | null // 取不到為 null
+  change_pct: number | null
+  quoted_at: string | null // ISO，帶該市場當地時區
+  is_open: boolean // 該市場盤中
 }
 
 export interface MarketIndicesData {

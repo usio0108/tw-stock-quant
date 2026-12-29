@@ -93,7 +93,7 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 
 **1. 拿不到的數值一律是 `null`，不會是 `0`。** 這個系統的產出會影響真實投資決策，捏造一個看起來合法的 `0` 比留白危險。目前已知會是 `null` 的欄位：
 
-- `/market/indices` 的 `taiex` / `otc`——來源失敗，或開盤前還沒有點位時
+- `/market/indices` 的 `taiex` / `otc`，以及 `global` 各項的數值——來源失敗，或開盤前還沒有點位時
 - `/stocks/{ticker}/candles` 的 `limit_up` / `limit_down`——來源取不到，或 `no_price_limit` 為 `true`（該商品沒有漲跌幅限制）時
 - `/stocks/{ticker}/profile` 的各數值欄位（`market_cap`、`shares_outstanding`、`pe_ratio` 等）
 
