@@ -17,6 +17,12 @@ def test_streaks_count_back_from_the_latest_day():
     assert ids([1, 1, 0, 1, 1, 1], [0, 0, 0, 1, 1, 1], [None] * 6, None) == ["trust_streak", "both_buying"]
 
 
+def test_streak_share_adds_up_only_the_days_in_the_streak():
+    signal = chip.evaluate([500, -1, 10, 10, 10, 10, 10], [0] * 7, [None] * 7, 1000)[0]
+    assert (signal["days"], signal["share"]) == (5, 0.05)
+    assert chip.evaluate([10] * 5, [0] * 5, [None] * 5, None)[0]["share"] is None
+
+
 @pytest.mark.parametrize(("margin", "shares", "expected"), [
     ([100, 0, 0, 0, 0, 111], None, ["margin_surge"]), ([100, 0, 0, 0, 0, 110], None, []),
     ([0, 0, 0, 0, 0, 50], None, []),  # 原本沒有融資，增幅沒有意義
@@ -42,3 +48,4 @@ def test_latest_uses_the_last_day_both_markets_and_both_tables_have(tmp_path, mo
     assert result["as_of"] == "2026-12-06"
     assert [s["label"] for s in result["stocks"]["2330"]] == ["外資連買 6 日以上"]
     assert [s["id"] for s in result["stocks"]["1101"]] == ["both_buying"]
+    assert result["names"] == {"1101": "1101", "2330": "2330", "6488": "6488"}

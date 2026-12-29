@@ -234,5 +234,21 @@ assert.equal(pick({ sort: "rsi", desc: false }), "2317,2330,1101", "missing valu
 assert.equal(pick({ query: "23", industry: "半導體業" }), "2330,2317")
 assert.equal(merged.find((stock) => stock.ticker === "1101").fundamental, "failed")
 
-console.log("PASS: candidate list, settings, watchlist import, screening failure/retry, storage read/write failures, quote refresh, search label, chart range")
+const { institutionalStreaks, marginSurges } = harness("lib/stock-lists.ts").exports
+const buy = (id, days, share) => ({ id, positive: true, label: `${id === "trust_streak" ? "投信" : "外資"}連買 ${days} 日`, days, share })
+const surge = (growth, balance) => ({ id: "margin_surge", positive: false, label: "", growth, balance })
+const chips = { names: { 1: "一" }, stocks: {
+  1: [buy("foreign_streak", 5, 0.01), buy("trust_streak", 8, 0.002)], 2: [buy("foreign_streak", 8, 0.03)], 3: [buy("trust_streak", 8, null)],
+  4: [surge(0.2, 900)], 5: [surge(3, 40)], 6: [surge(0.5, 500)] } }
+assert.equal(Array.from(institutionalStreaks(chips), (s) => `${s.ticker}${s.signal.days}`).join(), "28,18,38", "longest streak first, then share of the company; one row per stock")
+assert.equal(Array.from(marginSurges(chips), (s) => s.ticker).join(), "6,4", "tiny margin balances are left out")
+
+let recentRaw = "broken"
+const recent = harness("lib/recent.ts", { window: { localStorage: { getItem: () => recentRaw, setItem: (_key, value) => { recentRaw = value }, removeItem() { recentRaw = null } } } }).exports
+assert.equal(recent.readRecent().length, 0, "corrupt history is ignored")
+for (let i = 0; i < 10; i++) recent.addRecent({ ticker: `${i}`, name: `${i}` })
+recent.addRecent({ ticker: "5", name: "5" })
+assert.equal(Array.from(recent.readRecent(), (s) => s.ticker).join(), "5,9,8,7,6,4,3,2", "newest first, no repeats, at most eight")
+
+console.log("PASS: stock lists, recent stocks, candidate list, settings, watchlist import, screening failure/retry, storage read/write failures, quote refresh, search label, chart range")
 

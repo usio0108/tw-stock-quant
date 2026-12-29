@@ -1,101 +1,139 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { Skeleton } from "@/components/ui/skeleton"
+import { TriangleAlert } from "lucide-react"
+import { LoadError, Panel } from "@/components/panel"
 import { TickerSearch } from "@/components/ticker-search"
-import { changeColor, formatDate } from "@/lib/utils"
-import type { MarketRankings, RankedItem } from "@/lib/types"
+import { Skeleton } from "@/components/ui/skeleton"
+import { buildCandidates, selectCandidates } from "@/lib/candidates"
+import { clearRecent, readRecent, type RecentStock } from "@/lib/recent"
+import { institutionalStreaks, marginSurges } from "@/lib/stock-lists"
+import type { ChipSignals, FundamentalScan, MarketRankings, RankedItem, StockData, TechnicalScan } from "@/lib/types"
+import { useApi } from "@/lib/use-api"
+import { changeColor, cn } from "@/lib/utils"
+import { useWatchlist } from "@/lib/watchlist"
 
-function RankRow({ item }: { item: RankedItem }) {
+const TOP = 5
+const percent = (value: number | null) => (value == null ? "漲跌無資料" : `${value > 0 ? "+" : ""}${value.toFixed(2)}%`)
+
+export function StockHomeView() {
+  const router = useRouter()
+  const watchlist = useWatchlist()
+  const [recent, setRecent] = useState<RecentStock[]>([])
+  const [falling, setFalling] = useState(false)
+  const rankings = useApi<MarketRankings>("/api/market/rankings")
+  const chip = useApi<ChipSignals>("/api/screening/chip")
+  const technical = useApi<TechnicalScan>("/api/screening/technical")
+  const fundamental = useApi<FundamentalScan>("/api/screening/fundamental")
+
+  useEffect(() => setRecent(readRecent()), [])
+
+  const markets = rankings.data && `${rankings.data.markets.join("、")}收盤`
+  const scans = {
+    data: technical.data && fundamental.data,
+    failed: technical.failed || fundamental.failed,
+    retry: () => { technical.retry(); fundamental.retry() },
+  }
+  const picks = scans.data && selectCandidates(buildCandidates(technical.data, fundamental.data, null),
+    { view: "both", query: "", industry: "", chipOnly: false, minTurnover: 0, sort: "turnover", desc: true })
+  const ranked = (items: RankedItem[] | undefined, color?: boolean) => items?.slice(0, TOP).map((item) => (
+    <StockRow key={item.ticker} {...item} className={color ? changeColor(item.value) : undefined}>
+      {color ? percent(item.value) : `${item.value.toFixed(1)} 億`}
+    </StockRow>
+  ))
+
   return (
-    <Link
-      href={`/stock/${item.ticker}`}
-      className="flex items-center justify-between gap-3 min-h-11 rounded-lg px-2 hover:bg-white/5 transition-colors"
-    >
-      <span className="text-sm text-zinc-200 truncate">
-        <span className="text-muted-foreground mr-1.5">{item.ticker}</span>
-        {item.name}
-      </span>
-      <span className={`text-sm font-medium tabular-nums shrink-0 ${changeColor(item.value)}`}>
-        {item.value > 0 ? "+" : ""}
-        {item.value.toLocaleString()}
-        {item.unit}
+    <div className="mx-auto max-w-[80rem] space-y-4 px-4 py-4 md:px-6">
+      <div className="space-y-3">
+        <h1 className="flex h-9 items-center text-xl font-semibold text-white">個股分析</h1>
+        <div className="max-w-lg"><TickerSearch onSelect={(t) => router.push(`/stock/${encodeURIComponent(t)}`)} /></div>
+        {recent.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[0.8125rem] text-zinc-400">最近看過</span>
+            {recent.map((stock) => (
+              <Link key={stock.ticker} href={`/stock/${stock.ticker}`} className="surface flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm text-zinc-100 hover:brightness-125 max-md:h-11">
+                {stock.name}{stock.name !== stock.ticker && <span className="text-[0.8125rem] tabular-nums text-zinc-400">{stock.ticker}</span>}
+              </Link>
+            ))}
+            <button type="button" onClick={() => { clearRecent(); setRecent([]) }} className="h-9 rounded-lg px-2 text-[0.8125rem] text-zinc-400 hover:text-white max-md:h-11">清除</button>
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <ListCard title="自選股" more={["看全部", "/watchlist"]} empty="還沒有自選股。打開任何一檔，點名稱旁的星星就會加進來。"
+          rows={watchlist.slice(0, TOP).map((ticker) => <WatchRow key={ticker} ticker={ticker} />)} />
+
+        <ListCard title="成交值排行" note={markets} updated={rankings.data?.date} source={rankings} more={["看排行榜", "/market#rankings"]}
+          rows={ranked(rankings.data?.volume_leaders)} />
+
+        <ListCard title={falling ? "跌幅排行" : "漲幅排行"} note={markets} updated={rankings.data?.date} source={rankings} more={["看排行榜", "/market#rankings"]}
+          action={<button type="button" onClick={() => setFalling(!falling)} className="h-9 rounded-lg border border-zinc-700 px-3 text-[0.8125rem] text-zinc-200 hover:bg-zinc-800 max-md:h-11">改看{falling ? "漲幅" : "跌幅"}</button>}
+          rows={ranked(falling ? rankings.data?.losers : rankings.data?.gainers, true)} />
+
+        <ListCard title="法人連買" note="外資或投信" updated={chip.data?.as_of} source={chip} empty="目前沒有連續買超的股票。"
+          footnote="天數相同時，買超占股本越高排越前"
+          rows={chip.data && institutionalStreaks(chip.data).slice(0, TOP).map(({ ticker, name, signal }) => (
+            <StockRow key={ticker} ticker={ticker} name={name} className="text-red-400" sub={signal.share != null ? `占股本 ${(signal.share * 100).toFixed(2)}%` : undefined}>{signal.label}</StockRow>
+          ))} />
+
+        <ListCard title="今日選股" note={picks ? `兩面都符合 ${picks.length} 檔` : undefined} updated={technical.data?.as_of} source={scans} more={["看選股", "/screening"]}
+          empty="最近一次掃描，沒有技術面和基本面都符合的股票。"
+          rows={picks?.slice(0, TOP).map((stock) => (
+            <StockRow key={stock.ticker} ticker={stock.ticker} name={stock.name} sub={`ROE ${stock.fund!.roe.toFixed(1)}%`}>{stock.tech!.close.toLocaleString()} 元</StockRow>
+          ))} />
+
+        <ListCard title={<span className="inline-flex items-center gap-1.5 text-amber-300"><TriangleAlert size={15} aria-hidden="true" />融資過熱</span>} note="提醒，不是推薦"
+          updated={chip.data?.as_of} source={chip} empty="目前沒有融資大增的股票。" footnote="借錢買的人變多，下跌時賣壓容易放大"
+          rows={chip.data && marginSurges(chip.data).slice(0, TOP).map(({ ticker, name, signal }) => (
+            <StockRow key={ticker} ticker={ticker} name={name} className="text-amber-300">{signal.label}</StockRow>
+          ))} />
+      </div>
+      <p className="px-1 text-[0.8125rem] text-zinc-400">這些名單只是找股票的起點，不是買進建議。</p>
+    </div>
+  )
+}
+
+function ListCard({ title, note, updated, source, rows, empty = "目前沒有資料。", footnote, more, action }: {
+  title: ReactNode; note?: string | null; updated?: string | null; source?: { data: unknown; failed: boolean; retry: () => void }
+  rows: ReactNode[] | null | undefined; empty?: string; footnote?: string; more?: [string, string]; action?: ReactNode
+}) {
+  return (
+    <Panel title={title} note={note} updated={updated} className="flex flex-col">
+      <div className="flex-1 px-2 pt-1">
+        {rows?.length ? rows
+          : source && !source.data ? (source.failed ? <LoadError what="這份名單" retry={source.retry} /> : <Skeleton className="m-2 h-48 bg-zinc-800" />)
+          : <p className="px-2 py-4 text-sm leading-relaxed text-zinc-400">{empty}</p>}
+      </div>
+      <div className="flex min-h-11 items-center justify-between gap-2 px-4 pb-1.5">
+        {footnote && <span className="text-[0.8125rem] text-zinc-400">{footnote}</span>}
+        {more && <Link href={more[1]} className="flex h-9 items-center text-[0.8125rem] text-sky-400 hover:text-sky-300 max-md:h-11">{more[0]}</Link>}
+        {action}
+      </div>
+    </Panel>
+  )
+}
+
+function StockRow({ ticker, name, sub, className, children }: { ticker: string; name: string; sub?: string; className?: string; children: ReactNode }) {
+  return (
+    <Link href={`/stock/${ticker}`} className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 text-sm hover:bg-white/5">
+      <span className="min-w-0 truncate text-zinc-100">{name}{name !== ticker && <span className="ml-2 text-[0.8125rem] tabular-nums text-zinc-400">{ticker}</span>}</span>
+      <span className="shrink-0 text-right tabular-nums">
+        {sub && <span className="mr-2 text-[0.8125rem] text-zinc-400">{sub}</span>}
+        <span className={cn("font-medium text-zinc-100", className)}>{children}</span>
       </span>
     </Link>
   )
 }
 
-export function StockHomeView() {
-  const router = useRouter()
-  const [rankings, setRankings] = useState<MarketRankings | null>(null)
-  const [error, setError] = useState(false)
-
-  useEffect(() => {
-    fetch("/api/market/rankings")
-      .then(async (res) => {
-        const json = await res.json()
-        if (!res.ok) throw new Error()
-        setRankings(json)
-      })
-      .catch(() => setError(true))
-  }, [])
-
+function WatchRow({ ticker }: { ticker: string }) {
+  const { data, failed } = useApi<StockData>(`/api/stock/${ticker}?period=1mo&interval=1d`)
+  const latest = data?.latest
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-4 py-4 md:px-6">
-      <div>
-        <h1 className="text-xl font-semibold text-white">個股分析</h1>
-        <p className="mt-1 text-sm text-zinc-400">輸入代碼或名稱查個股，或從下面排行榜點進去</p>
-      </div>
-
-      {/* 搜尋 */}
-      <div className="max-w-md">
-        <TickerSearch onSelect={(t) => router.push(`/stock/${t}`)} />
-      </div>
-
-      {/* 排行榜 */}
-      <div>
-        <div className="flex items-center gap-2 mb-3">
-          <p className="text-sm font-medium text-zinc-200">漲跌幅前五名</p>
-          {rankings && <span className="text-xs text-muted-foreground">{formatDate(rankings.date)} 收盤，{rankings.markets.join("、")}</span>}
-        </div>
-
-        {error ? (
-          <div className="flex items-center justify-center h-24 text-sm text-muted-foreground">
-            暫時無法載入排行榜（資料服務可能未啟動）
-          </div>
-        ) : !rankings ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {[0, 1].map((i) => (
-              <div key={i} className="space-y-2">
-                {[...Array(5)].map((_, j) => (
-                  <Skeleton key={j} className="h-9 w-full bg-zinc-900" />
-                ))}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="surface p-4 pb-2">
-              <p className="mb-1 px-2 text-[0.8125rem] text-zinc-400">漲幅排行</p>
-              <div>
-                {rankings.gainers.slice(0, 5).map((item) => (
-                  <RankRow key={item.ticker} item={item} />
-                ))}
-              </div>
-            </div>
-            <div className="surface p-4 pb-2">
-              <p className="mb-1 px-2 text-[0.8125rem] text-zinc-400">跌幅排行</p>
-              <div>
-                {rankings.losers.slice(0, 5).map((item) => (
-                  <RankRow key={item.ticker} item={item} />
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+    <StockRow ticker={ticker} name={data?.name ?? ticker} className={latest && changeColor(latest.change)} sub={latest?.price.toLocaleString()}>
+      {latest ? percent(latest.change_pct) : failed ? "暫時取不到" : "…"}
+    </StockRow>
   )
 }

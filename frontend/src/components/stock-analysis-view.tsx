@@ -16,6 +16,7 @@ import { NewsTab } from "@/components/stock/news-tab"
 import { TickerSearch } from "@/components/ticker-search"
 import type { StockData } from "@/lib/types"
 import { SearchX, Star } from "lucide-react"
+import { addRecent } from "@/lib/recent"
 import { useWatchlist, toggleWatchlist } from "@/lib/watchlist"
 import { changeTone, formatChange, formatDate, formatTimeShort } from "@/lib/utils"
 import { MACD_POSITION, describeMacdCross, describeRsi, describeVolumeRatio, getIndicatorReadings } from "@/lib/indicator-summary"
@@ -127,6 +128,7 @@ export function StockAnalysisView({ initialTicker, initialTab = "", initialInter
         return false
       }
       setData(json)
+      if (!silent) addRecent({ ticker, name: json.name ?? ticker })
       setError(null)
       setStaleAdjust(false)
       setRefreshFailed(false)

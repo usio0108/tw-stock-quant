@@ -437,11 +437,16 @@ export interface ChipSignal {
   id: string
   positive: boolean // true＝法人買進，false＝融資過熱等提醒
   label: string
+  days?: number // 連買天數；只有連買訊號有
+  share?: number | null // 連買期間合計買超占發行股數，0–1；沒有股數時 null
+  growth?: number // 融資 5 日增幅，0.1＝10%；只有融資大增訊號有
+  balance?: number // 目前融資餘額（張）
 }
 
 export interface ChipSignals {
   as_of: string | null // null＝還沒同步過
   stocks: Record<string, ChipSignal[]>
+  names: Record<string, string> // 有訊號的股票名稱
 }
 
 export interface ScreeningResult {
