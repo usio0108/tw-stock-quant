@@ -715,7 +715,7 @@ export const DATA_SECTIONS: DataSection[] = [
     id: "screening",
     title: "每週選股",
     route: "/screening",
-    summary: "上方的技術面掃描與基本面合格名單是真實結果；下方的評分、進場價、停損與配置仍是示範資料。",
+    summary: "候選名單（技術面、基本面、籌碼）是真實結果；最下方收合的評分、進場價、停損與配置仍是示範資料。",
     entries: [
       {
         id: "screening-technical",
@@ -727,7 +727,7 @@ export const DATA_SECTIONS: DataSection[] = [
         unit: "收盤為元；成交值為億元（收盤價 × 成交股數，近似值）；量比為倍",
         caveats: [
           "只看技術條件，沒有基本面與籌碼，也還沒有回測驗證，不是買進建議。",
-          "掛牌未滿 60 天、最近交易日沒有成交或行情沒更新到的股票無法評分，檔數會列在標題下方。",
+          "掛牌未滿 60 天、最近交易日沒有成交或行情沒更新到的股票無法評分，檔數寫在名單下方的「怎麼選出來的」。",
           "成交值太小的股票可能不容易買賣。",
         ],
       },
@@ -762,9 +762,9 @@ export const DATA_SECTIONS: DataSection[] = [
       },
       {
         id: "screening-meta",
-        name: "頁首資料時間與市場環境",
+        name: "示範資料的時間與市場環境",
         href: "/screening#sample",
-        meaning: "這份清單是什麼時候產生、當時判斷的大盤環境。",
+        meaning: "示範區塊附帶的固定時間與環境，畫面上已經不顯示。",
         source: "示範資料 mockScreeningData.updated_at／market_environment（固定值）",
         status: "示範資料",
         unit: "日期時間；多頭／盤整／空頭",
@@ -780,7 +780,7 @@ export const DATA_SECTIONS: DataSection[] = [
         unit: "分（0–100）",
         caveats: [
           "表格可排序與下載 CSV，但內容仍是示範資料。",
-          "這裡的分數和上方掃描使用的 technical-v1 規則無關。",
+          "這裡的分數和候選名單使用的 technical-v1 規則無關。",
         ],
       },
       {

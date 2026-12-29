@@ -2,7 +2,7 @@
 
 import { useState, type ChangeEvent, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { ChevronDown } from "lucide-react"
+import { Select } from "@/components/select"
 import { Button } from "@/components/ui/button"
 import { DEFAULT_SETTINGS, SETTINGS, SETTING_KEYS, saveSetting, type SettingKey, type Settings } from "@/lib/settings"
 import { importWatchlist, useWatchlist } from "@/lib/watchlist"
@@ -47,14 +47,10 @@ export function SettingsView({ initial }: { initial: Settings }) {
 
   const select = (key: SettingKey) => (
     <SettingRow label={SETTINGS[key].label} labelFor={`setting-${key}`} help={SETTINGS[key].help}>
-      <span className="relative block">
-        <select id={`setting-${key}`} aria-describedby={`setting-${key}-help`} value={settings[key]}
-          onChange={(event) => apply({ ...settings, [key]: event.target.value })}
-          className="h-9 w-32 cursor-pointer appearance-none rounded-lg border border-zinc-700 bg-zinc-800 pl-3 pr-8 text-sm text-zinc-100 outline-none hover:border-zinc-600 focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11">
-          {SETTINGS[key].options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-      </span>
+      <Select id={`setting-${key}`} aria-describedby={`setting-${key}-help`} value={settings[key]} className="w-32"
+        onChange={(event) => apply({ ...settings, [key]: event.target.value })}>
+        {SETTINGS[key].options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </Select>
     </SettingRow>
   )
 
@@ -67,6 +63,7 @@ export function SettingsView({ initial }: { initial: Settings }) {
       </div>
       <Group title="一般">{select("home")}{select("text")}</Group>
       <Group title="個股分析">{select("tab")}{select("interval")}</Group>
+      <Group title="選股">{select("turnover")}</Group>
       <WatchlistBackup />
       <Group title="重設">
         <SettingRow label="還原預設值" help="上面的選項全部恢復原狀，不影響自選股。">

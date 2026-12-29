@@ -11,6 +11,8 @@ export const SETTINGS = {
     options: [["intraday", "分時"], ["chart", "K 線圖"], ["stats", "速查指標"], ["chip", "籌碼面"], ["profile", "基本面"], ["news", "新聞"]] },
   interval: { label: "K 線週期", help: "看波段常用日 K，看長期趨勢用週 K 或月 K。",
     options: [["1d", "日 K"], ["1wk", "週 K"], ["1mo", "月 K"], ["60m", "60 分"], ["30m", "30 分"], ["15m", "15 分"], ["5m", "5 分"]] },
+  turnover: { label: "最低成交值", help: "太冷門的股票不容易買賣。選股頁會先套用，也能臨時改。",
+    options: [["0", "不限"], ["10000000", "1 千萬以上"], ["50000000", "5 千萬以上"], ["100000000", "1 億以上"]] },
 } as const
 
 export type SettingKey = keyof typeof SETTINGS

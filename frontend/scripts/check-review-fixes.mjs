@@ -72,13 +72,13 @@ const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 for (const failure of [() => Promise.resolve({ ok: false }), () => Promise.reject(new Error("offline"))]) {
   let requests = 0
-  const h = harness("components/screening-view.tsx", { fetch: () => ++requests === 1 ? failure() : Promise.resolve({ ok: true, json: async () => ({ results: [], allocation: [], market_environment: "多頭", updated_at: "2026-10-21" }) }) })
-  h.render("ScreeningView")
+  const h = harness("components/screening-sample.tsx", { window: { location: { hash: "" } }, fetch: () => ++requests === 1 ? failure() : Promise.resolve({ ok: true, json: async () => ({ results: [], allocation: [], market_environment: "多頭", updated_at: "2026-10-21" }) }) })
+  h.render("ScreeningSample")
   await settle()
-  let tree = h.render("ScreeningView")
+  let tree = h.render("ScreeningSample")
   assert(nodes(tree).some((node) => node.props?.role === "alert"), "screening failure is visible")
   await nodes(tree).find((node) => node.props?.onClick && node.props?.disabled === false).props.onClick()
-  tree = h.render("ScreeningView")
+  tree = h.render("ScreeningSample")
   assert(!nodes(tree).some((node) => node.props?.role === "alert"), "screening retry recovers")
 }
 
@@ -179,7 +179,7 @@ chartArea.onPointerMoveCapture({ clientX: 90, buttons: 1 })
 assert.equal(requested, 2, "zooming out and dragging at the left edge each load once")
 const { readSettings } = harness("lib/settings.ts").exports
 const saved = { "setting-home": "watchlist", "setting-tab": "//evil.example", "setting-interval": "1wk" }
-assert.deepEqual({ ...readSettings((name) => saved[name]) }, { home: "watchlist", text: "standard", tab: "intraday", interval: "1wk" },
+assert.deepEqual({ ...readSettings((name) => saved[name]) }, { home: "watchlist", text: "standard", tab: "intraday", interval: "1wk", turnover: "0" },
   "saved settings apply; unknown or missing values fall back to defaults")
 
 let stored = '["2330"]'
@@ -188,5 +188,23 @@ assert.deepEqual({ ...lists.importWatchlist("\uFEFF2330 台積電\r\n0050,00631l
 assert.equal(stored, '["2330","0050","00631L","2887Z1"]', "import adds new tickers and keeps existing ones")
 assert.deepEqual({ ...lists.importWatchlist("no codes") }, { found: 0, added: 0 })
 
-console.log("PASS: settings, watchlist import, screening failure/retry, storage read/write failures, quote refresh, search label, chart range")
+const { buildCandidates, selectCandidates } = harness("lib/candidates.ts").exports
+const tech = (ticker, turnover, rsi) => ({ ticker, name: ticker, industry: "半導體業", turnover, rsi, close: 1, volume_ratio: 2, score: 90, patterns: [] })
+const fund = (ticker, roe) => ({ ticker, name: ticker, industry: "食品工業", roe, revenue_yoy: [1, 2, 3], f_score: [6, 8], period: "2026-09-30", revenue_month: "2026-11", technical: false })
+const merged = buildCandidates(
+  { passed: [tech("1101", 5e7, null), tech("2330", 9e9, 60), tech("2317", 2e9, 50)] },
+  { passed: [fund("2330", 30), fund("1210", 40)], statuses: { 1101: "failed" } },
+  { stocks: { 2330: [{ id: "a", positive: true, label: "" }], 2317: [{ id: "b", positive: false, label: "" }] } })
+const base = { view: "technical", query: "", industry: "", chipOnly: false, minTurnover: 0, sort: "turnover", desc: true }
+const pick = (change) => Array.from(selectCandidates(merged, { ...base, ...change }), (stock) => stock.ticker).join()
+assert.equal(pick({}), "2330,2317,1101")
+assert.equal(pick({ view: "both" }), "2330", "both needs technical and fundamental")
+assert.equal(pick({ view: "fundamental", sort: "roe", minTurnover: 1e8 }), "1210,2330", "turnover limit does not hide stocks without a quote")
+assert.equal(pick({ minTurnover: 1e8 }), "2330,2317")
+assert.equal(pick({ chipOnly: true }), "2330", "margin warnings are not institutional buying")
+assert.equal(pick({ sort: "rsi", desc: false }), "2317,2330,1101", "missing values stay last in either direction")
+assert.equal(pick({ query: "23", industry: "半導體業" }), "2330,2317")
+assert.equal(merged.find((stock) => stock.ticker === "1101").fundamental, "failed")
+
+console.log("PASS: candidate list, settings, watchlist import, screening failure/retry, storage read/write failures, quote refresh, search label, chart range")
 
