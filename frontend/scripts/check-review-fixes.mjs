@@ -161,6 +161,21 @@ chart.slots[0].current = {}
 chart.render("KlineChart", { ...props, candles: [...props.candles] })
 charts[0].scale.range = { from: 12, to: 40 }
 chart.render("KlineChart", { ...props, candles: [...props.candles] })
-assert.deepEqual(charts[1].scale.range, { from: 12, to: 40 }, "background refresh preserves visible chart range")
+assert.deepEqual({ ...charts[1].scale.range }, { from: 12, to: 40 }, "background refresh preserves visible chart range")
+const older = Array.from({ length: 5 }, (_, i) => ({ time: `2026-10-1${i}`, high: 2, low: 1 }))
+let requested = 0
+const chartArea = nodes(chart.render("KlineChart", { ...props, candles: [...older, ...props.candles], onReachStart: () => requested++ }))
+  .find((node) => node.props?.onWheelCapture).props
+assert.deepEqual({ ...charts[2].scale.range }, { from: 17, to: 45 }, "older bars keep the view on the same dates")
+chartArea.onWheelCapture({ deltaX: 0, deltaY: 1 })
+assert.equal(requested, 0, "away from the left edge nothing is loaded")
+charts[2].scale.range = { from: 0, to: 45 }
+chartArea.onWheelCapture({ deltaX: 0, deltaY: -1 })
+assert.equal(requested, 0, "zooming in does not load")
+chartArea.onWheelCapture({ deltaX: 0, deltaY: 1 })
+chartArea.onPointerDownCapture({ clientX: 0 })
+chartArea.onPointerMoveCapture({ clientX: 50, buttons: 1 })
+chartArea.onPointerMoveCapture({ clientX: 90, buttons: 1 })
+assert.equal(requested, 2, "zooming out and dragging at the left edge each load once")
 console.log("PASS: screening failure/retry, storage read/write failures, quote refresh, search label, chart range")
 

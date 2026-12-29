@@ -75,8 +75,7 @@ def _check_official(report: dict, official: dict | None, rows: list[dict], end: 
         report["freshness"] = "at_least_official_period"
     if "period_amounts" in official:
         if monthly:
-            rows = [{"date": date(row["revenue_year"], row["revenue_month"], 1).isoformat(), "type": "revenue",
-                     "value": row["revenue"]} for row in rows]
+            rows = _revenue_rows(rows)
         for day, amounts in official["period_amounts"].items():
             _compare(report, summary, official, day, amounts, [day], rows)
         return
@@ -86,6 +85,23 @@ def _check_official(report: dict, official: dict | None, rows: list[dict], end: 
     if official["basis"] == "year_to_date":
         quarters = [f"{period[:4]}-{day}" for day in ("03-31", "06-30", "09-30", "12-31") if f"{period[:4]}-{day}" <= period]
     _compare(report, summary, official, period, official["amounts"], quarters, rows)
+
+
+def _revenue_rows(rows: list[dict]) -> list[dict]:
+    return [{"date": date(row["revenue_year"], row["revenue_month"], 1).isoformat(), "type": "revenue",
+             "value": row["revenue"]} for row in rows]
+
+
+def _check_months(report: dict, months: dict | None, rows: list[dict]) -> None:
+    """交易所整批只含當月、上月、去年同月；年增率用到的其餘月份拿每日同步的官方彙總表核對。"""
+    if not months:
+        return
+    summary = report["months_check"] = {"status": "not_compared"}
+    compared = {check["period"] for check in report["checks"]}
+    rows = _revenue_rows(rows)
+    for day, amounts in months["period_amounts"].items():
+        if day not in compared:
+            _compare(report, summary, months, day, amounts, [day], rows)
 
 
 def _compare(report: dict, summary: dict, official: dict, period: str, amounts: dict, days: list[str], rows: list[dict]) -> None:
@@ -238,6 +254,7 @@ def assess_fundamentals(raw: dict) -> dict:
 
         if "official_latest" in raw:
             _check_official(report, raw["official_latest"], rows, end)
+        _check_months(report, raw.get("official_months"), rows)
         _check_annual(report, raw.get("official_annual"), rows, end)
         _check_uploads(report, raw.get("upload_dates", {}), end)
 

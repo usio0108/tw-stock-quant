@@ -7,7 +7,6 @@
 | 分析師目標價與人數（S05 剩餘部分） | 2026-12-28：2330 目標價 3,422.71 元、35 位 | 現行 Yahoo `.info`；沒有找到免費官方替代來源 | 預測期間、樣本及更新日無法得知，只供參考，不可用於選股。 |
 | 半年報公司與歷史期間核對（S10、S11 剩餘部分） | 7812 的 FinMind 資料有 2026 Q3、缺 Q1，結果為 `not_compared`。 | 交易所整批資料只有最新一期 | 半年申報公司缺單季，不能相加核對。過去各期要靠 S15 的 MOPS 單家查詢。 |
 | 季中現金流量與自由現金流（S12 剩餘部分） | 1101 前三季 2026／2025：17,234,670,000／18,912,998,000 元 | 同一 MOPS 入口把 SSEASON 改為 1～3 | 目前只核對年報的全年營業現金流，季中累計不核對，現有計算也沒用到。資本支出與自由現金流尚未計算。非曆年制公司不支援。沒有子公司、只編個別報表的公司（例如 2816）查不到合併年報，不能核對。 |
-| 較早月份的營收核對（S13 剩餘部分） | 近三個月年增率用到 6 個月份，官方整批只含當月、上月、去年同月。 | `monthly_revenue` 表（已可回補歷史月份） | 其餘三個月份沒有自動核對。實際公告日見 S17。 |
 | 年報長債的缺口（S15 剩餘部分） | 2025 年報抽 18 家，16 家可自動取得兩個年度的長債。6488 的租賃併在「其他非流動負債」（附註為 649,360 千元），1409 用另一個租賃標籤。 | [官方年報解析](../backend/data_service/sources/official.py) | 租賃沒有單獨列示時維持未知，要讀附註才能補。異業、金融業與只編個別報表的公司不支援。 |
 | 開始記錄前的月營收公布日（S17 剩餘部分） | 2026-12-01 至 12-14 標題含營收字樣的重大訊息只有 40 家，其他公司沒有另發公告。 | 有發重大訊息的公司可用 `announcements_sync --from` 回補。其餘未找到免費來源。 | 沒有證據的月份公布日留空。出表日、[FinMind 入庫日](https://finmind.github.io/tutor/TaiwanMarket/Fundamental/) 及 [FinLab 預設月營收索引](https://studio.finlab.finance/docs/reference/data) 均不代表實際公告日。 |
 | 已下市櫃公司的歷史公告（S19 剩餘部分） | MOPS 2016 年 3 月營收彙總頁共 1,613 家，沒有任何一家是之後才下市櫃的。 | 尚未找到免費來源。可用 `daily_prices_raw` 的歷史日行情回推當時有哪些公司。 | 目前的完整性檢查以現有清單為準，缺了已下市櫃公司也看不出來。直接回測會有存活者偏差。[公司新聞追蹤](../backend/data_service/sources/announcements.py#L249)及[來源驗證](../backend/screening/fundamental_quality.py#L62)仍限台積電、友達、環球晶、群創。 |
@@ -63,12 +62,6 @@
 |---|---|---|---|
 | `/api/screening` | [示範資料](../frontend/src/lib/mock-data.ts#L102) 固定台積電 92 分，進場 2,480～2,520、停損 2,350。 | [路由](../frontend/src/app/api/screening/route.ts) 直接回傳常數。現行技術評分為 5 分的倍數，基本面另有研究條件。 | [架構規劃](../ARCHITECTURE.md#L147) 列有停損候選規則，尚未定義綜合分數、進場區間及配置。已決定（尚未實作）先分列技術、基本面和籌碼，未定欄位留空，待策略驗證再整合。 |
 
-## 已複查問題
-
-| ID／優先 | 證據位置、觸發條件 | 影響與最小處理方向 | 確定程度 |
-|---|---|---|---|
-| R10／P2 長歷史分頁載入（剩餘部分） | 指標已改用完整歷史計算、只傳顯示區間，傳輸上限也提高到 16 MiB。 | 日線選單最長 1 年，全部只供月線，目前不會超限。 | 向左捲動時自動載入更早資料尚未實作，現在要改選較長區間。 |
-
 ## 審查範圍與研究依賴
 
 | 範圍 | 審查內容及界線 |
@@ -83,37 +76,3 @@
 | 資料／入口 | 欄位與運算 | 使用位置／程式證據 | 待核實／尚未存在 |
 |---|---|---|---|
 | 計畫與研究依賴 | FRED DGS10／fredapi、pytrends、Telegram、APScheduler、Alphalens、回測／最佳化套件 | [架構規劃](../ARCHITECTURE.md#L285)、[研究依賴](../pyproject.toml#L18) | 安裝或寫入藍圖不等於已串接；本次來源程式搜尋未見實作，不列為現有抓取來源 |
-
-## 程式精簡候選（未刪除）
-
-| 排序／標籤 | 可刪／縮小的具體位置 | 證據、替代與影響 | 確定程度 |
-|---|---|---|---|
-| 1 `delete` | [ui/chart.tsx:273](../frontend/src/components/ui/chart.tsx#L273) 的ChartLegend／ChartLegendContent及exports | 全frontend/src只有定義／exports；screening-view只用ChartContainer/Tooltip/TooltipContent。可刪約56行的unused圖例段及exports；保留tooltip共用getPayloadConfigFromPayload | 靜態無呼叫；不刪整個chart或recharts，圓餅仍用 |
-| 2 `delete` | [ui/progress.tsx:54](../frontend/src/components/ui/progress.tsx#L54) ProgressLabel/ProgressValue | 全src無外部引用；screening只用Progress，刪兩個未用wrapper約22行及exports即可；Track/Indicator仍被內部使用 | 靜態無呼叫 |
-| 3 `delete` | [ui/toggle.tsx:30](../frontend/src/components/ui/toggle.tsx#L30) 的Toggle wrapper | ToggleGroup直接用Base UI Toggle，只引用此檔toggleVariants；可刪wrapper約14行及對應unused import/export，**保留variants** | 靜態無呼叫；不可整檔刪除 |
-| 4 `delete` | [main.py:1](../main.py#L1) 的Hello from stock-analysis入口（6行） | Docker／dev／文件啟動均使用backend.data_service.main或Next；沒有專案功能呼叫。替代：無 | 靜態未見使用；手動跑根main的外部習慣未知 |
-| 5 `shrink` | stock-analysis-view.tsx:57、watchlist-view.tsx:16的同形fmtChange | 完全相同的漲跌字串格式；若已因格式變更同時維護兩份，可放既有utils.ts。當下不需另建formatter服務 | 已確認重複；小函式共用收益低，非必改 |
-| 6 `yagni` | pyproject.toml:18 research與:42 default-groups | research套件在目前backend／frontend來源沒有執行呼叫，多數是未來藍圖；先前 uv run因research→backtesting→bokeh下載而先失敗。日常啟動可考慮明確選group，**不因未接功能就刪研究工具** | 靜態使用關係＋先前下載失敗；不知使用者repo外研究方式，未建議刪依賴 |
-## 先前清理與驗證紀錄
-
-以下為早期審查紀錄。2026-12-28 使用專案既有虛擬環境執行 `.venv/Scripts/python.exe -m pytest -q`，165 項通過、4 項警告。已決定的改動仍待實作。
-
-| 8 `shrink` | docs/ARCHITECTURE.md:3、:29及末段的Archify圖連結／產物說明 | 本次刪圖後會失效；文件還有現行架構說明，**保留整份**，於本報告列出殘留引用。依本次只新增盤點文件的範圍，未順手改舊文件 | 已確認；不是可確定由Archify生成的文件 |
-
-| 刪除檔案（相對共同父目錄） | 明確歸屬證據 | 刪除前bytes |
-|---|---|---:|
-| candidate.json | schema_version=1、diagram_type=architecture；meta.title台股分析系統、repository.url=neilyonglu/tw-stock-quant，output指同目錄HTML，sources指向本專案程式 | 5700 |
-| tw-stock-quant.html | delivery/finalize/browser-check三份收據的同一路徑、SHA及大小均指向此互動架構圖；實際檔案SHA與收據一致 | 822308 |
-| tw-stock-quant.delivery.json | command=deliver/type=architecture，receiptId=`6a877081-c7e3-4d81-af3e-26277b870b2b`，明列candidate及HTML | 646 |
-| tw-stock-quant.finalize.json | command=finalize，stages.command明列`.agents/skills/archify/bin/archify.mjs deliver architecture`與上述input/output及repo-root | 36193 |
-| tw-stock-quant.finalize-summary.json | command=finalize，specification/artifact SHA，evidence明列finalize與browser-check收據 | 1627 |
-| tw-stock-quant.browser-check.json | command=browser-check、evidenceKind=automated-browser、deliveryReceiptId與delivery一致，artifact SHA指同HTML | 22098 |
-
-| 命令／方法 | 本次實際結果 | 可以證明／不能證明 |
-|---|---|---|
-| `uv run pytest` | **未進入測試**，exit1；uv預設cache下sdists-v9/.git存取被拒(os error5) | 不是測試失敗，也不是測試通過 |
-| PowerShell設`$env:UV_CACHE_DIR=Join-Path (Get-Location) '.uv-cache'`後`uv run pytest` | **仍未進入測試**，exit1；建立.venv後，research/backtesting的bokeh==3.9.1輪子下載遭網路限制(os error10013) | 不改pyproject／測試、不降低原驗證標準；需可存取既有cache或依賴下載後重跑指定命令 |
-| Node stdin離線時間斷言 | exit0：Date.UTC建立09:00，轉Asia/Taipei得17:00 | 舊版 R01 紀錄，現行格式化已修正；沒有執行完整UI |
-| `uv run --no-sync python -`離線分時假來源 | exit0：stdlib MagicMock替代yfinance history，執行真fetch_intraday，daily=[99,100]、當日分鐘101，斷言prev_close==99 | 舊版 R02 紀錄，現行取值已修正；不聲稱實際Yahoo今日發生同狀態 |
-| `uv run --no-sync python -`離線品質評估 | exit0：唯讀AST擷取現有test_fundamental_screening.sample；只繞過未安裝的指標套件初始化，執行真品質／基本面模組；加入公告source_error後EPS仍True，passed仍None | 證明R04；未安裝pandas/TA-Lib，沒有執行完整指標套件或pytest |
-| 檔案／來源掃描、SHA核對、最終git差異 | 六個產物的身份先驗證才刪除；最終確認只有本文件及六項刪除屬worker差異 | 沒有stage、commit、push、改branch或git metadata；原有技能stage保留；獨立verifier仍須驗收 |

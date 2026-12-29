@@ -10,6 +10,7 @@ import {
   ColorType,
   CrosshairMode,
   LineStyle,
+  type IChartApi,
   type LogicalRange,
 } from "lightweight-charts"
 import type { Candle, VolumeBar, TimeValue, MacdPayload } from "@/lib/types"
@@ -36,6 +37,8 @@ interface KlineChartProps {
   macd: MacdPayload
   kd: { k: TimeValue[]; d: TimeValue[] }
   atr14: TimeValue[]
+  onReachStart?: () => void // 已經看到最左邊，還要往左拖或縮小
+  olderStatus?: string
 }
 
 const MAIN_H = 500
@@ -49,9 +52,17 @@ function trendArrow(series: TimeValue[]): string {
   return last >= prev ? "↑" : "↓"
 }
 
-export function KlineChart({ candles, volume, sma20, sma60, volumeSma5, volumeSma10, rsi, macd, kd, atr14 }: KlineChartProps) {
+export function KlineChart({ candles, volume, sma20, sma60, volumeSma5, volumeSma10, rsi, macd, kd, atr14, onReachStart, olderStatus }: KlineChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const visibleRangeRef = useRef<LogicalRange | null>(null)
+  const firstTimeRef = useRef<Candle["time"] | null>(null)
+  const chartRef = useRef<IChartApi | null>(null)
+  const dragXRef = useRef<number | null>(null)
+
+  function requestOlder() {
+    const range = chartRef.current?.timeScale().getVisibleLogicalRange()
+    if (range && range.from < 1) onReachStart?.()
+  }
 
   const legend = useMemo(() => {
     const sma20Last = sma20[sma20.length - 1]?.value
@@ -239,9 +250,15 @@ export function KlineChart({ candles, volume, sma20, sma60, volumeSma5, volumeSm
     // 縮到最小（最多資料）時，畫面兩側還是要有資料，不能拉出空白
     const disposeZoomBound = boundChartZoom(chart, containerRef.current, candles.length)
 
-    if (visibleRangeRef.current) chart.timeScale().setVisibleLogicalRange(visibleRangeRef.current)
+    // 前面補了更舊的 K 棒時，編號整批後移，畫面要跟著移才會停在原處
+    const shift = Math.max(0, candles.findIndex((candle) => candle.time === firstTimeRef.current))
+    const range = visibleRangeRef.current
+    if (range) chart.timeScale().setVisibleLogicalRange({ from: range.from + shift, to: range.to + shift } as LogicalRange)
+    firstTimeRef.current = candles[0].time
+    chartRef.current = chart
 
     return () => {
+      chartRef.current = null
       visibleRangeRef.current = chart.timeScale().getVisibleLogicalRange()
       disposeZoomBound()
       chart.remove()
@@ -258,7 +275,21 @@ export function KlineChart({ candles, volume, sma20, sma60, volumeSma5, volumeSm
           {legend.sma60 && <span style={{ color: MA_LONG }}>{legend.sma60}</span>}
         </div>
       )}
-      <div ref={containerRef} style={{ height: MAIN_H + SUB_H * 5 }} />
+      {olderStatus && (
+        <p role="status" className="absolute top-7 left-3 z-10 text-xs text-zinc-300 pointer-events-none">{olderStatus}</p>
+      )}
+      <div
+        ref={containerRef}
+        style={{ height: MAIN_H + SUB_H * 5 }}
+        onWheelCapture={(e) => { if (e.deltaY > 0 || e.deltaX < 0) requestOlder() }}
+        onPointerDownCapture={(e) => { dragXRef.current = e.clientX }}
+        onPointerUpCapture={() => { dragXRef.current = null }}
+        onPointerMoveCapture={(e) => {
+          if (dragXRef.current == null || e.buttons === 0 || e.clientX - dragXRef.current < 40) return
+          dragXRef.current = null // 一次拖曳只要一批
+          requestOlder()
+        }}
+      />
       </div>
     </div>
   )

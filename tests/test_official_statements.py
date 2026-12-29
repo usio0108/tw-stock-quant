@@ -181,6 +181,27 @@ def test_restated_last_year_blocks_growth_rule():
     assert growth["status"] == "needs_review" and growth["condition_met"] is None
 
 
+def test_earlier_months_are_checked_against_the_synced_table():
+    official = {"period": "2026-11-01", "as_of": "2026-12-17", "basis": "monthly", "source_url": "https://x",
+                "period_amounts": {"2026-11-01": {"revenue": 100_000}}}
+    full = {"2025-09": 80_000, "2025-10": 80_000}
+
+    def growth(restated):
+        months = {"basis": "monthly", "source_url": "https://y", "period_amounts": {
+            "2026-11-01": {"revenue": 1}, "2025-09-01": {"revenue": restated}, "2025-10-01": {"revenue": None}}}
+        data = {**revenue(official, **full), "official_months": months}
+        report = assess_fundamentals(data)
+        # 整批已核對的 11 月不重複比，沒有官方值的月份略過
+        assert [c["period"] for c in report["checks"]] == ["2026-11-01", "2025-09-01"]
+        rules = evaluate_fundamental({"monthly_revenue": data}, industry="金融保險業")["rules"]
+        return report["months_check"]["status"], next(r for r in rules if r["id"] == "revenue_yoy_three_months")
+
+    status, rule = growth(80_000)
+    assert status == "matched" and rule["condition_met"] is True
+    status, rule = growth(70_000)
+    assert status == rule["status"] == "needs_review" and rule["condition_met"] is None
+
+
 ANNUAL = {"period": "2025-12-31", "as_of": "2026-03-31", "basis": "annual_filing", "source_url": "https://x"}
 YEARS = [f"{year}-{day}" for year in (2024, 2025) for day in ("03-31", "06-30", "09-30", "12-31")]
 

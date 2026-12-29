@@ -70,7 +70,7 @@ tw-stock-quant/
   亦不替換 `/api/screening` 的示範合約。見 [技術篩選](docs/reference/technical-screening.md)。
 - **基本面研究** 🟡：中台 `/stocks/{ticker}/fundamentals` 依類型取 FinMind 三張財報、月營收與股利
   （1800 秒記憶體快取，不另存 SQLite）；損益表與資產負債表另附交易所整批的最新一期（`official_statements.py`）與最近年報的兩個年度（`official.py`）、
-  月營收另附當月、上月、去年同月，現金流量表另附最近年報的全年營業現金流（`official.py`）供自動核對；`backend.api.screen_fundamental` 組合
+  月營收另附當月、上月、去年同月，以及 `monthly_revenue` 表的近三個月與各自去年同月，現金流量表另附最近年報的全年營業現金流（`official.py`）供自動核對；`backend.api.screen_fundamental` 組合
   `indicators/fundamental.py` 與 `screening/fundamental.py`；`check_fundamentals` 依
   `data/fundamental_references.json` 回品質摘要；`backend/data/fundamental_supplements.json`
   保存官方財報人工核對補充。整體 passed 保持 null，尚無已驗證候選名單。
@@ -202,7 +202,7 @@ scorer.py（四層加權評分）
 | `daily_prices_adjusted`（ticker, trade_date, open／high／low／close_cents, volume_shares） | ✅ | Fugle 還原日 K，有人看該股時才抓（`sources/adjusted.py`）；同一檔永遠只有單一還原基準，除權息後整檔替換。日／週／月 K 與指標都讀這張，最早 2008-01 |
 | `adjusted_history`（ticker, covered_from, fetched_at） | ✅ | 每檔已抓到多早、上次核對尾端的時間（10 分鐘內不重查） |
 | `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | ✅ | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日補最近 14 天；歷史可用 `--from` 回補標題 |
-| `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at） | ✅ | 上市櫃月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最近 3 個月 |
+| `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at, prior_year_revenue） | ✅ | 上市櫃月營收、官方表列的去年當月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最近 3 個月 |
 | `report_uploads`（ticker, period, kind, filename, note, uploaded_at, fetched_at） | ✅ | 財報電子檔上傳時間，看個股時抓（`sources/report_uploads.py`），全市場用 `backend/data/report_uploads_sync.py` 手動回補；缺漏用 `backend/data/completeness.py` 查 |
 | `securities-sync` 服務（`backend/data/securities_sync.py`） | ✅ | docker-compose 內於啟動時與每天台北 02:00 同步；任一市場抓取或解析失敗、某市場零股票列、或單市場將下架超過 5% 皆整批中止 |
 | 記憶體 TTL 快取（`cache.py`） | ✅ | 五檔／分時／指數 30 秒、K 線 60 秒、基本面 1800 秒 |

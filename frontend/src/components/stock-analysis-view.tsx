@@ -51,6 +51,9 @@ const INTERVALS = [
   { label: "月", value: "1mo", periods: MONTH_PERIODS, defaultPeriod: "10y" },
 ] as const
 
+// 日／週／月 K 往左看到底時，依序改要更長的區間
+const HISTORY_PERIODS = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"]
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function StockAnalysisView({ initialTicker }: { initialTicker: string }) {
@@ -60,6 +63,9 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
   const [saveError, setSaveError] = useState(false)
   const [interval, setIntervalValue] = useState<(typeof INTERVALS)[number]["value"]>("1d")
   const [period, setPeriod] = useState("6mo")
+  const [loadedPeriod, setLoadedPeriod] = useState("6mo") // 往左載入後會比選的區間長
+  const [olderState, setOlderState] = useState<"idle" | "loading" | "failed">("idle")
+  const loadingOlderRef = useRef(false)
   const [data, setData] = useState<StockData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -82,6 +88,8 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
 
     if (!silent) {
       setLoading(true)
+      setLoadedPeriod(p)
+      setOlderState("idle")
       // 換代碼/週期時立刻清掉舊資料——不然轉圈的當下，標題列還會顯示上一支股票的
       // 名稱/價格，看起來像新代碼查到了舊資料。背景靜默刷新（silent）不清，避免每次
       // 自動刷新都閃一下。
@@ -100,17 +108,19 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
         setStaleAdjust(json.stale_adjust === true)
         setData(null)
         setError(json.error ?? "Unknown error")
-        return
+        return false
       }
       setData(json)
       setError(null)
       setStaleAdjust(false)
       setRefreshFailed(false)
       setLastUpdated(new Date())
+      return true
     } catch (e: unknown) {
-      if (e instanceof Error && e.name === "AbortError") return
+      if (e instanceof Error && e.name === "AbortError") return null
       if (silent) setRefreshFailed(true)
       else setError(e instanceof Error ? e.message : "Failed to load data")
+      return false
     } finally {
       if (!silent) setLoading(false)
     }
@@ -120,11 +130,23 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
     fetchData(activeTicker, period, interval)
   }, [activeTicker, period, interval, fetchData])
 
+  async function loadOlder() {
+    const next = interval.endsWith("m") ? undefined : HISTORY_PERIODS[HISTORY_PERIODS.indexOf(loadedPeriod) + 1]
+    if (!next || loadingOlderRef.current) return
+    loadingOlderRef.current = true
+    setOlderState("loading")
+    const loaded = await fetchData(activeTicker, next, interval, true)
+    loadingOlderRef.current = false
+    if (loaded == null) return // 已換股票或區間
+    if (loaded) setLoadedPeriod(next)
+    setOlderState(loaded ? "idle" : "failed")
+  }
+
   // 定期背景刷新：分頁在背景時暫停，切回前景立刻補刷一次
   useEffect(() => {
     function tick() {
-      if (document.hidden) return
-      fetchData(activeTicker, period, interval, true)
+      if (document.hidden || loadingOlderRef.current) return // 不打斷正在載入的歷史
+      fetchData(activeTicker, loadedPeriod, interval, true)
     }
     const timer = setInterval(tick, refreshMs)
     function onVisible() {
@@ -135,7 +157,7 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
       clearInterval(timer)
       document.removeEventListener("visibilitychange", onVisible)
     }
-  }, [activeTicker, period, interval, refreshMs, fetchData])
+  }, [activeTicker, loadedPeriod, interval, refreshMs, fetchData])
 
   function handleIntervalChange(value: string) {
     const iv = INTERVALS.find((i) => i.value === value)
@@ -306,6 +328,7 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
         <div className="p-4">
           <p className="mb-3 text-xs leading-relaxed text-zinc-400" aria-live="polite">
             目前：{activeInterval.label} K，每根代表 {barUnit}。指標期數以 K 棒計算，SMA20 就是 20 根，不一定是 20 日。
+            {"periods" in activeInterval && " 在 K 線圖最左邊繼續往左看（拖曳或滾輪縮小），會載入更早的資料。"}
             {data && ` 本次顯示 ${data.candles.length} 根；資料不足或無有效數值時顯示「—」。`}
             {latest?.bar_change != null && ` 最後一根比前一根 ${formatChange(latest.bar_change, latest.bar_change_pct)}。`}
           </p>
@@ -350,6 +373,8 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
                   macd={data.macd}
                   kd={data.kd}
                   atr14={data.atr14}
+                  onReachStart={loadOlder}
+                  olderStatus={olderState === "loading" ? "載入更早的資料…" : olderState === "failed" ? "更早的資料載入失敗，再往左拖一次重試" : undefined}
                 />
               )}
             </TabsContent>
