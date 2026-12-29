@@ -30,6 +30,7 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | GET | `/market/futures` | 台指期近月收盤、價差、外資未平倉 | 30 分鐘 |
 | GET | `/market/rankings` | 類股、成交值、漲跌幅排行 | 30 分鐘 |
 | GET | `/market/news` | 中央社財經新聞 | 10 分鐘 |
+| GET | `/screening/technical` | 最近一次全市場技術掃描，讀 market.db；`as_of: null` 代表還沒掃描過 | 不快取 |
 | GET | `/stocks/{ticker}/chip` | 近 5 日法人、融資融券、千張大戶 | 30 分鐘 |
 | GET | `/stocks/{ticker}/news` | 最近 3 天媒體新聞 | 30 分鐘 |
 
@@ -115,6 +116,7 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 
 中台**只做抓取 + 快取**，不算任何技術指標或評分。SMA/RSI/MACD、K 線型態辨識、選股評分、
 投組優化這些「計算」都是後端的工作——跟中台要 raw candles，自己算完再回傳給前端。
+唯一例外是 `/screening/technical`：計算在排程的 `backend.screening.scan` 完成，這裡只讀出存好的結果。
 
 錯誤一律回傳標準 HTTP 狀態碼（例如 Fugle 失敗或未設金鑰是 503，查無資料是 404 + `{"detail": "..."}`），不是 200 + `{"error": ...}`。
 

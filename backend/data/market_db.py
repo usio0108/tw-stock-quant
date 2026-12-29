@@ -104,6 +104,20 @@ CREATE TABLE IF NOT EXISTS report_uploads (
     PRIMARY KEY(ticker, filename, uploaded_at)
 );
 
+-- 最近一次全市場技術掃描（只留一次，每次整表替換）；rules 是各規則得分與讀值的 JSON
+CREATE TABLE IF NOT EXISTS technical_scan (
+    ticker        TEXT PRIMARY KEY,
+    as_of         TEXT NOT NULL,
+    status        TEXT NOT NULL,
+    passed        INTEGER,
+    score         INTEGER,
+    close_cents   INTEGER,
+    volume_shares INTEGER,
+    rules         TEXT NOT NULL,
+    reason        TEXT,
+    scanned_at    TEXT NOT NULL
+);
+
 -- Fugle 還原日行情；同一 ticker 永遠只有單一還原基準（除權息時整檔替換）
 CREATE TABLE IF NOT EXISTS daily_prices_adjusted (
     ticker        TEXT NOT NULL,

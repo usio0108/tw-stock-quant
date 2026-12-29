@@ -2,7 +2,7 @@
 
 [繁體中文](README.zh-TW.md) | English
 
-A personal quantitative research dashboard for the Taiwan stock market (TWSE/TPEX). It provides market data, technical indicators, single-stock research calculations, and data-quality checks. Full-market screening, portfolio optimization, scheduling, and Telegram notifications remain planned.
+A personal quantitative research dashboard for the Taiwan stock market (TWSE/TPEX). It provides market data, technical indicators, single-stock research calculations, and data-quality checks. A daily scan applies the technical rules to every listed common stock. Multi-factor screening, portfolio optimization, and Telegram notifications remain planned.
 
 > **Disclaimer**: For personal learning and research only. Not investment advice.
 
@@ -14,8 +14,8 @@ A personal quantitative research dashboard for the Taiwan stock market (TWSE/TPE
 |--------|------------|
 | Connected | Single-stock candles and technical indicators, watchlists, search, market indices, breadth, institutional flows, futures, rankings, chip data and news |
 | Research calculations | Single-stock technical rules and scores; EPS, TTM ROE, revenue YoY, and F-score with quality limits. Reviewed annual supplements cover four stocks; verified screening pass remains unknown. |
-| Sample UI | Weekly screening results and portfolio allocation |
-| Planned | Full-market and multi-factor screening, chip analysis, portfolio optimization, Friday scheduling, and Telegram notifications |
+| Sample UI | Weekly multi-factor picks and portfolio allocation (the full-market technical scan above them is real) |
+| Planned | Multi-factor screening, chip analysis, portfolio optimization, Friday scheduling, and Telegram notifications |
 | Separate branch | Strategy backtesting contributed by a teammate, pending integration |
 
 Installed research libraries such as `backtesting.py`, `pyportfolioopt`, and TA-Lib provide tools. Their presence does not mean every indicator or workflow is connected to the dashboard.

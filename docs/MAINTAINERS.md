@@ -112,6 +112,12 @@ market.db 是永久資料，和 `cache.db` 一樣放在 `stock-data` volume，�
 docker compose exec -T securities-sync python -m backend.data.daily_prices_sync --from 2025-12-28 --to 2026-12-14
 ```
 
+接著更新全市場還原日 K（`backend.data.adjusted_prices_sync`）並做技術掃描（`backend.screening.scan`）。一檔一次 Fugle 請求，全市場約 50 分鐘，需要 `FUGLE_API_KEY`；當天更新過的會略過，中斷後重跑即可續做。有最新資料的股票不到一半時，掃描會保留上次結果。手動執行：
+
+```bash
+docker compose exec -T securities-sync sh -c "python -m backend.data.adjusted_prices_sync; python -m backend.screening.scan"
+```
+
 重大訊息同理，把模組換成 `backend.data.announcements_sync`；每天約 4 秒，回補一年約 20 至 30 分鐘，而且只有標題。
 
 月營收用 `python -m backend.data.monthly_revenue_sync --from YYYY-MM`，一個月份約 15 秒。回補只有數值，沒有公布日。

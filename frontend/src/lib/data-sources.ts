@@ -61,7 +61,7 @@ export const DATA_SECTIONS: DataSection[] = [
         unit: "指數點；漲跌為點數與 %",
         update: `${TTL_30S}；頁面每 30 秒背景刷新，分頁在背景時暫停`,
         caveats: [
-          "卡片下方標示來源的報價時間；盤中是當下點位，收盤後才是官方收盤值。",
+          "卡片右上角標示來源的報價時間；盤中是當下點位，收盤後才是官方收盤值。",
           "抓不到資料或開盤前還沒有點位時顯示「—」，不會用 0 取代。",
         ],
       },
@@ -74,7 +74,7 @@ export const DATA_SECTIONS: DataSection[] = [
         status: "真實",
         unit: "指數點",
         update: `${TTL_30S}`,
-        caveats: ["卡片下方標示來源的報價時間；抓不到資料或開盤前還沒有點位時顯示「—」。"],
+        caveats: ["卡片右上角標示來源的報價時間；抓不到資料或開盤前還沒有點位時顯示「—」。"],
       },
       {
         id: "market-global",
@@ -444,7 +444,7 @@ export const DATA_SECTIONS: DataSection[] = [
       },
       {
         id: "stock-pe",
-        name: "本益比（PE）",
+        name: "本益比 PE",
         where: "個股分析 > 基本面分頁 > 基本資料卡",
         meaning: "股價 ÷ 每股盈餘。例如 PE 20 代表用現在股價買進，約 20 年賺回股價（假設獲利不變）；越低通常越便宜，但要與同業比較。",
         source: "交易所每日公布值（上市 BWIBBU_d、上櫃 peQryDate），EPS 採最近四季",
@@ -455,7 +455,7 @@ export const DATA_SECTIONS: DataSection[] = [
       },
       {
         id: "stock-pb",
-        name: "股價淨值比（PB）",
+        name: "股價淨值比 PB",
         where: "個股分析 > 基本面分頁 > 基本資料卡",
         meaning: "股價 ÷ 每股淨值。PB 小於 1 代表股價低於帳面價值，但可能是因為獲利能力差。",
         source: "交易所每日公布值（上市 BWIBBU_d、上櫃 peQryDate）",
@@ -760,12 +760,27 @@ export const DATA_SECTIONS: DataSection[] = [
     id: "screening",
     title: "每週選股",
     route: "/screening",
-    summary: "整頁都是示範資料。後端已有單股技術篩選與基本面研究（Python／CLI），但尚未接到這個頁面。",
+    summary: "最上方的全市場技術面掃描是真實結果；下方的評分、進場價、停損與配置仍是示範資料。",
     entries: [
+      {
+        id: "screening-technical",
+        name: "全市場技術面掃描",
+        where: "每週選股 > 最上方表格",
+        meaning: "最近一個交易日，四項必要技術條件全部符合的普通股：均線多頭排列、MACD、動能（RSI 或 KD）、量能。",
+        source: "Fugle 還原日 K，存 market.db；規則 technical-v1 由計算層套用",
+        status: "真實",
+        unit: "收盤為元；成交值為億元（收盤價 × 成交股數，近似值）；量比為倍",
+        update: "每天凌晨行情更新完後掃描一次，約 3 點半完成",
+        caveats: [
+          "只看技術條件，沒有基本面與籌碼，也還沒有回測驗證，不是買進建議。",
+          "掛牌未滿 60 天、最近交易日沒有成交或行情沒更新到的股票無法評分，檔數會列在標題下方。",
+          "成交值太小的股票可能不容易買賣。",
+        ],
+      },
       {
         id: "screening-meta",
         name: "頁首資料時間與市場環境",
-        where: "每週選股 > 標題下方",
+        where: "每週選股 > 示範區塊標題下方",
         meaning: "這份清單是什麼時候產生、當時判斷的大盤環境。",
         source: "示範資料 mockScreeningData.updated_at／market_environment（固定值）",
         status: "示範資料",
@@ -784,7 +799,7 @@ export const DATA_SECTIONS: DataSection[] = [
         update: MOCK_UPDATE,
         caveats: [
           "表格可排序與下載 CSV，但內容仍是示範資料。",
-          "單股技術篩選 technical-v1 已在後端以 Python／CLI 實作，沒有接進此頁，也不是已驗證的獲利策略。",
+          "這裡的分數和上方掃描使用的 technical-v1 規則無關。",
         ],
       },
       {

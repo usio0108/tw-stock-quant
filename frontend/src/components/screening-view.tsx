@@ -19,6 +19,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/
 import { Pie, PieChart, Cell } from "recharts"
 import { cn, formatDateTime } from "@/lib/utils"
 import { MockNotice } from "@/components/mock-badge"
+import { TechnicalScanSection } from "@/components/technical-scan"
 import type { ScreeningData, ScreeningResult } from "@/lib/types"
 
 // 台股慣例：紅漲綠跌，多頭（看漲）用紅、空頭（看跌）用綠
@@ -139,11 +140,13 @@ export function ScreeningView() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
+      <TechnicalScanSection />
+      <hr className="border-zinc-800" />
       <MockNotice reason="評分、進場價、停損價與配置比例都是寫死的範例，不是計算結果" />
       {/* 標題列 */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-white">每週選股結果</h1>
+          <h2 className="text-lg font-semibold text-white">每週選股結果</h2>
           {data && (
             <p className="text-xs text-muted-foreground mt-1 flex items-center gap-2">
               資料時間：{formatDateTime(data.updated_at)}

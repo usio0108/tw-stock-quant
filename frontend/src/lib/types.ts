@@ -368,6 +368,27 @@ export interface TickerSearchResult {
 // [mock] 選股評分、進場/停損、投組配置——這些是「計算」的結果，理論上是後端（隊友開發中）
 // 的工作範圍，不是中台該抓的 raw 資料，所以現在整支 mock，等後端做完再換成真資料。
 
+// ─── /api/screening/technical ───────────────────────────────────────────────────
+// [真實] 每天凌晨用 technical-v1 規則掃描全市場普通股的結果
+
+export interface TechnicalScan {
+  as_of: string | null // 評分的交易日；null＝還沒掃描過
+  scanned_at: string | null
+  total: number
+  counts: Partial<Record<string, number>> // 各狀態檔數，evaluated＝有評分
+  passed: {
+    ticker: string
+    name: string
+    industry: string | null
+    score: number
+    close: number
+    turnover: number // 元；收盤價 × 成交股數，近似成交值
+    volume_ratio: number
+    rsi: number | null
+    patterns: string[]
+  }[] // 四項必要條件全部符合，成交值大的在前
+}
+
 export interface ScreeningResult {
   rank: number
   ticker: string
