@@ -5,15 +5,13 @@ import { RotateCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatCard } from "@/components/stat-card"
-import { MarketBanner } from "@/components/market-banner"
 import { MarketIntradaySection } from "@/components/market/intraday-section"
 import { GlobalIndicesRow } from "@/components/market/global-indices-row"
 import { FuturesCard } from "@/components/market/futures-card"
 import { RankingsSection } from "@/components/market/rankings-section"
 import { MarketNewsSection } from "@/components/market/news-section"
-import { MockBadge } from "@/components/mock-badge"
 import type { BusinessCycleLight, IndexQuote, MarketIndicesData, MarketOverviewData } from "@/lib/types"
-import { changeColor, formatDateTime, formatTimeShort } from "@/lib/utils"
+import { changeColor, formatDate, formatTimeShort } from "@/lib/utils"
 
 // 國發會官方景氣對策信號燈的 5 色分級，跟頁面其他地方的「紅漲綠跌」是不同的顏色系統
 // （紅燈＝過熱，不等於「漲」；綠燈＝穩定，不等於「跌」），所以用色點而不是文字顏色，
@@ -31,7 +29,7 @@ function fmtChange(change: number, suffix = "") {
   return `${sign}${change}${suffix}`
 }
 
-const BREADTH_ITEMS: Array<{ key: keyof MarketOverviewData["breadth"]; label: string }> = [
+const BREADTH_ITEMS: Array<{ key: "up" | "down" | "flat" | "limit_up" | "limit_down"; label: string }> = [
   { key: "up", label: "上漲家數" },
   { key: "down", label: "下跌家數" },
   { key: "flat", label: "平盤家數" },
@@ -99,11 +97,7 @@ export function MarketOverviewView() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold text-white">台股市場總覽</h1>
-          {data && (
-            <p className="text-xs text-muted-foreground mt-1">
-              資料時間：{formatDateTime(data.updated_at)}
-            </p>
-          )}
+          <p className="text-xs text-muted-foreground mt-1">指數是即時報價，其餘是盤後資料，各區塊標示自己的資料日期。</p>
         </div>
         <Button
           variant="outline"
@@ -167,29 +161,24 @@ export function MarketOverviewView() {
             />
             <StatCard
               label="景氣燈號"
-              value={data.business_cycle.label}
-              dot={LIGHT_DOT[data.business_cycle.light]}
-              mock
-              mockReason="等國發會資料源接入（data.gov.tw）"
-              hint="國發會每月公布，綠燈代表景氣穩定、藍燈代表景氣轉弱。這是獨立的燈號顏色，跟其他卡片的紅漲綠跌無關"
+              value={data.business_cycle?.label ?? "—"}
+              sub={data.business_cycle ? `${data.business_cycle.score} 分（${formatDate(data.business_cycle.month)}）` : "暫時取不到資料"}
+              dot={data.business_cycle ? LIGHT_DOT[data.business_cycle.light] : undefined}
+              hint="國發會每月公布，紅燈代表景氣過熱、綠燈穩定、藍燈低迷。這是獨立的燈號顏色，跟其他卡片的紅漲綠跌無關"
             />
             <StatCard
               label="USD/TWD"
-              value={data.usdtwd.value.toFixed(2)}
-              sub={fmtChange(data.usdtwd.change)}
-              valueClassName={changeColor(data.usdtwd.change)}
-              mock
-              mockReason="yfinance USDTWD=X 可取得，尚未接上"
-              hint="台幣貶值（數字變大）時，外資較容易撤出台股"
+              value={data.usdtwd?.value.toFixed(3) ?? "—"}
+              sub={data.usdtwd ? fmtChange(data.usdtwd.change) : "暫時取不到資料"}
+              valueClassName={changeColor(data.usdtwd?.change)}
+              hint={`台幣貶值（數字變大）時，外資較容易撤出台股${data.usdtwd ? `（${formatDate(data.usdtwd.date)}）` : ""}`}
             />
             <StatCard
               label="美債 10Y"
-              value={`${data.us10y.value.toFixed(2)}%`}
-              sub={fmtChange(data.us10y.change)}
-              valueClassName={changeColor(data.us10y.change)}
-              mock
-              mockReason="yfinance ^TNX 可取得，尚未接上"
-              hint="殖利率快速走升，會壓抑高本益比成長股的估值"
+              value={data.us10y ? `${data.us10y.value.toFixed(3)}%` : "—"}
+              sub={data.us10y ? fmtChange(data.us10y.change, " 個百分點") : "暫時取不到資料"}
+              valueClassName={changeColor(data.us10y?.change)}
+              hint={`殖利率快速走升，會壓抑高本益比成長股的估值${data.us10y ? `（${formatDate(data.us10y.date)}）` : ""}`}
             />
           </>
         )}
@@ -200,32 +189,33 @@ export function MarketOverviewView() {
 
       {/* 三大法人 */}
       <div>
-        <p className="text-sm text-zinc-400 mb-2 flex items-center gap-1.5">
-          三大法人今日買賣超（億元）
-          <MockBadge reason="等 FinMind 籌碼資料接入（Phase 5）" />
+        <p className="text-sm text-zinc-400 mb-2">
+          上市三大法人買賣超（億元）{data?.institutional && <span className="text-xs">· {formatDate(data.institutional.date)}</span>}
         </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {loading || !data ? (
             [...Array(3)].map((_, i) => <Skeleton key={i} className="h-24 bg-zinc-900" />)
+          ) : !data.institutional ? (
+            <p className="text-sm text-muted-foreground">暫時取不到三大法人資料。</p>
           ) : (
             <>
               <StatCard
                 label="外資"
                 value={`${fmtChange(data.institutional.foreign)} 億`}
                 valueClassName={changeColor(data.institutional.foreign)}
-                hint="外國大資金今天在買，是好訊號；外資是三大法人中影響力最大的"
+                hint="正數代表外國資金買進多於賣出；外資是三大法人中影響力最大的"
               />
               <StatCard
                 label="投信"
                 value={`${fmtChange(data.institutional.trust)} 億`}
                 valueClassName={changeColor(data.institutional.trust)}
-                hint="本土基金在買，月底作帳行情前常見投信買超"
+                hint="本土基金的買賣；月底作帳行情前常見投信買超"
               />
               <StatCard
                 label="自營商"
                 value={`${fmtChange(data.institutional.dealer)} 億`}
                 valueClassName={changeColor(data.institutional.dealer)}
-                hint="券商自有資金的部位，波動較大、參考性較低"
+                hint="券商自有資金，含避險部位，波動較大、參考性較低"
               />
             </>
           )}
@@ -240,14 +230,15 @@ export function MarketOverviewView() {
 
       {/* 市場廣度與成交量 */}
       <div>
-        <p className="text-sm text-zinc-400 mb-2 flex items-center gap-1.5">
-          市場廣度與成交量
-          <MockBadge reason="等 TWSE OpenAPI 資料源接入（Phase 5）" />
+        <p className="text-sm text-zinc-400 mb-2">
+          上市市場廣度與成交量 {data?.breadth && <span className="text-xs">· {formatDate(data.breadth.date)}</span>}
         </p>
         {loading || !data ? (
           <Skeleton className="h-20 bg-zinc-900" />
+        ) : !data.breadth || !data.turnover ? (
+          <p className="text-sm text-muted-foreground">暫時取不到市場廣度資料。</p>
         ) : (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-md p-4 flex justify-between">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-md p-4 flex flex-wrap justify-between gap-4">
             <div className="text-center">
               <p className="text-2xl font-semibold tabular-nums text-white">{data.turnover.value.toLocaleString()}</p>
               <p className="text-xs text-muted-foreground mt-1">成交值（億元）</p>
@@ -259,14 +250,14 @@ export function MarketOverviewView() {
             {BREADTH_ITEMS.map(({ key, label }) => (
               <div key={key} className="text-center">
                 <p className="text-2xl font-semibold tabular-nums text-white">
-                  {data.breadth[key]}
+                  {data.breadth![key].toLocaleString()}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">{label}</p>
               </div>
             ))}
           </div>
         )}
-        <p className="text-xs text-muted-foreground mt-2">成交值是當天大家總共花了多少錢買賣股票，越大代表市場越熱絡、籌碼越浮動</p>
+        <p className="text-xs text-muted-foreground mt-2">家數只算上市股票，漲停、跌停已包含在上漲、下跌家數內；成交值與成交量包含 ETF、權證等全部上市證券</p>
       </div>
 
       {/* 排行榜 */}
@@ -275,15 +266,7 @@ export function MarketOverviewView() {
       {/* 新聞快訊 */}
       <MarketNewsSection />
 
-      {/* 環境結論橫幅 */}
-      {loading || !data ? (
-        <Skeleton className="h-20 bg-zinc-900" />
-      ) : (
-        <div className="space-y-2">
-          <p className="text-xs text-muted-foreground flex items-center gap-1.5">市場環境示範 <MockBadge reason="市場環境與操作強度尚未接入真實計算" /></p>
-          <MarketBanner verdict={data.environment.verdict} intensity={data.environment.intensity} />
-        </div>
-      )}
+      <p className="text-xs leading-relaxed text-muted-foreground">市場環境與操作強度：尚未判定。判斷規則還沒定義與驗證，這裡只呈現可核實的數據，不給操作建議。</p>
       </>
       )}
     </div>

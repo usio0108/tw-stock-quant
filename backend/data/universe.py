@@ -71,6 +71,15 @@ def stock_universe() -> list[dict[str, str]]:
     ]
 
 
+
+def industries() -> dict[str, str | None]:
+    """普通股（含創新板）代碼 → 產業別。"""
+    rows = _query(f"SELECT ticker, industry FROM securities WHERE active=1 AND sec_type IN {COMMON_STOCK}")
+    if rows is not None:
+        return dict(rows)
+    return {stock["ticker"]: getattr(twstock.codes[stock["ticker"]], "group", None) for stock in stock_universe()}
+
+
 if __name__ == "__main__":
     stocks = stock_universe()
     print(json.dumps({"source": universe_source(), "total": len(stocks),

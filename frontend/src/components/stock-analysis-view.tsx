@@ -416,7 +416,7 @@ export function StockAnalysisView({ initialTicker }: { initialTicker: string }) 
 
             {/* 新聞 */}
             <TabsContent value="news">
-              <NewsTab ticker={activeTicker} name={data?.name} />
+              <NewsTab ticker={activeTicker} />
             </TabsContent>
           </Tabs>
         </div>

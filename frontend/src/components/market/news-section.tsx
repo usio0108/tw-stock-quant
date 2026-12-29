@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { NewsList } from "@/components/news-list"
-import { MockBadge } from "@/components/mock-badge"
 import type { NewsItem } from "@/lib/types"
 
 export function MarketNewsSection() {
@@ -22,10 +21,7 @@ export function MarketNewsSection() {
 
   return (
     <div>
-      <p className="text-sm text-zinc-400 mb-2 flex items-center gap-1.5">
-        新聞快訊
-        <MockBadge reason="全市場新聞牆要另找來源（Phase 6 規劃 TWSE 重大訊息 RSS）" />
-      </p>
+      <p className="text-sm text-zinc-400 mb-2">財經快訊 <span className="text-xs">· 中央通訊社</span></p>
       <div className="bg-zinc-900 border border-zinc-800 rounded-md px-4">
         {error ? (
           <div className="py-6 text-center text-sm text-muted-foreground">暫時無法載入新聞（資料服務可能未啟動）</div>

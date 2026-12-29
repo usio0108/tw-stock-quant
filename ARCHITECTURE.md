@@ -267,13 +267,14 @@ backend/
 | K 線型態辨識 | ✅ 真實計算 | `backend/indicators/pattern.py` 用 TA-Lib 辨識晨星／黃昏星／錘子線／上吊線／吞噬，只回最近 5 根；沒有訊號時回空陣列 |
 | 股利紀錄 | ✅ 真實 | FinMind 實際配發＋交易所已決議方案（`sources/dividends.py`） |
 | 月營收／三張財報原始資料 | 🟡 真實，前端月營收已換真 | FinMind fundamentals 入口＋計算層；部分年度 F-score 輸入由官方財報人工核對，非全市場自動更新 |
-| USD/TWD、美債 10Y | ⬜ mock | yfinance 其實拿得到（`USDTWD=X`、`^TNX`），等 `/api/market` 其他欄位一起換 |
-| 景氣燈號、市場廣度、三大法人 | ⬜ mock | Phase 1 + Phase 5（FinMind／data.gov.tw） |
-| 個股籌碼（法人／融資券／大戶） | ⬜ mock | Phase 5 FinMind |
-| 台指期貨、外資未平倉 | ⬜ mock | 無免費來源，要另找（券商 API） |
-| 排行榜（類股／成交值／漲跌幅） | ⬜ mock | 需全市場掃描，Phase 1 + 6 |
+| USD/TWD、美債 10Y | ✅ 真實 | 中台 ← yfinance 日收盤（`sources/market_daily.py`，下同） |
+| 景氣燈號、市場廣度、三大法人 | ✅ 真實 | 國發會開放資料、證交所盤後資料 |
+| 個股籌碼（法人／融資券／大戶） | ✅ 真實 | FinMind、集保結算所（`sources/chip.py`） |
+| 台指期貨、外資未平倉 | ✅ 真實 | 期交所 OpenAPI 盤後資料，非即時 |
+| 排行榜（類股／成交值／漲跌幅） | ✅ 真實 | 證交所＋櫃買中心同日收盤；類股並列個股平均與官方指數 |
 | 公司重大訊息 | ✅ 真實 | market.db `announcements` |
-| 新聞（個股／大盤） | ⬜ mock | 全市場新聞牆要另找來源 |
+| 新聞（個股／大盤） | ✅ 真實 | FinMind 媒體新聞；中央社財經 RSS |
+| 市場環境與操作強度 | ⬜ 未提供 | 判斷規則未定義，畫面只寫「尚未判定」 |
 | 選股結果、投組配置（`/api/screening`） | ⬜ mock | 自建計算層（評分／優化）；單股技術篩選與基本面研究已有 Python／CLI，但尚未接進此頁 |
 
 ## 六、工具索引

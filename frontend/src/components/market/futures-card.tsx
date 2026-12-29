@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatCard } from "@/components/stat-card"
-import { MockNotice } from "@/components/mock-badge"
 import type { FuturesData } from "@/lib/types"
-import { changeColor } from "@/lib/utils"
+import { changeColor, formatDate } from "@/lib/utils"
 
 export function FuturesCard() {
   const [data, setData] = useState<FuturesData | null>(null)
@@ -39,26 +38,29 @@ export function FuturesCard() {
 
   return (
     <div className="space-y-2">
-      <MockNotice reason="無免費資料來源，台指期與外資未平倉要另找券商 API" />
+      <p className="text-xs text-muted-foreground">
+        期交所盤後資料 {formatDate(data.date)}，不含夜盤；近月契約 {data.contract_month}
+        {data.foreign_oi_date && data.foreign_oi_date !== data.date && `；外資未平倉為 ${formatDate(data.foreign_oi_date)}`}
+      </p>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <StatCard
           label="台指期（近月）"
           value={data.tx_price.toLocaleString()}
-          sub={`${data.tx_change > 0 ? "+" : ""}${data.tx_change}`}
+          sub={data.tx_change == null ? "漲跌無資料" : `${data.tx_change > 0 ? "+" : ""}${data.tx_change}`}
           valueClassName={changeColor(data.tx_change)}
           hint="期貨價格反映市場對未來的預期，常比現貨更早反應消息"
         />
         <StatCard
           label="正逆價差"
-          value={`${data.basis > 0 ? "+" : ""}${data.basis}`}
+          value={data.basis == null ? "—" : `${data.basis > 0 ? "+" : ""}${data.basis}`}
           valueClassName={changeColor(data.basis)}
-          hint="期貨價格 - 現貨價格；正價差代表市場偏多，逆價差代表偏空"
+          hint="期貨收盤 − 同一天加權指數收盤；除息旺季的逆價差多半反映股利，不一定是看空"
         />
         <StatCard
           label="外資台指期淨未平倉"
-          value={`${data.foreign_oi > 0 ? "+" : ""}${data.foreign_oi.toLocaleString()} 口`}
+          value={data.foreign_oi == null ? "—" : `${data.foreign_oi > 0 ? "+" : ""}${data.foreign_oi.toLocaleString()} 口`}
           valueClassName={changeColor(data.foreign_oi)}
-          hint="正數代表外資整體偏多單，是判斷外資對大盤看法的指標"
+          hint="負數代表空單較多。外資常用空單替手上的股票避險，負數不等於看壞大盤，看變化比看正負有用"
         />
       </div>
     </div>

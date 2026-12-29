@@ -26,6 +26,12 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | GET | `/stocks/{ticker}/intraday` | 今日 1 分鐘分時走勢 | 30s |
 | GET | `/market/indices` | 加權指數/櫃買指數/道瓊/那斯達克/日經/上證 | 30s |
 | GET | `/market/intraday` | 加權指數今日 1 分鐘分時走勢 | 30s |
+| GET | `/market/overview` | 景氣燈號、匯率、美債、上市三大法人、市場廣度與成交值；各項附自己的日期，失敗的項目為 null | 30 分鐘（景氣 24 小時） |
+| GET | `/market/futures` | 台指期近月收盤、價差、外資未平倉 | 30 分鐘 |
+| GET | `/market/rankings` | 類股、成交值、漲跌幅排行 | 30 分鐘 |
+| GET | `/market/news` | 中央社財經新聞 | 10 分鐘 |
+| GET | `/stocks/{ticker}/chip` | 近 5 日法人、融資融券、千張大戶 | 30 分鐘 |
+| GET | `/stocks/{ticker}/news` | 最近 3 天媒體新聞 | 30 分鐘 |
 
 `interval` 支援 `1m`／`5m`／`15m`／`30m`／`60m`／`1d`／`1wk`／`1mo`；`period` 沿用 yfinance 的字串格式，例如 `period=6mo&interval=1d`、`period=1d&interval=5m`。
 

@@ -59,7 +59,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 
 - [ ] 基於股票清單做批次掃描與頻率控制，批次套用已完成的單股技術規則；尚未產生全市場真實排行榜或多因子評分
 - [ ] 選股評分與投組優化；完成後 `/api/screening` mock 換真、`frontend/src/lib/types.ts` 合約對齊
-- [ ] 前端剩餘 mock 欄位換真實 API：三大法人、市場廣度、排行榜、籌碼 Tab 等（完整清單見 [ARCHITECTURE.md](ARCHITECTURE.md#五真實-vs-mock-資料對照)；依賴各 Phase 資料源接入）
+- [x] 前端 mock 換真：三大法人、市場廣度、期貨、排行榜、籌碼、新聞、景氣、匯率（2026-12-29）；只剩 `/api/screening`
 - [ ] 指定券商畫面逐筆驗收：需同批 OHLCV、還原、週期、起始時間與參數；目前已記錄算法差異，不宣稱各平台預設值相同（見 [指標驗證](docs/reference/indicator-review.md)）
 - [ ] 確認 PR #7、#9 合併版本的 main CI 與 server 部署結果（與功能測試分開驗收）；本機已合併的舊 technical-screening 分支尚待清理
 - [ ] 決定 `.agents/`（架構圖 skill 本體）與 `skills-lock.json` 要進版控還是 `.gitignore`；架構圖已刪除，若不再使用可直接移除

@@ -17,6 +17,7 @@ export async function runPythonModule<T>(moduleName: string, args: string[], opt
     cwd: projectRoot,
     timeout: options.timeout ?? 30_000,
     signal: options.signal,
+    env: { ...process.env, PYTHONUTF8: "1" }, // Windows 預設用 cp950 輸出，中文會讓 JSON.parse 失敗
     maxBuffer: 16 * 1024 * 1024, // 預設 1 MiB，2,500 根日 K 就會超過
   })
   return JSON.parse(stdout) as T
