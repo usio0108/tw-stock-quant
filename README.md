@@ -166,7 +166,7 @@ See [technical screening v1](docs/reference/technical-screening.md) for rules an
 | 0 | Environment setup | ✅ Done |
 | 1 | Data pipeline — full-market scan | Universe + TWSE/TPEX routing implemented; SQLite already available. Bulk scanning and rate control remain. |
 | 2 | Technical indicators | Implemented and connected, including KD/ATR, help and adjustment-quality handling. KD, moving averages and RSI match the Yahoo Taiwan charts on the same prices; MACD differs slightly because Yahoo uses a different input price — see [indicator review](docs/reference/indicator-review.md). |
-| 3 | Strategy backtesting (backtesting.py) | Teammate's scope (separate branch) |
+| 3 | Strategy backtesting | In progress: modular strategy blocks (technical-v1 split into single conditions), JSON strategy specs with validation and plain-language descriptions, an event-driven single-stock engine with Taiwan costs and price limits, and a self-check on fake data. Waiting for the real database to run the 2330 acceptance test — see [backtest design](docs/reference/backtest-design.md). |
 | 4 | Fundamental integration (FinMind) | Stock Fundamentals UI and real revenue connected; a daily full-market scan lists stocks passing four thresholds, using official MOPS summaries; financial companies are not rated |
 | 5 | Chip data + macro context (FinMind) | Pending |
 | 6 | Stock screener + portfolio optimizer + scheduling | Single-stock technical rules/score/reasons implemented; batch and multi-factor screening, portfolio and scheduling remain pending. |
