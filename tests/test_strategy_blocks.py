@@ -92,7 +92,7 @@ def test_list_and_describe():
     assert {b["name"] for b in listed if b["kind"] == "position"} == {"max_hold_days"}
     assert all(b["describe"] and b["category"] for b in listed)
     assert blocks.describe("ma_above_ma", {"fast": 5}) == "5 日均線在 60 日均線之上"
-    assert blocks.describe("rsi_between", {"low": 30.0, "high": 72.5}) == "RSI14 介於 30 到 72.5（含邊界）"
+    assert blocks.describe("rsi_between", {"low": 30.0, "high": 72.5}) == "RSI14 介於 30 到 72.5"
 
 
 @pytest.fixture(scope="module")

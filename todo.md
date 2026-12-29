@@ -115,7 +115,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
     - 每塊積木都有手算的小資料測試，涵蓋邊界：等於不算、交叉只算當根、指標沒有值的日子當不成立
     - **一致性測試**：用積木組成的 technical-v1，在至少 3 檔假資料的每一天，結果和 `evaluate_technical` 的 `passed` 完全一致（後者回資料不足的日子除外）
     - `list_blocks()` 回傳全部積木的說明（JSON 格式，之後直接給 AI）
-- [ ] **B3 策略規格** `backend/strategies/spec.py`
+- [x] **B3 策略規格** `backend/strategies/spec.py`（2026-12-29；另擋不認得的欄位與參數，所有錯誤一次列出）
   - 驗收：
     - `validate_strategy()` 能擋下以下每一種錯誤，並用中文指出哪一欄錯在哪：不存在的積木、參數型別錯、參數超出範圍、`fast ≥ slow`、`position` 積木用在進場、日期顛倒、股票代號不存在、缺必要欄位
     - 設計文件裡的 technical-v1 範例規格驗證通過

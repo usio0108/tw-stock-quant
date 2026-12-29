@@ -11,3 +11,14 @@ TECHNICAL_V1 = {"all": [
     ]},
     {"block": "volume_ratio_above", "window": 5, "ratio": 1.5},
 ]}
+
+# Phase 3 驗收用的範例策略：technical-v1 進場、跌破月線出場（2026-12-29 定案）
+TECHNICAL_V1_MA20_EXIT = {
+    "name": "technical-v1 跌破月線出場",
+    "universe": ["2330"],
+    "period": {"start": "2020-01-01", "end": "2025-12-31"},
+    "entry": TECHNICAL_V1,
+    "exit": [{"block": "close_below_ma", "window": 20}],
+    "sizing": {"type": "all_in", "capital": 1_000_000},
+    "execution": {"fill": "next_open"},
+}
