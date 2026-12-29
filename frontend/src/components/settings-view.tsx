@@ -102,7 +102,7 @@ function HomeCards({ cards, onChange }: { cards: CardChoice[]; onChange: (cards:
           <span className={`flex-1 text-sm font-medium ${visible ? "text-zinc-100" : "text-zinc-400"}`}>{HOME_CARDS[id]}</span>
           <button type="button" className={arrow} aria-label={`${HOME_CARDS[id]}往前移`} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={16} aria-hidden="true" /></button>
           <button type="button" className={arrow} aria-label={`${HOME_CARDS[id]}往後移`} disabled={i === cards.length - 1} onClick={() => move(i, 1)}><ArrowDown size={16} aria-hidden="true" /></button>
-          <label className="ml-2 flex cursor-pointer items-center py-2.5">
+          <label className="relative ml-2 flex cursor-pointer items-center py-2.5">
             <span className="sr-only">顯示{HOME_CARDS[id]}</span>
             <input type="checkbox" role="switch" checked={visible} onChange={() => onChange(cards.map((card) => (card.id === id ? { ...card, visible: !visible } : card)))} className="peer sr-only" />
             <span aria-hidden="true" className="h-6 w-10 rounded-full bg-zinc-600 p-0.5 transition-colors after:block after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50" />
@@ -141,7 +141,7 @@ function WatchlistBackup() {
           <Button variant="outline" className={BUTTON} onClick={download} disabled={!tickers.length}>下載</Button>
         </SettingRow>
         <SettingRow label="匯入清單" help="每行一個代碼的文字檔。只會新增，不會刪掉現有的。">
-          <label className={`inline-flex cursor-pointer items-center rounded-lg border bg-input/30 text-sm font-medium hover:bg-input/50 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 ${BUTTON}`}>
+          <label className={`relative inline-flex cursor-pointer items-center rounded-lg border bg-input/30 text-sm font-medium hover:bg-input/50 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 ${BUTTON}`}>
             匯入<span className="sr-only">自選股清單</span>
             <input type="file" accept=".txt,.csv,text/plain,text/csv" onChange={upload} className="sr-only" />
           </label>
