@@ -48,6 +48,11 @@ export function removeFromWatchlist(ticker: string) {
   return writeRaw(readRaw().filter((t) => t !== ticker))
 }
 
+export function addToWatchlist(ticker: string) {
+  const current = readRaw()
+  return current.includes(ticker) || writeRaw([...current, ticker])
+}
+
 export function toggleWatchlist(ticker: string) {
   const current = readRaw()
   if (current.includes(ticker)) {

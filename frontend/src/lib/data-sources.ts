@@ -124,7 +124,7 @@ export const DATA_SECTIONS: DataSection[] = [
       },
       {
         id: "market-usdtwd",
-        name: "USD/TWD",
+        name: "美元／台幣",
         href: "/market#global",
         meaning: "一美元換多少新台幣。數字變大代表台幣貶值，外資較容易撤出；台積電等美元計價收入的公司則較受惠。",
         source: "yfinance USDTWD=X 日收盤，與前一筆相減",
@@ -687,7 +687,7 @@ export const DATA_SECTIONS: DataSection[] = [
         source: "瀏覽器 localStorage（鍵名 stock-analysis:watchlist），不經過任何伺服器",
         status: "真實",
         unit: "—",
-        caveats: ["只存在這台電腦的這個瀏覽器，換裝置或清除瀏覽器資料就會消失；無法寫入時會顯示警告。"],
+        caveats: ["只存在這台電腦的這個瀏覽器，換裝置或清除瀏覽器資料就會消失，可以到設定頁下載備份；無法寫入時會顯示警告。"],
       },
       {
         id: "watchlist-price",

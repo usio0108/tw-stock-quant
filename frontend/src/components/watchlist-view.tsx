@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { Star, X } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useWatchlist, removeFromWatchlist } from "@/lib/watchlist"
-import { formatChange, formatTimeShort } from "@/lib/utils"
+import { TickerSearch } from "@/components/ticker-search"
+import { UpdatedAt } from "@/components/updated-at"
+import { addToWatchlist, useWatchlist, removeFromWatchlist } from "@/lib/watchlist"
+import { changeTone, formatChange, formatTimeShort } from "@/lib/utils"
 import { NEUTRAL } from "@/lib/chart-colors"
 import type { StockData, IntradaySeries } from "@/lib/types"
 
@@ -14,28 +16,23 @@ interface WatchRow {
   intraday: IntradaySeries | null
 }
 
-// 迷你走勢圖：虛線＝平盤參考（昨收），實線紅漲、綠跌、平盤灰
+// 迷你走勢圖：虛線＝平盤參考（昨收），實線紅漲、綠跌、平盤灰。寬度跟著卡片伸縮
 function Sparkline({ points, refValue }: { points: number[]; refValue: number }) {
-  const width = 88
-  const height = 32
-  if (points.length < 2) {
-    return <div style={{ width, height }} className="shrink-0" />
-  }
+  const width = 100
+  const height = 40
   const all = [...points, refValue]
   const min = Math.min(...all)
-  const max = Math.max(...all)
-  const range = max - min
-  const stepX = width / (points.length - 1)
-  // 全程平盤時畫在正中間
-  const y = (v: number) => range ? height - ((v - min) / range) * height : height / 2
-  const path = points.map((p, i) => `${i === 0 ? "M" : "L"} ${(i * stepX).toFixed(1)} ${y(p).toFixed(1)}`).join(" ")
+  const range = Math.max(...all) - min
+  // 上下各留 1，線才不會被切掉；全程平盤時畫在正中間
+  const y = (v: number) => (range ? height - 1 - ((v - min) / range) * (height - 2) : height / 2).toFixed(1)
+  const path = points.map((p, i) => `${i === 0 ? "M" : "L"} ${((i * width) / (points.length - 1)).toFixed(2)} ${y(p)}`).join(" ")
   const last = points[points.length - 1]
   const color = last > refValue ? "#f87171" : last < refValue ? "#34d399" : NEUTRAL // 同 text-red-400／text-emerald-400
-  const refY = y(refValue).toFixed(1)
   return (
-    <svg width={width} height={height} className="shrink-0" aria-hidden="true">
-      <line x1={0} y1={refY} x2={width} y2={refY} stroke="#52525b" strokeWidth={1} strokeDasharray="2,2" />
-      <path d={path} fill="none" stroke={color} strokeWidth={1.5} />
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-12 w-full" aria-hidden="true">
+      <path d={`${path} L ${width} ${y(refValue)} L 0 ${y(refValue)} Z`} fill={color} fillOpacity={0.1} />
+      <line x1={0} y1={y(refValue)} x2={width} y2={y(refValue)} stroke="#71717a" strokeWidth={1} strokeDasharray="3,3" vectorEffect="non-scaling-stroke" />
+      <path d={path} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }
@@ -43,6 +40,7 @@ function Sparkline({ points, refValue }: { points: number[]; refValue: number })
 export function WatchlistView() {
   const tickers = useWatchlist()
   const [saveError, setSaveError] = useState(false)
+  const [removed, setRemoved] = useState<{ ticker: string; name: string } | null>(null)
   const [rows, setRows] = useState<Record<string, WatchRow>>({})
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState<string[]>([])
@@ -114,113 +112,76 @@ export function WatchlistView() {
   }, [tickers.join(","), fetchQuotes])
 
   return (
-    <div className="p-6 max-w-2xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-white">自選股</h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          存在這台電腦的瀏覽器，換裝置或清瀏覽器資料會消失。
-          {lastUpdated && <> 更新於 {formatTimeShort(lastUpdated.toISOString())}</>}
-        </p>
+    <div className="mx-auto max-w-[80rem] space-y-3 px-4 py-4 md:px-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl font-semibold text-white">自選股</h1>
+          {tickers.length > 0 && <span className="text-sm tabular-nums text-zinc-400">{tickers.length} 檔</span>}
+          {lastUpdated && tickers.length > 0 && <UpdatedAt value={lastUpdated.toISOString()} />}
+        </div>
+        <div className="w-full md:w-72">
+          <TickerSearch placeholder="加入一檔：代碼或名稱" onSelect={(ticker) => { setRemoved(null); setSaveError(!addToWatchlist(ticker)) }} />
+        </div>
       </div>
 
       {Object.values(rows).some((r) => r.stock?.source_status === "cache_only") && (
-        <p role="status" className="text-xs text-amber-400">部分股票行情來源暫無回應，價格是本機庫存的最後一筆，不是最新行情。</p>
+        <p role="status" className="text-sm text-amber-300">部分股票行情來源暫無回應，價格是本機庫存的最後一筆，不是最新行情。</p>
       )}
       {failed.length > 0 && (
-        <p role="status" className="text-xs text-amber-400">
-          {failed.join("、")} 這次更新失敗，顯示的是上次成功的資料{lastUpdated && `（全部成功的時間：${formatTimeShort(lastUpdated.toISOString())}）`}。
+        <p role="status" className="text-sm text-amber-300">
+          {failed.join("、")} 這次更新失敗，{lastUpdated ? `顯示的是上次成功的資料（全部成功的時間：${formatTimeShort(lastUpdated.toISOString())}）。` : "顯示「—」的是還沒取得資料，代碼可能不存在。"}
         </p>
       )}
-      {saveError && <p role="alert" className="text-sm text-amber-400">無法儲存自選股，請檢查瀏覽器儲存空間或權限。</p>}
+      {saveError && <p role="alert" className="text-sm text-amber-300">無法儲存自選股，請檢查瀏覽器儲存空間或權限。</p>}
+      {removed && !tickers.includes(removed.ticker) && (
+        <p role="status" className="flex items-center gap-3 text-sm text-zinc-300">
+          已移除 {removed.name}
+          <button type="button" onClick={() => setSaveError(!addToWatchlist(removed.ticker))} className="min-h-9 rounded-lg border border-zinc-700 px-3 text-zinc-100 hover:bg-zinc-800 max-md:min-h-11">復原</button>
+        </p>
+      )}
+
       {tickers.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center border border-dashed border-zinc-800 rounded-lg">
-          <Star size={28} className="text-zinc-600" />
-          <p className="text-sm text-muted-foreground">
-            還沒有自選股。到{" "}
-            <Link href="/stock" className="text-sidebar-primary hover:underline">
-              個股分析
-            </Link>{" "}
-            點標題旁的星星加入。
-          </p>
+        <div className="surface flex flex-col items-center gap-3 px-6 py-16 text-center">
+          <Star size={28} aria-hidden="true" className="text-zinc-500" />
+          <p className="text-sm text-zinc-300">還沒有自選股</p>
+          <p className="text-[0.8125rem] text-zinc-400">用上方的搜尋加入，或到個股頁點名稱旁的星星。</p>
         </div>
       ) : (
-        <div className="divide-y divide-zinc-800 border-t border-b border-zinc-800">
+        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4">
           {tickers.map((ticker) => {
             const row = rows[ticker]
             const latest = row?.stock?.latest
             const points = row?.intraday?.points.map((p) => p.price) ?? []
             const refValue = row?.intraday?.prev_close
+            const name = row?.stock?.name ?? ticker
 
             return (
-              <div key={ticker} className="group relative flex items-center gap-3 py-3">
-                <Link
-                  href={`/stock/${ticker}`}
-                  className="flex flex-1 items-center gap-3 min-w-0 min-h-11"
-                >
-                  {/* 名稱 */}
-                  <div className="min-w-0 flex-1">
-                    {loading && !row ? (
-                      <>
-                        <Skeleton className="h-4 w-16 bg-zinc-800 mb-1.5" />
-                        <Skeleton className="h-3 w-10 bg-zinc-800" />
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-base font-semibold text-white truncate">
-                          {row?.stock?.name ?? ticker}
-                        </p>
-                        <p className="text-xs text-muted-foreground truncate">{ticker}</p>
-                      </>
-                    )}
-                  </div>
-
-                  {/* 迷你走勢圖 */}
-                  {loading && !row ? (
-                    <Skeleton className="h-8 w-22 bg-zinc-800 shrink-0" />
-                  ) : refValue != null ? (
-                    <Sparkline points={points} refValue={refValue} />
-                  ) : (
-                    <div className="w-22 shrink-0" />
-                  )}
-
-                  {/* 價格 + 漲跌色塊 */}
-                  <div className="text-right shrink-0 w-24">
-                    {loading && !row ? (
-                      <>
-                        <Skeleton className="h-4 w-14 bg-zinc-800 mb-1.5 ml-auto" />
-                        <Skeleton className="h-5 w-16 bg-zinc-800 ml-auto" />
-                      </>
-                    ) : latest ? (
-                      <>
-                        <p className="text-base font-semibold text-white tabular-nums">
-                          {latest.price.toLocaleString()}
-                        </p>
-                        <span
-                          className={`inline-block mt-1 px-1.5 py-0.5 rounded text-xs font-medium tabular-nums text-white ${
-                            !latest.change ? "bg-zinc-600" : latest.change > 0 ? "bg-red-500" : "bg-emerald-500"
-                          }`}
-                        >
-                          {formatChange(latest.change, latest.change_pct)}
-                        </span>
-                      </>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">—</p>
-                    )}
-                  </div>
+              <li key={ticker} className="surface relative min-w-0 transition-[filter] hover:brightness-115">
+                <Link href={`/stock/${ticker}`} className="block rounded-2xl px-4 py-3.5 outline-none focus-visible:outline-2 focus-visible:outline-ring">
+                  <span className="block truncate pr-7 text-[0.9375rem] font-semibold text-zinc-100">{name}</span>
+                  <span className="block text-[0.8125rem] tabular-nums text-zinc-400">{ticker}</span>
+                  {loading && !row ? <Skeleton className="mt-2 h-28 bg-zinc-800" /> : <>
+                    <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-[1.375rem] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-white">{latest ? latest.price.toLocaleString() : "—"}</span>
+                      {latest && <span className={`rounded-md px-1.5 py-0.5 text-[0.8125rem] font-medium tabular-nums ${changeTone(latest.change)}`}>{formatChange(latest.change, latest.change_pct)}</span>}
+                    </span>
+                    <span className="mt-3 block h-12">{refValue != null && points.length > 1 && <Sparkline points={points} refValue={refValue} />}</span>
+                  </>}
                 </Link>
-
                 <button
-                  onClick={() => setSaveError(!removeFromWatchlist(ticker))}
-                  aria-label={`移除 ${ticker}`}
-                  className="flex items-center justify-center h-11 w-11 -mr-2.5 rounded-md text-zinc-600 hover:text-red-400 transition-colors shrink-0"
+                  type="button"
+                  onClick={() => { const ok = removeFromWatchlist(ticker); setSaveError(!ok); if (ok) setRemoved({ ticker, name }) }}
+                  aria-label={`移除 ${name}`}
+                  className="absolute right-0.5 top-0.5 flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:text-white"
                 >
                   <X size={14} />
                 </button>
-              </div>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
+      {tickers.length > 0 && <p className="px-1 text-[0.8125rem] text-zinc-400">走勢是今天的分時，虛線是平盤。清單只存在這個瀏覽器，可以到<Link href="/settings" className="text-sky-400 hover:underline">設定</Link>備份。</p>}
     </div>
   )
 }

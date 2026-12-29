@@ -212,6 +212,8 @@ let stored = '["2330"]'
 const lists = harness("lib/watchlist.ts", { window: { localStorage: { getItem: () => stored, setItem: (_key, value) => { stored = value } }, dispatchEvent() {} } }).exports
 assert.deepEqual({ ...lists.importWatchlist("\uFEFF2330 台積電\r\n0050,00631l、2887Z1\n0050\nhello") }, { found: 4, added: 3 })
 assert.equal(stored, '["2330","0050","00631L","2887Z1"]', "import adds new tickers and keeps existing ones")
+assert.equal(lists.addToWatchlist("2330"), true)
+assert.equal(JSON.parse(stored).length, 4, "adding a listed ticker neither duplicates nor removes it")
 assert.deepEqual({ ...lists.importWatchlist("no codes") }, { found: 0, added: 0 })
 
 const { buildCandidates, selectCandidates } = harness("lib/candidates.ts").exports
