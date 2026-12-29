@@ -3,10 +3,15 @@
 import { useEffect, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { NewsList } from "@/components/news-list"
+import { AnnouncementList } from "@/components/stock/announcement-list"
 import { MockNotice } from "@/components/mock-badge"
 import type { NewsItem } from "@/lib/types"
 
 export function NewsTab({ ticker, name }: { ticker: string; name?: string }) {
+  return <div className="space-y-6"><AnnouncementList ticker={ticker} /><MediaNews ticker={ticker} name={name} /></div>
+}
+
+function MediaNews({ ticker, name }: { ticker: string; name?: string }) {
   const [items, setItems] = useState<NewsItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -31,7 +36,7 @@ export function NewsTab({ ticker, name }: { ticker: string; name?: string }) {
   if (error) {
     return (
       <div className="space-y-2">
-        <MockNotice reason="個股新聞牆要另找來源（Phase 6 規劃 TWSE 重大訊息 RSS）" />
+        <MockNotice reason="以下媒體新聞還沒接上真實來源" />
         <div className="flex items-center justify-center h-14 text-sm text-muted-foreground">
           暫時無法載入新聞（資料服務可能未啟動）
         </div>
@@ -42,7 +47,7 @@ export function NewsTab({ ticker, name }: { ticker: string; name?: string }) {
   if (!items) {
     return (
       <div className="space-y-2">
-        <MockNotice reason="個股新聞牆要另找來源（Phase 6 規劃 TWSE 重大訊息 RSS）" />
+        <MockNotice reason="以下媒體新聞還沒接上真實來源" />
         {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-14 bg-zinc-900" />)}
       </div>
     )
@@ -50,7 +55,7 @@ export function NewsTab({ ticker, name }: { ticker: string; name?: string }) {
 
   return (
     <div className="space-y-2">
-      <MockNotice reason="個股新聞牆要另找來源（Phase 6 規劃 TWSE 重大訊息 RSS）" />
+      <MockNotice reason="以下媒體新聞還沒接上真實來源" />
       <NewsList items={items} />
     </div>
   )

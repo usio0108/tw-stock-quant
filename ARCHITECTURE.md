@@ -34,7 +34,7 @@ tw-stock-quant/
 │       └── lib/              # 中台 client、Python 子程序、指標判讀與合約型別
 ├── backend/                  # Python 程式，與前端共用根目錄的 uv 環境
 │   ├── api/                  # get_stock_data.py（個股 JSON）、screen_stock.py、check_fundamentals.py、screen_fundamental.py
-│   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、daily_prices_sync.py（官方日行情）、universe.py（清單與市場代碼解析）
+│   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、daily_prices_sync.py（官方日行情）、announcements_sync.py（重大訊息）、universe.py（清單與市場代碼解析）
 │   ├── screening/            # technical.py、fundamental.py、fundamental_quality.py
 │   ├── indicators/           # 共用數值指標、TA-Lib K 線型態、fundamental.py
 │   └── data_service/         # FastAPI raw 資料 API
@@ -80,7 +80,7 @@ tw-stock-quant/
 ### 1.3 部署
 
 Docker image 同時包含 Node 與 Python，分成前端、中台與 `securities-sync` 三個服務（`docker-compose.yaml`）；
-`securities-sync` 在容器啟動時與每天台北 02:00 依序跑 `python -m backend.data.securities_sync` 與 `python -m backend.data.daily_prices_sync`，寫入 `stock-data` volume 的 `data/market.db`。
+`securities-sync` 在容器啟動時與每天台北 02:00 依序跑 `python -m backend.data.securities_sync` 、`python -m backend.data.daily_prices_sync` 與 `python -m backend.data.announcements_sync`，寫入 `stock-data` volume 的 `data/market.db`。
 對外僅發布前端 `BIND_ADDRESS:PORT`（預設 `127.0.0.1:3000`），中台透過 Compose 內網
 `http://data-service:8001` 存取，模組路徑 `backend.data_service.main:app`；SQLite 掛 `stock-data` volume。
 `.github/workflows/deploy.yml` 在雲端跑離線測試與 Docker build，main 通過後由
@@ -201,6 +201,7 @@ scorer.py（四層加權評分）
 | `daily_prices_raw`（ticker, trade_date, open／high／low／close_cents, volume_shares, turnover_twd, trades, source, fetched_at） | ✅ | 官方未還原日行情（TWSE `MI_INDEX`、TPEx `dailyQuotes`，不含權證），由 `backend/data/daily_prices_sync.py` 寫入；價格為 0.01 元整數，NULL＝當日無成交價。每次補最近 14 天，更早的用 `--from` 回補。尚無讀取端 |
 | `daily_prices_adjusted`（ticker, trade_date, open／high／low／close_cents, volume_shares） | ✅ | Fugle 還原日 K，有人看該股時才抓（`sources/adjusted.py`）；同一檔永遠只有單一還原基準，除權息後整檔替換。日／週／月 K 與指標都讀這張，最早 2008-01 |
 | `adjusted_history`（ticker, covered_from, fetched_at） | ✅ | 每檔已抓到多早、上次核對尾端的時間（10 分鐘內不重查） |
+| `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | ✅ | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日補最近 14 天；歷史可用 `--from` 回補標題 |
 | `securities-sync` 服務（`backend/data/securities_sync.py`） | ✅ | docker-compose 內於啟動時與每天台北 02:00 同步；任一市場抓取或解析失敗、某市場零股票列、或單市場將下架超過 5% 皆整批中止 |
 | 記憶體 TTL 快取（`cache.py`） | ✅ | 五檔／分時／指數 30 秒、K 線 60 秒、基本面 1800 秒 |
 | 人工核對 JSON（`fundamental_references.json`、`fundamental_supplements.json`） | ✅ | 公告參考值與官方財報補充，不覆寫 raw |
@@ -269,6 +270,7 @@ backend/
 | 個股籌碼（法人／融資券／大戶） | ⬜ mock | Phase 5 FinMind |
 | 台指期貨、外資未平倉 | ⬜ mock | 無免費來源，要另找（券商 API） |
 | 排行榜（類股／成交值／漲跌幅） | ⬜ mock | 需全市場掃描，Phase 1 + 6 |
+| 公司重大訊息 | ✅ 真實 | market.db `announcements` |
 | 新聞（個股／大盤） | ⬜ mock | 全市場新聞牆要另找來源 |
 | 選股結果、投組配置（`/api/screening`） | ⬜ mock | 自建計算層（評分／優化）；單股技術篩選與基本面研究已有 Python／CLI，但尚未接進此頁 |
 

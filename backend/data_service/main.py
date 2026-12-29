@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException
 
+from backend.data import announcements_sync
 from backend.data.universe import yahoo_symbol
 from backend.data_service.sources import (
     adjusted,
@@ -80,6 +81,12 @@ def get_fundamentals(
 def get_dividends(ticker: str):
     _stock_symbol(ticker)
     return dividends.fetch_dividends(ticker)
+
+
+@app.get("/stocks/{ticker}/announcements")
+def get_announcements(ticker: str):
+    _stock_symbol(ticker)
+    return announcements_sync.recent(ticker)
 
 
 @app.get("/stocks/{ticker}/official-financials")

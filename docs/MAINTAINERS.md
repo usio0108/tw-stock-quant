@@ -112,6 +112,8 @@ market.db 是永久資料，和 `cache.db` 一樣放在 `stock-data` volume，�
 docker compose exec -T securities-sync python -m backend.data.daily_prices_sync --from 2025-12-28 --to 2026-12-14
 ```
 
+重大訊息同理，把模組換成 `backend.data.announcements_sync`；每天約 4 秒，回補一年約 20 至 30 分鐘，而且只有標題。
+
 中斷後重跑同一指令即可，已定案的日期會略過。輸出 `status` 為 `error` 時看 `errors` 與 `fetch_log`；某市場連續失敗 3 次會停止請求，稍後再重跑。
 
 不要使用 `down -v`，它會刪除正式 SQLite volume。

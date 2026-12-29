@@ -103,6 +103,22 @@ export interface MarketRankings {
 // [mock] 個股與大盤新聞——Phase 6 規劃用 feedparser 收 TWSE 重大訊息 RSS，範圍限持倉股，
 // 全市場新聞牆要另外找來源，先 mock
 
+// ─── /api/stock/[ticker]/announcements ─────────────────────────────────────────
+// [真實] 公開資訊觀測站重大訊息，每日同步到 market.db
+
+export interface Announcement {
+  spoken_at: string // 發言時間，ISO +08:00
+  title: string
+  detail: string | null // 內文；回補的歷史公告沒有
+  clause: string | null // 符合條款，例如 "第26款"
+  occurred_on: string | null // 事實發生日，可能早於發言日
+}
+
+export interface AnnouncementHistory {
+  records: Announcement[] // 新到舊
+  covered_from: string | null // 資料庫最早日期；null＝還沒同步過
+}
+
 export interface NewsItem {
   time: string // ISO 8601
   title: string

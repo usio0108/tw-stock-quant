@@ -66,6 +66,20 @@ CREATE TABLE IF NOT EXISTS daily_prices_raw (
 );
 CREATE INDEX IF NOT EXISTS daily_prices_raw_date ON daily_prices_raw(trade_date);
 
+-- 上市櫃重大訊息；detail 只有交易所每日批次有，回補的只有標題，NULL＝沒有抓到內文
+CREATE TABLE IF NOT EXISTS announcements (
+    ticker      TEXT NOT NULL,
+    spoken_at   TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    detail      TEXT,
+    clause      TEXT,
+    occurred_on TEXT,
+    source      TEXT NOT NULL,
+    fetched_at  TEXT NOT NULL,
+    PRIMARY KEY(ticker, spoken_at, title)
+);
+CREATE INDEX IF NOT EXISTS announcements_spoken_at ON announcements(spoken_at);
+
 -- Fugle 還原日行情；同一 ticker 永遠只有單一還原基準（除權息時整檔替換）
 CREATE TABLE IF NOT EXISTS daily_prices_adjusted (
     ticker        TEXT NOT NULL,

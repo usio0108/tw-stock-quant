@@ -21,6 +21,7 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | GET | `/stocks/{ticker}/profile` | 產業別/上市櫃別/本益比/股價淨值比/殖利率（附財報季度與日期）/發行股數/資本額/市值/52週高低/EPS/分析師目標價；`partial: true` 代表有來源失敗 | 1800s，公司基本資料 6 小時 |
 | GET | `/stocks/{ticker}/fundamentals?dataset=&start_date=&end_date=` | FinMind 原始損益／資產負債／現金流／月營收／股利；各次查一類 | 1800s |
 | GET | `/stocks/{ticker}/dividends` | 近五年股利與已決議未除息方案，新到舊；`partial: true` 代表有來源失敗 | 1800s／6 小時 |
+| GET | `/stocks/{ticker}/announcements` | 重大訊息最近 50 則，讀 market.db；`covered_from: null` 代表還沒同步過 | 不快取 |
 | GET | `/stocks/{ticker}/orderbook` | 五檔委買委賣（張）、來源報價時間、試撮／收盤狀態；`price: null` 是市價委託 | 30s |
 | GET | `/stocks/{ticker}/intraday` | 今日 1 分鐘分時走勢 | 30s |
 | GET | `/market/indices` | 加權指數/櫃買指數/道瓊/那斯達克/日經/上證 | 30s |

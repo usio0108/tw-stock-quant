@@ -123,7 +123,7 @@ SSH tunnel 或 HTTPS reverse proxy。SQLite 存於 `stock-data` volume，`down -
 仍可直接查詢；查無代碼或市場不支援時回 404，不猜後綴。新掛牌在下一次同步後出現。
 
 同一服務接著把兩個市場最近 14 天的官方未還原日行情存進 `daily_prices_raw` 表，
-目前圖表與指標尚未讀取這張表。要回補更早的日期，執行：
+目前圖表與指標尚未讀取這張表。另外也同步公司重大訊息，顯示在個股的新聞分頁。要回補更早的日期，執行：
 
 ```bash
 uv run python -m backend.data.daily_prices_sync --from 2026-10-01 --to 2026-10-31
