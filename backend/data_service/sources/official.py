@@ -3,7 +3,7 @@
 import hashlib
 import re
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
@@ -19,6 +19,7 @@ FIELDS = {
     "noncurrent_bonds": "ifrs-full:NoncurrentPortionOfNoncurrentBondsIssued",
     "noncurrent_leases": "ifrs-full:NoncurrentFinanceLeaseLiabilities",
 }
+OPERATING_CASH_FLOW = "ifrs-full:CashFlowsFromUsedInOperatingActivities"
 _LEAVES = {"xbrli:identifier", "xbrli:instant", "xbrli:startdate", "xbrli:enddate", "xbrli:measure"}
 _METADATA = {"tifrs-notes:CompanyID", "tifrs-notes:Year", "tifrs-notes:ReportCategory"}
 _ORDINARY_DIMENSION = [("ifrs-full:ComponentsOfEquityAxis", "tifrs-es:OrdinaryShareMember")]
@@ -156,7 +157,7 @@ def _ordinary_equity(parser, ticker, year):
 
 
 def parse_filing(raw: bytes, ticker: str, year: int) -> dict:
-    """解析指定公司年度合併報表的無維度期末負債與普通股維度證據。"""
+    """解析指定公司年度合併報表的無維度期末負債、全年營業現金流與普通股維度證據。"""
     report = {"ticker": ticker, "filing_year": year, "status": "invalid_data", "records": [],
               "equity_issued": None, "equity_evidence": [], "can_screen": False, "issues": []}
     try:
@@ -178,12 +179,16 @@ def parse_filing(raw: bytes, ticker: str, year: int) -> dict:
             if parser.metadata.get(name) != {expected}:
                 raise ValueError("公司、年度或合併報表範圍無法確認")
         for period in (f"{year}-12-31", f"{year - 1}-12-31"):
-            for field, tag in FIELDS.items():
+            for field, tag in {**FIELDS, "operating_cash_flow": OPERATING_CASH_FLOW}.items():
+                # 現金流量是全年累計，其餘是期末餘額
+                flow = field == "operating_cash_flow"
                 matches = []
                 for attrs, text_value in parser.facts:
                     context = parser.contexts.get(attrs.get("contextref"), {})
                     if (attrs["name"] == tag and context.get("identifier") == ticker
-                            and context.get("instant") == period and not context.get("dimensioned", True)):
+                            and not context.get("dimensioned", True)
+                            and ((context.get("startdate"), context.get("enddate")) == (f"{period[:4]}-01-01", period)
+                                 if flow else context.get("instant") == period)):
                         matches.append((attrs, text_value))
                 record = {"period": period, "field": field, "tag": tag, "value": None,
                           "status": "missing_data", "unit": "TWD"}
@@ -192,14 +197,14 @@ def parse_filing(raw: bytes, ticker: str, year: int) -> dict:
                 elif matches:
                     attrs, value = matches[0]
                     try:
-                        record.update(value=_amount(parser, attrs, value), status="extracted_unverified")
+                        record.update(value=_amount(parser, attrs, value, signed=flow), status="extracted_unverified")
                     except (ValueError, ArithmeticError):
                         record["status"] = "invalid_data"
                 report["records"].append(record)
                 if record["status"] != "extracted_unverified":
                     issue = {"period": period, "field": field, "status": record["status"]}
                     if record["status"] == "missing_data":
-                        issue["reason"] = "原件沒有適用期末科目；不代表餘額為零，需核對完整財報或附註"
+                        issue["reason"] = "原件沒有適用科目；不代表餘額為零，需核對完整財報或附註"
                     report["issues"].append(issue)
         report.update(status="partial", encoding=encoding)
         report["equity_evidence"] = [_ordinary_equity(parser, ticker, y) for y in (year, year - 1)]
@@ -250,3 +255,15 @@ def fetch_official_financials(ticker: str, year: int, refresh: bool = False) -> 
                          (ticker, year, digest, fetched_at, report["status"] != "invalid_data", raw))
     report.update(source="MOPS", source_url=url, fetched_at=fetched_at, sha256=digest, cache_hit=cache_hit)
     return report
+
+
+def annual_cash_flow(ticker: str, today: date) -> dict | None:
+    """最近一份應已公布的年報（申報期限 3/31）裡，兩個年度的全年營業現金流；沒有合併年報回 None。"""
+    year = today.year - (1 if today.month > 3 else 2)
+    report = fetch_official_financials(ticker, year)
+    amounts = {record["period"]: {"CashFlowsFromOperatingActivities": record["value"]} for record in report["records"]
+               if record["field"] == "operating_cash_flow" and record["value"] is not None}
+    if not amounts:
+        return None
+    return {"period": max(amounts), "as_of": f"{year + 1}-03-31", "basis": "annual_filing",
+            "source_url": report["source_url"], "annual_amounts": amounts}

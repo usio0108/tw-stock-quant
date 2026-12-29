@@ -35,7 +35,13 @@ def _check_official(report: dict, official: dict | None, rows: list[dict], end: 
     period = official["period"]
     summary = report["official_check"] = {"status": "not_compared", "period": period, "as_of": official["as_of"]}
     # 查歷史區間時，當時還沒有這份官方資料
-    if date.fromisoformat(official["as_of"]) > end or report["latest_period"] > period:
+    if date.fromisoformat(official["as_of"]) > end:
+        return
+    if official["basis"] == "annual_filing":  # 年報只核對全年值，不能判斷季報是否過期
+        for year_end, amounts in official["annual_amounts"].items():
+            _compare(report, official, year_end, amounts, [year_end], rows)
+        return
+    if report["latest_period"] > period:
         return
     if report["latest_period"] < period:
         summary["status"] = "pending_update"
@@ -48,11 +54,17 @@ def _check_official(report: dict, official: dict | None, rows: list[dict], end: 
     quarters = [period]  # 資產負債表是期末餘額，不跨季相加
     if official["basis"] == "year_to_date":
         quarters = [f"{period[:4]}-{day}" for day in ("03-31", "06-30", "09-30", "12-31") if f"{period[:4]}-{day}" <= period]
-    for field, expected in official["amounts"].items():
+    _compare(report, official, period, official["amounts"], quarters, rows)
+
+
+def _compare(report: dict, official: dict, period: str, amounts: dict, days: list[str], rows: list[dict]) -> None:
+    """days 各期相加後和官方 period 的金額比，結果寫進 checks 與 official_check。"""
+    summary = report["official_check"]
+    for field, expected in amounts.items():
         values = {row["date"]: row["value"] for row in rows if FIELD_ALIASES.get(row["type"], row["type"]) == field}
-        if expected is None or any(values.get(day) is None for day in quarters):
+        if expected is None or any(values.get(day) is None for day in days):
             continue
-        observed = sum(values[day] for day in quarters)
+        observed = sum(values[day] for day in days)
         matched = abs(observed - expected) < 1000  # 官方以千元申報
         report["checks"].append({
             "ticker": report["ticker"], "dataset": report["dataset"], "period": period, "field": field,

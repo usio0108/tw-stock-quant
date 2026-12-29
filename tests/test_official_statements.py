@@ -128,3 +128,16 @@ def test_official_failure_does_not_lose_the_financials(tables, monkeypatch):
     monkeypatch.setattr(fundamental, "fetch_announcements", lambda *a: {"status": "unsupported", "records": []})
     data = fundamental.fetch_fundamentals.__wrapped__("2330", "income_statement", date(2026, 1, 1), date(2026, 12, 29))
     assert data["records"] == rows and data["official_latest"] == {"status": "source_error"}
+
+
+def test_annual_cash_flow_mismatch_blocks_only_that_year():
+    official = {"period": "2025-12-31", "as_of": "2026-03-31", "basis": "annual_filing", "source_url": "https://x",
+                "annual_amounts": {"2025-12-31": {"CashFlowsFromOperatingActivities": 100_000},
+                                   "2024-12-31": {"CashFlowsFromOperatingActivities": 999_000}}}
+    data = {**raw(official), "dataset": "TaiwanStockCashFlowsStatement", "start_date": "2024-01-01", "records": [
+        {"stock_id": "6223", "date": day, "type": "CashFlowsFromOperatingActivities", "value": 100_000}
+        for day in ("2024-12-31", "2025-12-31", "2026-09-30")]}
+    report = assess_fundamentals(data)
+    assert report["official_check"]["status"] == report["status"] == "needs_review"
+    assert {c["period"]: c["status"] for c in report["checks"]} == {"2025-12-31": "matched", "2024-12-31": "needs_review"}
+    assert report["freshness"] == "unknown"  # 年報相符不代表最新季報沒有過期

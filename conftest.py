@@ -38,6 +38,7 @@ def _isolated_market_db(tmp_path_factory: pytest.TempPathFactory, monkeypatch: p
 @pytest.fixture(autouse=True)
 def _no_official_statement_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
     """官方整批財報不連外；需要內容的測試自己換掉 _fetch。"""
-    from backend.data_service.sources import official_statements
+    from backend.data_service.sources import fundamental, official_statements
+    monkeypatch.setattr(fundamental, "annual_cash_flow", lambda ticker, today: None)
     monkeypatch.setattr(official_statements, "_fetch", lambda url: [])
     official_statements._table.cache_clear()

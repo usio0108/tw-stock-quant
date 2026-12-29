@@ -3,6 +3,7 @@
 import io
 import json
 from contextlib import closing
+from datetime import date
 from urllib.error import HTTPError
 
 import pytest
@@ -190,3 +191,26 @@ def test_batch_stops_when_service_lacks_route(monkeypatch, tmp_path):
     summary = batch.audit_batch(["2409", "3481"], 2025, tmp_path / "old.jsonl", delay=0)
     assert summary["companies"] == 1 and summary["remaining"] == ["3481"]
     assert summary["exceptions"][0]["status"] == "service_outdated"
+
+
+def test_annual_cash_flow_reads_both_full_years_and_keeps_the_sign(monkeypatch):
+    def flow(year, start, value, sign=""):
+        return f'''<xbrli:context id="d{year}{start}"><xbrli:entity><xbrli:identifier>2409</xbrli:identifier></xbrli:entity>
+        <xbrli:period><xbrli:startDate>{year}-{start}</xbrli:startDate><xbrli:endDate>{year}-12-31</xbrli:endDate></xbrli:period></xbrli:context>
+        <ix:nonFraction name="ifrs-full:CashFlowsFromUsedInOperatingActivities" contextRef="d{year}{start}" unitRef="money"
+            format="ixt:numdotdecimal" scale="3" {sign}>{value}</ix:nonFraction>'''
+
+    # 第四季單季（10/01 起）不是全年值，不可誤用
+    page = filing(extra=flow(2025, "01-01", "1,234", 'sign="-"') + flow(2025, "10-01", "9") + flow(2024, "01-01", "500")).encode()
+    asked = []
+
+    def fetch(ticker, year):
+        asked.append(year)
+        return {**official.parse_filing(page, ticker, 2025), "source_url": "https://x"}
+
+    monkeypatch.setattr(official, "fetch_official_financials", fetch)
+    result = official.annual_cash_flow("2409", date(2026, 4, 1))
+    assert result["annual_amounts"] == {"2025-12-31": {"CashFlowsFromOperatingActivities": -1_234_000},
+                                        "2024-12-31": {"CashFlowsFromOperatingActivities": 500_000}}
+    official.annual_cash_flow("2409", date(2026, 3, 31))
+    assert asked == [2025, 2024]  # 申報期限前先用前一年的年報
