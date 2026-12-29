@@ -32,7 +32,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
   - [x] S01 股票清單：改用證交所 ISIN 上市／上櫃清單，存 `data/market.db`（`securities`／`securities_changes`／`fetch_log`），`securities-sync` 服務每日更新，無資料時退回 twstock
   - [x] S02a 官方未還原日 K：`daily_prices_raw` 每日同步與按日期回補（`backend/data/daily_prices_sync.py`），尚無畫面或指標讀取
   - [x] S02b 還原日 K（Fugle）存 `daily_prices_adjusted`，週、月 K 由日 K 彙整；K 線、指標與技術篩選已改讀新資料
-  - [ ] 部署前在 server 的 `.env` 加 `FUGLE_API_KEY`；部署後跑 `daily_prices_raw` 歷史回補，再做還原日 K 缺日核對（C01）
+  - [ ] 部署前在 server 的 `.env` 加 `FUGLE_API_KEY`；部署後用 `backend.data.backfill` 補 5 年歷史（日行情、法人與融資、還原日 K，見 [維護文件](docs/MAINTAINERS.md)），再做還原日 K 缺日核對（C01）
   - [x] S03 分鐘 K（5／15／30／60 分）改用 Fugle 歷史＋日內行情，未還原、不落地
   - [x] S04 漲跌停改用 Fugle 個股資料的交易所數字，區分「無限制」與「未知」
   - [x] S05 本益比／淨值比／殖利率、發行股數、資本額改用交易所資料，52 週高低改用 Fugle，近四季 EPS 改用交易所口徑；只剩分析師目標價用 Yahoo（無免費官方來源）
@@ -60,14 +60,14 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 ## 現在就可以做（不依賴隊友）
 
 - [x] 全市場技術掃描（2026-12-29）：每日更新全部普通股還原日 K，套用 `technical-v1`，結果顯示在每週選股頁最上方；多因子評分見下一項
-- [ ] 選股評分與投組優化；完成後 `/api/screening` mock 換真、`frontend/src/lib/types.ts` 合約對齊
+- [ ] 選股評分與投組優化（2026-12-29 決定：等回測結果再定權重與停損，Telegram 推播一併順延）；完成後 `/api/screening` mock 換真、`frontend/src/lib/types.ts` 合約對齊
 - [x] 前端 mock 換真：三大法人、市場廣度、期貨、排行榜、籌碼、新聞、景氣、匯率（2026-12-29）；只剩 `/api/screening`
 - [x] 指標數值和 Yahoo 股市畫面比對（2026-12-29）：KD、均線、RSI 相同，MACD 因輸入價格不同有小差（見 [指標驗證](docs/reference/indicator-review.md)）
 - [x] 全市場基本面合格名單（2026-12-29）：每日用觀測站彙總表套用四項門檻，顯示在每週選股頁，並標示技術面也符合的股票
 - [x] 全市場籌碼訊號（2026-12-29）：每日同步法人、融資融券、千張大戶與發行股數，在每週選股頁兩份名單旁顯示
 - [x] 市場環境（2026-12-29）：多頭／盤整／空頭，顯示在市場總覽與每週選股頁
 - [ ] 基本面後續：擴大可靠年度資料來源與自動更新、金融業模型、FCF 轉換率／Altman Z-score；公告自動追蹤目前只支援 2330／2409／6488／3481，Q3 業績摘要已公布但 FinMind 目前僅 Q2，最新期別條件仍暫不判定（見 [基本面資料核對](docs/reference/fundamental-data-review.md)）
-- [ ] 本機 CLI agent 問答（2026-12-29 決定：不做登入與網站內聊天）：把既有的 K 線、技術篩選、基本面查詢包成唯讀 MCP 工具；排在資料稽核 S12～S14 之後
+- [ ] 本機 CLI agent 問答（2026-12-29 暫緩：網站架在 server，上面沒有 agent CLI；也不做登入與網站內聊天）：把既有的 K 線、技術篩選、基本面查詢包成唯讀 MCP 工具
 - [ ] `main.py` 能單獨跑完整選股流程並推播 Telegram（依賴指標＋評分完成）
 - [ ] GitHub Actions workflow 骨架：建 `.github/workflows/weekly_scan.yml`
 

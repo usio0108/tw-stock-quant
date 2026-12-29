@@ -14,7 +14,7 @@ import urllib.request
 from datetime import date, timedelta
 from decimal import Decimal
 
-from backend.data.market_db import connect, log_fetch, now
+from backend.data.market_db import connect, is_final, log_fetch, now
 
 REQUEST_INTERVAL = 2  # 秒；專案規則：TWSE 每 5 秒最多 3 次
 MAX_CONSECUTIVE_ERRORS = 3  # 連續錯這麼多次就停止請求該市場（可能被擋了）
@@ -107,13 +107,6 @@ def _fetch(url: str) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def _is_final(conn: sqlite3.Connection, source: str, day: date) -> bool:
-    """交易日隔天以後抓到的才算定案；當天抓的可能缺盤後與鉅額交易。"""
-    return conn.execute("SELECT 1 FROM daily_prices_raw WHERE trade_date=? AND source=?"
-                        " AND substr(fetched_at, 1, 10) > trade_date LIMIT 1",
-                        (day.isoformat(), source)).fetchone() is not None
-
-
 def _store(conn: sqlite3.Connection, source: str, day: date, rows: list[tuple], fetched_at: str) -> None:
     conn.executemany(
         "INSERT INTO daily_prices_raw(ticker, open_cents, high_cents, low_cents, close_cents, volume_shares,"
@@ -126,19 +119,22 @@ def _store(conn: sqlite3.Connection, source: str, day: date, rows: list[tuple], 
 
 
 def sync(conn: sqlite3.Connection, start: date, end: date) -> dict:
+    return sync_days(conn, [start + timedelta(days=i) for i in range((end - start).days + 1)])
+
+
+def sync_days(conn: sqlite3.Connection, days: list[date]) -> dict:
     """每個 (市場, 日期) 一個 transaction，重跑收斂到同一結果。"""
     counts = {m: dict.fromkeys(("ok", "empty", "skipped", "error", "rows"), 0) for m in MARKETS}
     errors: list[str] = []
     streak = dict.fromkeys(MARKETS, 0)
-    for offset in range((end - start).days + 1):
-        day = start + timedelta(days=offset)
+    for day in days:
         for market, (source, template, parse) in MARKETS.items():
             if streak[market] >= MAX_CONSECUTIVE_ERRORS:
                 continue
-            if _is_final(conn, source, day):
+            url = template.format(day)
+            if is_final(conn, url, day):
                 counts[market]["skipped"] += 1
                 continue
-            url = template.format(day)
             time.sleep(REQUEST_INTERVAL)
             started = now().isoformat()
             try:

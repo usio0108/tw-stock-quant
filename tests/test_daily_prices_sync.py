@@ -85,6 +85,7 @@ def test_holiday_is_logged_empty_and_succeeds(env, capsys):
     assert env.run() == 0
     assert env.query("SELECT status, row_count FROM fetch_log") == [("empty", 0), ("empty", 0)]
     assert json.loads(capsys.readouterr().out)["markets"]["TPEx"]["empty"] == 1
+    assert env.run() == 0 and len(env.requests) == 2  # 休市也算定案，重跑不再問
 
 
 def test_same_day_data_is_refetched_and_overwritten_then_final_data_is_skipped(env, capsys):
