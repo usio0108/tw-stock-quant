@@ -251,7 +251,7 @@ backend/
 ├── screening/   🟡 technical、fundamental、fundamental_quality ✅；chip、scorer ⬜
 ├── portfolio/   ⬜ optimizer（pyportfolioopt）
 ├── sentiment/   ⬜ trends, nlp
-├── events/      ⬜ study
+├── events/      🟡 study（籌碼訊號驗證）✅；技術面、基本面 ⬜
 ├── alerts/      ⬜ scheduler, notify
 └── report/      ⬜ chart, summary
 ```
