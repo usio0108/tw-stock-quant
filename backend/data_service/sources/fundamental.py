@@ -13,7 +13,7 @@ from fastapi import HTTPException
 
 from backend.data_service.cache import ttl_cache
 from backend.data_service.sources.announcements import fetch_announcements
-from backend.data_service.sources.official import annual_cash_flow
+from backend.data_service.sources.official import annual_cash_flow, annual_statement
 from backend.data_service.sources.official_statements import latest as latest_official
 from backend.data_service.sources.official_statements import latest_revenue
 
@@ -99,6 +99,12 @@ def fetch_fundamentals(ticker: str, dataset: Dataset, start_date: date, end_date
         except Exception as error:  # 核對資料失敗不影響原始財報
             logger.warning("%s: 官方 %s 取得失敗：%s", ticker, dataset, error)
             official = {"official_latest": {"status": "source_error"}}
+    if dataset in ("income_statement", "balance_sheet"):
+        try:
+            official["official_annual"] = annual_statement(ticker, date.today(), dataset)
+        except Exception as error:
+            logger.warning("%s: 官方年報 %s 取得失敗：%s", ticker, dataset, error)
+            official["official_annual"] = {"status": "source_error"}
     return {
         **official,
         "ticker": ticker,

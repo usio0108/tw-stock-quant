@@ -13,6 +13,12 @@ def previous_quarter(period: str) -> str:
     return date(year, month, calendar.monthrange(year, month)[1]).isoformat()
 
 
+def next_quarter(period: str) -> str:
+    day = date.fromisoformat(period)
+    year, month = (day.year + 1, 3) if day.month == 12 else (day.year, day.month + 3)
+    return date(year, month, calendar.monthrange(year, month)[1]).isoformat()
+
+
 def previous_month(period: str) -> str:
     day = date.fromisoformat(period)
     return date(day.year - (day.month == 1), 12 if day.month == 1 else day.month - 1, 1).isoformat()

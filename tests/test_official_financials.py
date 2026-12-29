@@ -259,3 +259,29 @@ def test_derived_zero_agrees_with_an_absent_finmind_row():
     assert report["comparisons"][0]["status"] == "matched" and report["issues"] == []
     batch.compare_finmind(report, {**raw, "records": [{"type": "BondsPayable", "date": "2025-12-31", "value": 5}]})
     assert report["comparisons"][0]["status"] == "needs_review"
+
+
+def test_annual_statement_reads_both_years_and_prefers_adjusted_gross_profit(monkeypatch):
+    def fact(name, year, value, *, sign="", kind="flow"):
+        ref = f"{kind}{year}"
+        unit, scale = ("pershare", 0) if "PerShare" in name else ("money", 3)
+        return (f'<ix:nonFraction name="{name}" contextRef="{ref}" unitRef="{unit}" format="ixt:numdotdecimal"'
+                f' scale="{scale}" {sign}>{value}</ix:nonFraction>')
+
+    contexts = "".join(f'''<xbrli:context id="{kind}{year}"><xbrli:entity><xbrli:identifier>2409</xbrli:identifier></xbrli:entity>
+        <xbrli:period>{period}</xbrli:period></xbrli:context>''' for year in (2025, 2024) for kind, period in (
+        ("flow", f"<xbrli:startDate>{year}-01-01</xbrli:startDate><xbrli:endDate>{year}-12-31</xbrli:endDate>"),
+        ("end", f"<xbrli:instant>{year}-12-31</xbrli:instant>")))
+    page = filing(extra=contexts + fact("ifrs-full:GrossProfit", 2025, "90")
+                  + fact("tifrs-bsci-ci:GrossProfitLossFromOperations", 2025, "88") + fact("ifrs-full:GrossProfit", 2024, "70")
+                  + fact("ifrs-full:ProfitLoss", 2025, "5", sign='sign="-"') + fact("ifrs-full:Assets", 2024, "1,000", kind="end")
+                  + fact("ifrs-full:BasicEarningsLossPerShare", 2025, "1.60", sign='sign="-"')
+                  + fact("ifrs-full:BasicEarningsLossPerShare", 2024, "2.00")).encode()
+    monkeypatch.setattr(official, "fetch_official_financials",
+                        lambda ticker, year: {**official.parse_filing(page, ticker, 2025), "source_url": "https://x"})
+    income = official.annual_statement("2409", date(2026, 12, 29), "income_statement")
+    assert (income["period"], income["as_of"]) == ("2025-12-31", "2026-03-31")
+    assert income["period_amounts"] == {"2025-12-31": {"GrossProfit": 88_000, "IncomeAfterTaxes": -5_000, "EPS": -1.6},
+                                        "2024-12-31": {"GrossProfit": 70_000}}
+    assert official.annual_statement("2409", date(2026, 12, 29), "balance_sheet")["period_amounts"]["2024-12-31"] == {
+        "TotalAssets": 1_000_000}

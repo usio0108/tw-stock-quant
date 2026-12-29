@@ -20,6 +20,22 @@ FIELDS = {
     "noncurrent_leases": "ifrs-full:NoncurrentFinanceLeaseLiabilities",
 }
 OPERATING_CASH_FLOW = "ifrs-full:CashFlowsFromUsedInOperatingActivities"
+# FinMind 科目 → 年報標籤，依序取第一個有的。毛利 FinMind 用調整聯屬公司已／未實現損益後的數字
+_STATEMENTS = {
+    "income_statement": {
+        "Revenue": ("ifrs-full:Revenue",),
+        "GrossProfit": ("tifrs-bsci-ci:GrossProfitLossFromOperations", "ifrs-full:GrossProfit"),
+        "IncomeAfterTaxes": ("ifrs-full:ProfitLoss",),
+        "EquityAttributableToOwnersOfParent": ("ifrs-full:ProfitLossAttributableToOwnersOfParent",),
+        "EPS": ("ifrs-full:BasicEarningsLossPerShare",),
+    },
+    "balance_sheet": {
+        "TotalAssets": ("ifrs-full:Assets",),
+        "Equity": ("ifrs-full:Equity",),
+        "CurrentAssets": ("ifrs-full:CurrentAssets",),
+        "CurrentLiabilities": ("ifrs-full:CurrentLiabilities",),
+    },
+}
 _TOP_LINES = {str(code) for code in range(2500, 2610, 10)}  # 2600 是「其他非流動負債」，26xx 是它的明細
 _LEAVES = {"xbrli:identifier", "xbrli:instant", "xbrli:startdate", "xbrli:enddate", "xbrli:measure"}
 _METADATA = {"tifrs-notes:CompanyID", "tifrs-notes:Year", "tifrs-notes:ReportCategory"}
@@ -109,6 +125,40 @@ def _amount(parser, attrs, value, *, signed=False):
     if amount != amount.to_integral_value():
         raise ValueError("金額不是整數TWD")
     return int(amount) * (-1 if attrs.get("sign") == "-" else 1)
+
+
+def _statements(parser, ticker, year) -> dict[str, dict]:
+    """兩個年度的全年損益與期末餘額；沒有、重複或格式不明的科目不列。"""
+    facts = {}
+    for attrs, value in parser.facts:
+        context = parser.contexts.get(attrs.get("contextref"), {})
+        if context.get("identifier") == ticker and not context.get("dimensioned", True):
+            when = context.get("instant") or (context.get("startdate"), context.get("enddate"))
+            facts.setdefault((attrs["name"], when), []).append((attrs, value))
+    result = {}
+    for dataset, fields in _STATEMENTS.items():
+        result[dataset] = {}
+        for filing_year in (year, year - 1):
+            period = f"{filing_year}-12-31"
+            when = (f"{filing_year}-01-01", period) if dataset == "income_statement" else period
+            amounts = result[dataset][period] = {}
+            for field, tags in fields.items():
+                # 前一年度的 EPS 會依最新股數追溯調整，和當年公布的數字本來就不同
+                if field == "EPS" and filing_year != year:
+                    continue
+                matches = next((facts[tag, when] for tag in tags if (tag, when) in facts), [])
+                if len(matches) != 1:
+                    continue
+                attrs, value = matches[0]
+                try:
+                    if field == "EPS":
+                        amount = float(Decimal(value.replace(",", ""))) * (-1 if attrs.get("sign") == "-" else 1)
+                    else:
+                        amount = _amount(parser, attrs, value, signed=True)
+                except (ValueError, ArithmeticError):
+                    continue
+                amounts[field] = amount
+    return result
 
 
 def _noncurrent_lines_complete(parser, ticker, period) -> bool:
@@ -237,7 +287,7 @@ def parse_filing(raw: bytes, ticker: str, year: int) -> dict:
                     if record["status"] == "missing_data":
                         issue["reason"] = "原件沒有適用科目；不代表餘額為零，需核對完整財報或附註"
                     report["issues"].append(issue)
-        report.update(status="partial", encoding=encoding)
+        report.update(status="partial", encoding=encoding, statements=_statements(parser, ticker, year))
         report["equity_evidence"] = [_ordinary_equity(parser, ticker, y) for y in (year, year - 1)]
         report["equity_issued"] = report["equity_evidence"][0]["equity_issued"]
         for evidence in report["equity_evidence"]:
@@ -288,10 +338,26 @@ def fetch_official_financials(ticker: str, year: int, refresh: bool = False) -> 
     return report
 
 
+def _latest_annual_year(today: date) -> int:
+    """最近一份應已公布的年報（申報期限 3/31）。"""
+    return today.year - (1 if today.month > 3 else 2)
+
+
+def annual_statement(ticker: str, today: date, dataset: str) -> dict | None:
+    """最近一份年報裡，兩個年度的全年損益或期末餘額；沒有合併年報回 None。"""
+    year = _latest_annual_year(today)
+    report = fetch_official_financials(ticker, year)
+    amounts = report.get("statements", {}).get(dataset, {})
+    if not any(amounts.values()):
+        return None
+    return {"period": f"{year}-12-31", "as_of": f"{year + 1}-03-31", "basis": "annual_filing",
+            "source_url": report["source_url"], "period_amounts": amounts}
+
+
 def annual_cash_flow(ticker: str, today: date) -> dict | None:
     """最近一份應已公布的年報（申報期限 3/31）裡，兩個年度的全年營業現金流，
     以及三項齊全時的期末長債；沒有合併年報回 None。"""
-    year = today.year - (1 if today.month > 3 else 2)
+    year = _latest_annual_year(today)
     report = fetch_official_financials(ticker, year)
     amounts = {record["period"]: {"CashFlowsFromOperatingActivities": record["value"]} for record in report["records"]
                if record["field"] == "operating_cash_flow" and record["value"] is not None}

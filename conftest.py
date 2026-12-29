@@ -40,6 +40,7 @@ def _no_official_statement_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
     """官方整批財報不連外；需要內容的測試自己換掉 _fetch。"""
     from backend.data_service.sources import fundamental, official_statements, report_uploads
     monkeypatch.setattr(fundamental, "annual_cash_flow", lambda ticker, today: None)
+    monkeypatch.setattr(fundamental, "annual_statement", lambda ticker, today, dataset: None)
     monkeypatch.setattr(official_statements, "_fetch", lambda url: [])
     monkeypatch.setattr(report_uploads, "_fetch", lambda ticker, year: "查無所需資料")
     report_uploads.refresh.cache_clear()

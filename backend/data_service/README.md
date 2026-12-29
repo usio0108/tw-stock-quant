@@ -41,7 +41,7 @@ GET /stocks/6488/fundamentals?dataset=monthly_revenue&start_date=2024-01-01
 
 | dataset | FinMind dataset | 用途 |
 |---|---|---|
-| `income_statement` | `TaiwanStockFinancialStatements` | 各期 EPS、淨利、營收與毛利等原始科目；另附 `upload_dates`（最近四季財報檔案的上傳與重編時間） |
+| `income_statement` | `TaiwanStockFinancialStatements` | 各期 EPS、淨利、營收與毛利等原始科目；另附 `upload_dates`（最近四季與下一季財報檔案的上傳、重編時間）與 `official_annual`（最近年報兩個年度的數字），資產負債表同 |
 | `balance_sheet` | `TaiwanStockBalanceSheet` | 資產、負債、權益等原始科目 |
 | `cash_flow` | `TaiwanStockCashFlowsStatement` | 營業現金流、資本支出與股本交易等原始科目 |
 | `monthly_revenue` | `TaiwanStockMonthRevenue` | 月營收本值，保留年份、月份與 `create_time`；另附 `release_dates`（各月份首次公布的時間證據，讀 market.db） |

@@ -179,3 +179,52 @@ def test_restated_last_year_blocks_growth_rule():
     rules = evaluate_fundamental({"monthly_revenue": revenue(official, **full)}, industry="金融保險業")["rules"]
     growth = next(r for r in rules if r["id"] == "revenue_yoy_three_months")
     assert growth["status"] == "needs_review" and growth["condition_met"] is None
+
+
+ANNUAL = {"period": "2025-12-31", "as_of": "2026-03-31", "basis": "annual_filing", "source_url": "https://x"}
+YEARS = [f"{year}-{day}" for year in (2024, 2025) for day in ("03-31", "06-30", "09-30", "12-31")]
+
+
+def annual_raw(period_amounts, **extra):
+    return {**raw(None, quarters=YEARS), "start_date": "2024-01-01", "official_annual": {**ANNUAL, "period_amounts": period_amounts},
+            **extra}
+
+
+def test_four_quarters_are_checked_against_the_annual_filing():
+    report = assess_fundamentals(annual_raw({"2025-12-31": {"Revenue": 800_000, "EPS": 4.03},
+                                             "2024-12-31": {"Revenue": 900_000}}))
+    assert report["annual_check"] == {"status": "needs_review", "period": "2025-12-31"}
+    assert report["official_check"]["status"] == "not_available"  # 兩種核對分開記
+    assert [(c["period"], c["field"], c["status"]) for c in report["checks"]] == [
+        ("2025-12-31", "Revenue", "matched"), ("2025-12-31", "EPS", "matched"), ("2024-12-31", "Revenue", "needs_review")]
+
+
+def test_annual_balance_is_compared_at_year_end_only():
+    data = {**balance_sheet(), "official_latest": None,
+            "records": [{"stock_id": "6223", "date": day, "type": "Equity", "value": 400_000} for day in ("2025-09-30", "2025-12-31")],
+            "official_annual": {**ANNUAL, "period_amounts": {"2025-12-31": {"Equity": 400_000}, "2024-12-31": {"Equity": 1}}}}
+    report = assess_fundamentals(data)
+    assert report["annual_check"]["status"] == "matched" and len(report["checks"]) == 1  # 2024 沒有資料就不比
+
+
+@pytest.mark.parametrize(("uploaded_at", "status"), [
+    ("2026-12-28T14:00:00+08:00", "pending_update"), ("2026-12-30T14:00:00+08:00", "unverified"), (None, "unverified")])
+def test_report_uploaded_after_the_latest_data_means_pending_update(uploaded_at, status):
+    uploads = {"2025-12-31": {"uploaded_at": "2026-03-01T00:00:00+08:00", "restated_at": None},
+               "2026-03-31": {"uploaded_at": uploaded_at, "restated_at": None}}
+    report = assess_fundamentals(annual_raw({}, upload_dates=uploads))
+    assert report["status"] == status
+    assert (status == "pending_update") is any("2026-03-31 財報已上傳交易所" in issue for issue in report["issues"])
+
+
+def test_annual_failure_does_not_lose_the_financials(monkeypatch):
+    def offline(*args):
+        raise OSError("offline")
+
+    rows = [{"stock_id": "2330", "date": "2026-09-30", "type": "EPS", "value": 1}]
+    monkeypatch.setattr(fundamental, "urlopen", lambda *a, **kw: io.BytesIO(json.dumps({"status": 200, "data": rows}).encode()))
+    monkeypatch.setattr(fundamental, "fetch_announcements", lambda *a: {"status": "unsupported", "records": []})
+    monkeypatch.setattr(fundamental, "annual_statement", offline)
+    data = fundamental.fetch_fundamentals.__wrapped__("2330", "income_statement", date(2026, 1, 1), date(2026, 12, 29))
+    assert data["records"] == rows and data["official_annual"] == {"status": "source_error"}
+    assert assess_fundamentals(data)["annual_check"] == {"status": "source_error"}

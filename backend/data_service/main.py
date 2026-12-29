@@ -23,6 +23,7 @@ from backend.data_service.sources import (
     report_uploads,
     stock,
 )
+from backend.indicators.fundamental import next_quarter
 
 app = FastAPI(title="tw-stock-quant data service")
 
@@ -78,8 +79,9 @@ def get_fundamentals(
     result = fundamental.fetch_fundamentals(ticker, dataset, start_date, end_date)
     if dataset == "monthly_revenue":
         result = {**result, "release_dates": monthly_revenue_sync.release_dates(ticker)}
-    elif dataset == "income_statement":
+    elif dataset in ("income_statement", "balance_sheet"):
         periods = sorted({row["date"] for row in result["records"]})[-4:]
+        periods.append(next_quarter(periods[-1]))  # 已上傳就代表 FinMind 落後
         result = {**result, "upload_dates": report_uploads.upload_dates(ticker, periods)}
     return result
 
