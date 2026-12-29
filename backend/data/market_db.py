@@ -81,12 +81,14 @@ CREATE TABLE IF NOT EXISTS announcements (
 CREATE INDEX IF NOT EXISTS announcements_spoken_at ON announcements(spoken_at);
 
 -- 月營收；更正另存一列。absent_at＝前一次檢查時還沒有這個數字，NULL＝第一次抓就有，公布日未知
+-- prior_year_revenue＝同一張官方表列的去年當月營收（現行口徑，可能已重編）
 CREATE TABLE IF NOT EXISTS monthly_revenue (
     ticker        TEXT NOT NULL,
     month         TEXT NOT NULL,
     revenue       INTEGER NOT NULL,
     absent_at     TEXT,
     first_seen_at TEXT NOT NULL,
+    prior_year_revenue INTEGER,
     PRIMARY KEY(ticker, month, first_seen_at)
 );
 
@@ -129,7 +131,16 @@ def connect() -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")
     conn.executescript(_SCHEMA)
+    if not _has_prior_year(conn):  # 2026-12-29 之前建立的資料庫
+        conn.execute("BEGIN IMMEDIATE")  # 多個容器同時啟動時只有一個會加欄
+        if not _has_prior_year(conn):
+            conn.execute("ALTER TABLE monthly_revenue ADD COLUMN prior_year_revenue INTEGER")
+        conn.commit()
     return conn
+
+
+def _has_prior_year(conn: sqlite3.Connection) -> bool:
+    return any(row[1] == "prior_year_revenue" for row in conn.execute("PRAGMA table_info(monthly_revenue)"))
 
 
 def now() -> datetime:

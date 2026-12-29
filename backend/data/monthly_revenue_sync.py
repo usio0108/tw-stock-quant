@@ -22,6 +22,7 @@ from backend.data.market_db import connect, now
 REQUEST_INTERVAL = 3  # 秒；觀測站查太快會被擋
 MAX_CONSECUTIVE_ERRORS = 3
 DEFAULT_MONTHS = 3
+SOURCE_URL = "https://mopsov.twse.com.tw/mops/web/t21sc04_ifrs"  # 彙總表查詢頁
 # 上市／上櫃 × 國內（0）／國外（1，KY 股）公司
 URLS = [f"https://mopsov.twse.com.tw/nas/t21/{market}/t21sc03_{{}}_{{}}_{kind}.html"
         for market in ("sii", "otc") for kind in (0, 1)]
@@ -39,15 +40,17 @@ def _fetch(url: str) -> str:
         return resp.read().decode("cp950", "replace")  # 罕用字只出現在名稱與備註，不影響數字
 
 
-def parse(page: str, month: date) -> dict[str, int]:
-    """ticker → 當月營收（元）。"""
+def parse(page: str, month: date) -> dict[str, tuple[int, int | None]]:
+    """ticker → （當月營收, 去年當月營收），單位元；去年欄空白為 None。"""
     if f"{month.year - 1911}年{month.month}月份" not in re.sub(r"\s", "", page) or "</html>" not in page.lower():
         raise ValueError(f"回應不是 {month:%Y-%m} 的完整營收表")
     rows = {}
     for match in _ROW.finditer(page):
         cells = [clean(cell) for cell in _CELL.findall(match[1])]
         if len(cells) >= 10 and re.fullmatch(r"\d{4}", cells[0]):
-            rows[cells[0]] = int(cells[2].replace(",", "")) * 1000
+            prior = cells[4].replace(",", "")
+            rows[cells[0]] = (int(cells[2].replace(",", "")) * 1000,
+                              int(prior) * 1000 if re.fullmatch(r"-?\d+", prior) else None)
     if not rows and "查無資料" not in page:
         raise ValueError("營收表沒有任何公司（可能改版）")
     return rows
@@ -64,13 +67,20 @@ def sync(conn: sqlite3.Connection, months: list[date]) -> dict:
             key = f"{month:%Y-%m}"
             checked = conn.execute("SELECT MAX(started_at) FROM fetch_log WHERE endpoint=? AND status IN ('ok','empty')",
                                    (url,)).fetchone()[0]
-            stored = dict(conn.execute("SELECT ticker, revenue FROM monthly_revenue WHERE month=? ORDER BY first_seen_at", (key,)))
-            for ticker, revenue in rows.items():
-                if stored.get(ticker) == revenue:
+            stored = {row[0]: row[1:] for row in conn.execute(
+                "SELECT ticker, revenue, prior_year_revenue, first_seen_at FROM monthly_revenue"
+                " WHERE month=? ORDER BY first_seen_at", (key,))}
+            for ticker, (revenue, prior) in rows.items():
+                old, old_prior, seen = stored.get(ticker, (None, None, None))
+                if old == revenue and prior in (None, old_prior):
+                    continue
+                if old == revenue and old_prior is None:  # 補上原本沒存的欄位，不算更正
+                    conn.execute("UPDATE monthly_revenue SET prior_year_revenue=? WHERE ticker=? AND month=? AND first_seen_at=?",
+                                 (prior, ticker, key, seen))
                     continue
                 counts["revised" if ticker in stored else "new"] += 1
-                conn.execute("INSERT INTO monthly_revenue(ticker, month, revenue, absent_at, first_seen_at) VALUES (?,?,?,?,?)",
-                             (ticker, key, revenue, checked, started))
+                conn.execute("INSERT INTO monthly_revenue(ticker, month, revenue, absent_at, first_seen_at, prior_year_revenue)"
+                             " VALUES (?,?,?,?,?,?)", (ticker, key, revenue, checked, started, prior))
             return len(rows)
         return work
 
@@ -111,6 +121,22 @@ def release_dates(ticker: str) -> dict[str, dict]:
                               (ticker,)).fetchall()
     return {month: {"announced_at": _announced_at(titles, month, seen), "absent_at": absent, "first_seen_at": seen}
             for month, absent, seen in rows}  # 新到舊，同月份留下最早一列
+
+
+def official_amounts(ticker: str, end: date) -> dict | None:
+    """end 當天已抓到的最近三個營收月份與各自的去年同月（元）；沒有同步資料時回 None。"""
+    if not market_db.DB_PATH.exists():
+        return None
+    with closing(connect()) as conn:
+        rows = conn.execute("SELECT month, revenue, prior_year_revenue FROM monthly_revenue"
+                            " WHERE ticker=? AND substr(first_seen_at, 1, 10) <= ? ORDER BY month, first_seen_at",
+                            (ticker, end.isoformat())).fetchall()
+    latest = {month: (revenue, prior) for month, revenue, prior in rows}  # 同月份留下最新一列
+    amounts = {}
+    for month, (revenue, prior) in list(latest.items())[-3:]:
+        amounts[f"{month}-01"] = {"revenue": revenue}
+        amounts[f"{int(month[:4]) - 1}{month[4:]}-01"] = {"revenue": prior}
+    return {"basis": "monthly", "source_url": SOURCE_URL, "period_amounts": amounts} if amounts else None
 
 
 def _next_month(day: date) -> date:

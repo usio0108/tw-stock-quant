@@ -25,7 +25,7 @@ def conn(tmp_path, monkeypatch):
 
 
 def test_lists_missing_revised_and_unknown_companies_by_market(conn):
-    conn.executemany("INSERT INTO monthly_revenue VALUES (?, '2026-07', 1, NULL, ?)",
+    conn.executemany("INSERT INTO monthly_revenue(ticker, month, revenue, first_seen_at) VALUES (?, '2026-07', 1, ?)",
                      [("2330", "a"), ("2330", "b"), ("6488", "a"), ("9999", "a")])
     twse, tpex, unknown = completeness.check(conn)
     # 2237 當時還沒掛牌、0050 不是公司、1258 已下市，都不算缺

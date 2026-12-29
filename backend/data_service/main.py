@@ -90,7 +90,8 @@ def get_fundamentals(
         raise HTTPException(422, "日期須符合 start_date ≤ end_date ≤ 台北今日")
     result = fundamental.fetch_fundamentals(ticker, dataset, start_date, end_date)
     if dataset == "monthly_revenue":
-        result = {**result, "release_dates": monthly_revenue_sync.release_dates(ticker)}
+        result = {**result, "release_dates": monthly_revenue_sync.release_dates(ticker),
+                  "official_months": monthly_revenue_sync.official_amounts(ticker, end_date)}
     elif dataset in ("income_statement", "balance_sheet"):
         periods = sorted({row["date"] for row in result["records"]})[-4:]
         periods.append(next_quarter(periods[-1]))  # 已上傳就代表 FinMind 落後

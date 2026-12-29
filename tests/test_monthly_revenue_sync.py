@@ -122,3 +122,28 @@ def test_default_covers_three_ended_months_across_new_year(env):
 
 def test_no_database_means_no_dates(env):
     assert sync.release_dates("2330") == {}
+    assert sync.official_amounts("2330", NOV) is None
+
+
+def test_prior_year_is_filled_into_old_rows_without_counting_as_a_revision(env, capsys):
+    with market_db.connect() as conn:  # 升級前的資料庫沒有這一欄
+        conn.execute("ALTER TABLE monthly_revenue DROP COLUMN prior_year_revenue")
+        conn.execute("INSERT INTO monthly_revenue(ticker, month, revenue, first_seen_at)"
+                     " VALUES ('2330', '2026-11', 5000, '2026-12-09T02:00:00+08:00')")
+    env.pages["sii"] = page({"2330": "5"})
+    assert env.run() == 0
+    assert json.loads(capsys.readouterr().out)["revised"] == 0
+    assert sync.official_amounts("2330", env.clock.date())["period_amounts"] == {
+        "2026-11-01": {"revenue": 5000}, "2025-11-01": {"revenue": 1000}}
+    assert sync.official_amounts("2330", date(2026, 12, 8)) is None  # 當時還沒抓到
+
+
+def test_restated_prior_year_is_kept_as_a_revision(env):
+    env.pages["sii"] = page({"2330": "5"})
+    assert env.run() == 0
+    env.clock += timedelta(days=1)
+    env.pages["sii"] = page({"2330": "5"}).replace("<td>1</td>", "<td>2</td>")
+    assert env.run() == 0
+    first_day = (env.clock - timedelta(days=1)).date()
+    assert sync.official_amounts("2330", env.clock.date())["period_amounts"]["2025-11-01"] == {"revenue": 2000}
+    assert sync.official_amounts("2330", first_day)["period_amounts"]["2025-11-01"] == {"revenue": 1000}
