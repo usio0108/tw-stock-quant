@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException
 
 from backend.data import announcements_sync, monthly_revenue_sync
 from backend.data.universe import yahoo_symbol
+from backend.data_service.cache import ttl_cache
 from backend.data_service.sources import (
     adjusted,
     chip,
@@ -187,6 +188,7 @@ def get_fundamental_scan():
 
 
 @app.get("/screening/chip")
+@ttl_cache(seconds=600)  # 每次要讀 60 天全市場資料；一天只更新一次
 def get_chip_signals():
     return chip_screening.latest()
 

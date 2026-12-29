@@ -6,7 +6,7 @@ isin_listed_on 是 ISIN 清單上印的日期，不一定是首次掛牌日（�
 「從該日之後不在清單上」。
 """
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 # repo 根目錄下的 data/market.db（測試以 monkeypatch 換掉，見根目錄 conftest.py）
@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS fetch_log (
     row_count   INTEGER,
     error       TEXT
 );
+CREATE INDEX IF NOT EXISTS fetch_log_endpoint ON fetch_log(endpoint);
 
 -- 官方原始（未還原權息）日行情；價格單位 0.01 元整數，NULL＝當日無成交價
 CREATE TABLE IF NOT EXISTS daily_prices_raw (
@@ -235,6 +236,12 @@ def connect() -> sqlite3.Connection:
 
 def _has_prior_year(conn: sqlite3.Connection) -> bool:
     return any(row[1] == "prior_year_revenue" for row in conn.execute("PRAGMA table_info(monthly_revenue)"))
+
+
+def is_final(conn: sqlite3.Connection, url: str, day: date) -> bool:
+    """這一天的頁面在隔天以後成功抓過才算定案（休市也算）；當天抓的可能還沒公布完。"""
+    return conn.execute("SELECT 1 FROM fetch_log WHERE endpoint=? AND status IN ('ok','empty')"
+                        " AND substr(started_at, 1, 10) > ? LIMIT 1", (url, day.isoformat())).fetchone() is not None
 
 
 def now() -> datetime:

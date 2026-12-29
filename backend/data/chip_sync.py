@@ -16,7 +16,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 
 from backend.data.announcements_sync import run_logged
-from backend.data.market_db import connect, now
+from backend.data.market_db import connect, is_final, now
 
 REQUEST_INTERVAL = 2  # 秒；證交所每 5 秒最多 3 次
 DEFAULT_DAYS = 14
@@ -135,6 +135,21 @@ def _store_shares(conn: sqlite3.Connection, url: str):
 
 
 def sync(conn: sqlite3.Connection, start: date, end: date) -> dict:
+    """大戶與發行股數的最新快照，加上每日法人與融資融券。"""
+    errors: list[str] = []
+    for source, url, work in (("tdcc_holders", HOLDERS, _store_holders(conn)),
+                              *(("issued_shares", url, _store_shares(conn, url)) for url in SHARES)):
+        time.sleep(REQUEST_INTERVAL)
+        try:
+            run_logged(conn, source, url, work)
+        except Exception as error:
+            errors.append(f"{source}: {type(error).__name__}: {error}")
+    result = sync_days(conn, [start + timedelta(days=i) for i in range((end - start).days + 1)])
+    errors += result["errors"]
+    return {**result, "status": "error" if errors else "ok", "errors": errors}
+
+
+def sync_days(conn: sqlite3.Connection, days: list[date]) -> dict:
     counts = dict.fromkeys(("pages", "holidays", "skipped", "rows"), 0)
     errors: list[str] = []
     streak = 0
@@ -150,20 +165,10 @@ def sync(conn: sqlite3.Connection, start: date, end: date) -> dict:
             return len(rows)
         return work
 
-    for source, url, work in (("tdcc_holders", HOLDERS, _store_holders(conn)),
-                              *(("issued_shares", url, _store_shares(conn, url)) for url in SHARES)):
-        time.sleep(REQUEST_INTERVAL)
-        try:
-            run_logged(conn, source, url, work)
-        except Exception as error:
-            errors.append(f"{source}: {type(error).__name__}: {error}")
-    for offset in range((end - start).days + 1):
-        day = start + timedelta(days=offset)
+    for day in days:
         for source, (template, parse, fields) in PAGES.items():
             url = template.format(day)
-            # 隔天以後抓到的才算定案；融資融券要到晚上才公布
-            if conn.execute("SELECT 1 FROM fetch_log WHERE endpoint=? AND status IN ('ok','empty')"
-                            " AND substr(started_at, 1, 10) > ?", (url, day.isoformat())).fetchone():
+            if is_final(conn, url, day):  # 融資融券要到晚上才公布
                 counts["skipped"] += 1
                 continue
             time.sleep(REQUEST_INTERVAL)
