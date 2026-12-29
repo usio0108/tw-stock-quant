@@ -39,6 +39,11 @@ _STATEMENTS = {
 _TOP_LINES = {str(code) for code in range(2500, 2610, 10)}  # 2600 是「其他非流動負債」，26xx 是它的明細
 _LEAVES = {"xbrli:identifier", "xbrli:instant", "xbrli:startdate", "xbrli:enddate", "xbrli:measure"}
 _METADATA = {"tifrs-notes:CompanyID", "tifrs-notes:Year", "tifrs-notes:ReportCategory"}
+# 普通股變動的原因（年報標籤去掉前綴）。前者有人拿錢、債權或勞務換到新股；後者沒有新資金進來
+_SHARES_ISSUED = {"IssueOfShares", "IssueOfOrdinaryShareOthers", "ConversionOfConvertibleBonds",
+                  "ConversionOfCertificatesOfBondsToShare", "IncreaseDecreaseThroughSharebasedPaymentTransactions"}
+_NO_SHARES_ISSUED = {"StockDividendsOfOrdinaryShare", "StockDividendsFromCapitalSurplus", "RetirementOfTreasuryShare",
+                     "CapitalReduction"}
 _ORDINARY_DIMENSION = [("ifrs-full:ComponentsOfEquityAxis", "tifrs-es:OrdinaryShareMember")]
 
 
@@ -184,7 +189,7 @@ def _noncurrent_lines_complete(parser, ticker, period) -> bool:
 
 
 def _ordinary_equity(parser, ticker, year):
-    """保留完整普通股維度的年度事實；發行列缺席不構成未發行證據。"""
+    """逐列看普通股變動的原因：有發行→True；明細加總等於期末減期初，且沒有發行或原因不明的列→False。"""
     result = {"year": year, "equity_issued": None, "status": "unverified", "records": [],
               "opening": None, "closing": None, "change": None, "reconciled": None}
     for attrs, value in parser.facts:
@@ -224,10 +229,13 @@ def _ordinary_equity(parser, ticker, year):
         if not result["reconciled"]:
             result["status"] = "needs_review"
             return result
-    issued = [r for r in records if r["tag"] == "tifrs-es:IssueOfShares" and r["value"] > 0
-              and r["instant"] is None]
-    if issued:
+    moves = {r["tag"].split(":")[1]: r["value"] for r in records
+             if r["instant"] is None and r["value"] and r["tag"] != "ifrs-full:ChangesInEquity"}
+    if any(value > 0 and name in _SHARES_ISSUED for name, value in moves.items()):
         result.update(equity_issued=True, status="extracted_unverified")
+    elif (result["opening"] is not None and result["closing"] is not None and moves.keys() <= _NO_SHARES_ISSUED
+          and sum(moves.values()) == result["closing"] - result["opening"]):
+        result.update(equity_issued=False, status="extracted_unverified")
     elif not records:
         result["status"] = "missing_data"
     return result
@@ -294,7 +302,7 @@ def parse_filing(raw: bytes, ticker: str, year: int) -> dict:
             if evidence["equity_issued"] is None:
                 report["issues"].append({"period": f"{evidence['year']}-12-31", "field": "equity_issued",
                                          "status": evidence["status"],
-                                         "reason": "保留普通股變動明細供核對；發行列缺席、淨變動為零或勾稽相符均不足以證明未發行"})
+                                         "reason": "普通股變動明細不完整，或有「其他」等原因不明的列，不能判斷是否發行"})
     except (ValueError, UnicodeError) as error:
         report["issues"] = [{"field": "document", "status": "invalid_data", "reason": str(error)}]
     return report
@@ -356,7 +364,7 @@ def annual_statement(ticker: str, today: date, dataset: str) -> dict | None:
 
 def annual_cash_flow(ticker: str, today: date) -> dict | None:
     """最近一份應已公布的年報（申報期限 3/31）裡，兩個年度的全年營業現金流，
-    以及三項齊全時的期末長債；沒有合併年報回 None。"""
+    三項齊全時的期末長債，以及當年是否發行普通股；沒有合併年報回 None。"""
     year = _latest_annual_year(today)
     report = fetch_official_financials(ticker, year)
     amounts = {record["period"]: {"CashFlowsFromOperatingActivities": record["value"]} for record in report["records"]
@@ -370,4 +378,5 @@ def annual_cash_flow(ticker: str, today: date) -> dict | None:
             debts[period] = parts
     return {"period": max(amounts), "as_of": f"{year + 1}-03-31", "basis": "annual_filing",
             "source_url": report["source_url"], "period_amounts": amounts,
-            "long_term_debt": debts}
+            "long_term_debt": debts,
+            "equity_issued": {f"{e['year']}-12-31": e["equity_issued"] for e in report["equity_evidence"]}}

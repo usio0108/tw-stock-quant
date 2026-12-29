@@ -246,6 +246,9 @@ def test_f_score_uses_annual_report_debt_only_without_a_manual_record():
     assert {s["id"]: s["passed"] for s in score["signals"]}["lower_leverage"] is True
     assert score["known_signals"] == 8 and score["score"] is None  # 普通股發行仍未知，不湊總分
     assert score["inputs"]["current"]["long_term_debt_source"]["method"] == "official_filing"
+    data["cash_flow"]["official_latest"]["equity_issued"] = {"2025-12-31": False, "2024-12-31": None}
+    score = evaluate_fundamental(data, industry="其他電子業")["rules"][3]["value"]
+    assert {s["id"]: s["passed"] for s in score["signals"]}["no_equity_issued"] is True and score["score"] is not None
     # 只有一個年度就不能比較
     del data["cash_flow"]["official_latest"]["long_term_debt"]["2024-12-31"]
     score = evaluate_fundamental(data, industry="其他電子業")["rules"][3]["value"]

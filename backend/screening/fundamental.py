@@ -183,7 +183,9 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
                 result["equity_issued"] = issued if type(issued) is bool else None
                 result["supplement"] = {**supplement, "reviewed_on": supplement.get("reviewed_on", _SUPPLEMENTS["reviewed_on"]),
                                         "basis": _SUPPLEMENTS["basis"], "method": "manual_company_filing"}
-            elif debt:
+                return result
+            result["equity_issued"] = official.get("equity_issued", {}).get(period)
+            if debt:
                 result["long_term_debt"] = number(sum(debt.values()))
                 result["long_term_debt_source"] = {"year": year, "source_url": official["source_url"],
                                                    "method": "official_filing"}
@@ -192,7 +194,7 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
         current, previous = annual(year), annual(year - 1)
         result = piotroski_score(current, previous)
         result.update(year=year, inputs={"current": current, "previous": previous},
-                      limitations=["長債取自人工核對或官方年報自動解析，租賃沒有單獨列示時視為未知；普通股發行只有人工核對的股票／年度才有"])
+                      limitations=["長債取自人工核對或官方年報自動解析，租賃沒有單獨列示時視為未知；普通股發行依年報的股本變動明細判斷，原因不明時視為未知"])
         return result, result["score"] >= 6 if result["score"] is not None else None
 
     run("eps_positive_four_quarters", "四個連續季度 EPS 均 > 0", eps)

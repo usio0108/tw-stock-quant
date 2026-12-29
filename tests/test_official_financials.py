@@ -93,7 +93,7 @@ def equity_filing(*, issue="420", change="420", closing="1420", extra="", member
     return filing(extra=content)
 
 
-def test_ordinary_issuance_keeps_annual_evidence_and_does_not_infer_no_issue():
+def test_ordinary_issuance_is_judged_from_itemised_movements():
     report = official.parse_filing(equity_filing().encode(), "2409", 2025)
     current, previous = report["equity_evidence"]
     assert report["equity_issued"] is True and report["can_screen"] is False
@@ -102,7 +102,7 @@ def test_ordinary_issuance_keeps_annual_evidence_and_does_not_infer_no_issue():
     assert any(r["tag"] == "tifrs-es:IssueOfShares" and r["value"] == 420_000 for r in current["records"])
     for issue in (None, "0"):
         report = official.parse_filing(equity_filing(issue=issue, change="0", closing="1000").encode(), "2409", 2025)
-        assert report["equity_issued"] is None
+        assert report["equity_issued"] is False  # 期初等於期末，也沒有任何變動列
         assert report["equity_evidence"][0]["reconciled"] is True
     # A retirement can offset issuance; unchanged closing capital cannot erase the event.
     report = official.parse_filing(equity_filing(change="0", closing="1000").encode(), "2409", 2025)
@@ -110,6 +110,18 @@ def test_ordinary_issuance_keeps_annual_evidence_and_does_not_infer_no_issue():
     source = equity_filing().replace("2025-01-01", "2024-01-01").replace("2025-12-31", "2024-12-31")
     report = official.parse_filing(source.encode(), "2409", 2025)
     assert report["equity_issued"] is None and report["equity_evidence"][1]["equity_issued"] is True
+
+
+@pytest.mark.parametrize(("tag", "issued"), [
+    ("tifrs-es:StockDividendsOfOrdinaryShare", False), ("tifrs-es:ConversionOfConvertibleBonds", True),
+    ("tifrs-es:Others-IncreaseDecreaseInEquity", None), ("tifrs-es:SomethingNew", None)])
+def test_the_reason_for_new_shares_decides_whether_they_were_issued(tag, issued):
+    page = equity_filing().replace("tifrs-es:IssueOfShares", tag).encode()
+    assert official.parse_filing(page, "2409", 2025)["equity_issued"] is issued
+
+
+def test_unexplained_share_change_stays_unknown():
+    assert official.parse_filing(equity_filing(issue=None).encode(), "2409", 2025)["equity_issued"] is None
 
 
 def test_ordinary_issuance_rejects_ambiguous_invalid_and_other_scope():

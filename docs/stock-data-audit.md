@@ -12,7 +12,7 @@
 | 開始記錄前的月營收公布日（S17 剩餘部分） | 2026-12-01 至 12-14 標題含營收字樣的重大訊息只有 40 家，其他公司沒有另發公告。 | 有發重大訊息的公司可用 `announcements_sync --from` 回補。其餘未找到免費來源。 | 沒有證據的月份公布日留空。出表日、[FinMind 入庫日](https://finmind.github.io/tutor/TaiwanMarket/Fundamental/) 及 [FinLab 預設月營收索引](https://studio.finlab.finance/docs/reference/data) 均不代表實際公告日。 |
 | 已下市櫃公司的歷史公告（S19 剩餘部分） | MOPS 2016 年 3 月營收彙總頁共 1,613 家，沒有任何一家是之後才下市櫃的。 | 尚未找到免費來源。可用 `daily_prices_raw` 的歷史日行情回推當時有哪些公司。 | 目前的完整性檢查以現有清單為準，缺了已下市櫃公司也看不出來。直接回測會有存活者偏差。[公司新聞追蹤](../backend/data_service/sources/announcements.py#L249)及[來源驗證](../backend/screening/fundamental_quality.py#L62)仍限台積電、友達、環球晶、群創。 |
 | 前三季單季科目核對（S20 剩餘部分） | 台積電 2026 Q2 單季營收、環球晶同期單季 EPS 人工查過相符。 | MOPS `t164sb01` 把 SSEASON 改為 1～3，一家一季查一次 | 目前自動核對的是最新一期累計與最近年報的兩個年度，前一年第一到第三季沒有單獨核對，四季相加錯位時看不出來。兩年內重編過的公司（例如 2734、1409）會標為需核對，相關條件暫不判定。 |
-| F-score 普通股發行補充（S21 剩餘部分） | 8 筆人工判斷中，解析器只辨識出環球晶 2024 年有發行，其餘 7 筆未知。 | 官方年報的普通股權益變動 | 長債已由 S15 自動取得。只有明確未發行才能取得該分，不能從股本淨變動推斷。沒有這一項，非人工核對的公司最多算出 8 項，沒有總分。 |
+| F-score 普通股發行的缺口（S21 剩餘部分） | 21 家 2025 年報中，2454 的普通股增加只列在「其他」，無法判斷。 | 年報附註 | 原因列為「其他」時維持未知，要讀附註才能補。只編個別報表的公司不支援。可轉債轉換與員工配股不論金額都算有發行。 |
 
 ## 資料處理與運算查核
 
@@ -50,7 +50,7 @@
 | F03 月營收 YoY | S13；[screening/fundamental.py:131](../backend/screening/fundamental.py#L131)、`:196` | (當月revenue/去年同月revenue−1)×100；最新3個連續所屬月都>0%；另輸出最新6個日曆月含缺值 | 成長研究條件、六個月表；顯示億元=元/1e8 | 去年同期必須>0、當期不得負；不是3月加總YoY，非來源內建成長率 |
 | F04 年度 F-score 輸入 | S10/S11/S12/S21；[screening/fundamental.py:143](../backend/screening/fundamental.py#L143) | 以最新損益期末決定最近完整年度，非12月則往前1年；本年與前年度損益各加4個單季，CFO取各年度12/31；資產需再前一期；長債=非流動公司債+借款+租賃 | 九項表、總分；完整分數>=6為研究門檻 | 產業含金融／保險／證券／金控時拒用F-score；補充只限指定股票年度，不從股本變化猜是否發行 |
 | F05 官方金額／股權證據 | S15；[official.py:91](../backend/data_service/sources/official.py#L91)、`:108`、`:158` | 無維度期末 TWD 負債，value=Decimal(移除逗號文字)×10^scale，需整數；tag 為 LongtermBorrowings／NoncurrentPortionOfNoncurrentBondsIssued／NoncurrentFinanceLeaseLiabilities；普通股維度另允許負號 | 官方查核 raw records；保留本年／前年12/31負債、兩年普通股明細 | 驗證公司、年度、Consolidated report；僅支援兩種數字format；部分／歧義保持null，不等同全份財報正確；公司債、借款缺列且各大項加總等於合計時記為 0（`derived_zero`） |
-| F06 官方普通股變動 | [official.py:138](../backend/data_service/sources/official.py#L138) | opening Equity(1/1)+ChangesInEquity=closing Equity(12/31)；明確正 IssueOfShares 事件→equity_issued=true；缺事件不回false | audit 的 equity_evidence，不自動改 F-score | 淨變動零／勾稽相符均不能證明無發行；需完整普通股維度及公司附註 |
+| F06 官方普通股變動 | [official.py](../backend/data_service/sources/official.py) `_ordinary_equity` | 依變動原因判斷：增資、轉換、員工配股為正→true；明細加總等於期末減期初，且只有股票股利、減資、註銷庫藏股或沒有變動→false；其他→null | F-score 的 no_equity_issued，人工核對優先 | 需完整普通股維度；「其他」列要看公司附註 |
 | F07 FinMind／官方比對 | [audit_financials.py:18](../backend/api/audit_financials.py#L18) | LongtermBorrowings↔noncurrent_borrowings、BondsPayable↔noncurrent_bonds；同股票／期末恰一筆且 `==` 才 matched；未比租賃 | 逐公司 JSONL、`.exceptions.json`；預設間隔6秒，429/503／路由過時停止並列remaining | 精確等值不接受精度差；只兩個科目，不是完整長債／整份財報認證；輸出用w會覆蓋同名檔，執行前須選好路徑 |
 | F08 人工精度比對 | S20；[fundamental_quality.py:146](../backend/screening/fundamental_quality.py#L146) | round_half_up(來源值/precision) 與 reference_value/precision 等值；缺／重複／不符→問題 | quality.checks→依賴科目阻擋 | reference_value 須對齊precision；沒有自動審核新增人工參考的basis/unit，不能只核數字 |
 | F09 新鮮度與阻擋 | [fundamental_quality.py:113](../backend/screening/fundamental_quality.py#L113)、[screening/fundamental.py:86](../backend/screening/fundamental.py#L86) | 只用 published_on<=查詢end的人工／自動公告；latest_period<公告period→pending_update；rule依 table/period/field 掛品質問題、清 condition_met | 品質CLI、基本面warning／verdict | at_least_announced/reviewed_period不是全市場最新保證；模擬 2409 的損益公告查詢失敗，EPS、ROE 仍符合門檻；另測月營收公告失敗，YoY 仍符合門檻（見 R04）。已決定保留數值，暫停依賴失敗公告的評分，其他條件照常計算（尚未實作）；歷史修訂與公告可得時間未完整保存 |
@@ -63,7 +63,7 @@
 | cash_exceeds_profit | CFOy>NIy | 同年同合併口徑；不是中期累計比單季 |
 | lower_leverage | Dy/((A0y+A1y)/2)<Dp/((A0p+A1p)/2) | S21長債＋S11平均資產 |
 | improving_liquidity | CAy/CLy>CAp/CLp | CurrentAssets/CurrentLiabilities；CL正 |
-| no_equity_issued | 本年 equity_issued 明確為 false | 只S21人工事實；unknown不是false |
+| no_equity_issued | 本年 equity_issued 明確為 false | S21 人工核對或年報明細；unknown不是false |
 | improving_margin | GPy/Ry>GPp/Rp | S10；營收分母正 |
 | improving_turnover | Ry/A0y>Rp/A0p | S10＋S11；使用期初資產 |
 
