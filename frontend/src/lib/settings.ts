@@ -3,14 +3,14 @@
 
 /** 每項的第一個選項就是預設值 */
 export const SETTINGS = {
-  home: { label: "開啟網站時先看", help: "直接輸入網址首頁時會進到這一頁。",
+  home: { label: "首頁", help: "打開網站時先看到的頁面。",
     options: [["market", "市場總覽"], ["stock", "個股分析"], ["watchlist", "自選股"], ["screening", "每週選股"]] },
-  text: { label: "文字大小", help: "「大」會把全站文字和按鈕放大約一成。圖表裡的數字不變。",
+  text: { label: "文字大小", help: "放大全站文字與按鈕，圖表內的數字不變。",
     options: [["standard", "標準"], ["large", "大"]] },
-  tab: { label: "個股頁先開哪個分頁", help: "從其他頁面指定分頁的連結不受影響。",
+  tab: { label: "預設分頁", help: "打開個股時先看到的分頁。",
     options: [["intraday", "分時"], ["chart", "K 線圖"], ["stats", "速查指標"], ["chip", "籌碼面"], ["profile", "基本面"], ["news", "新聞"]] },
-  interval: { label: "K 線預設週期", help: "每根 K 棒代表多久。看波段常用日 K，看長期趨勢用週 K 或月 K。技術訊號會跟著週期改算。",
-    options: [["1d", "日"], ["1wk", "週"], ["1mo", "月"], ["60m", "60 分"], ["30m", "30 分"], ["15m", "15 分"], ["5m", "5 分"]] },
+  interval: { label: "K 線週期", help: "看波段常用日 K，看長期趨勢用週 K 或月 K。",
+    options: [["1d", "日 K"], ["1wk", "週 K"], ["1mo", "月 K"], ["60m", "60 分"], ["30m", "30 分"], ["15m", "15 分"], ["5m", "5 分"]] },
 } as const
 
 export type SettingKey = keyof typeof SETTINGS

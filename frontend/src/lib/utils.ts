@@ -46,6 +46,11 @@ export function changeColor(value: number | null | undefined): string {
   return !value ? "text-zinc-400" : value > 0 ? "text-red-400" : "text-emerald-400"
 }
 
+/** 漲跌標籤：淡底色加同色文字 */
+export function changeTone(value: number | null | undefined): string {
+  return `${changeColor(value)} ${!value ? "bg-zinc-400/10" : value > 0 ? "bg-red-400/12" : "bg-emerald-400/12"}`
+}
+
 export function formatChange(change: number | null | undefined, pct: number | null | undefined): string {
   if (change == null || pct == null) return "漲跌無資料"
   const sign = change > 0 ? "+" : ""

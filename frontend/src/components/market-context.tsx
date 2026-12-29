@@ -24,12 +24,12 @@ export function MarketContextCard({ refreshKey = 0 }: { refreshKey?: number }) {
 
   if (!data) {
     return failed
-      ? <section id="context" className="rounded-md border border-zinc-800 bg-zinc-900"><LoadError what="市場環境" retry={retry} /></section>
-      : <Skeleton className="h-14 w-full bg-zinc-900" />
+      ? <section id="context" className="surface"><LoadError what="市場環境" retry={retry} /></section>
+      : <Skeleton className="h-14 w-full rounded-2xl bg-zinc-900" />
   }
   if (!data.as_of) {
     return (
-      <section id="context" className="rounded-md border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-zinc-300">
+      <section id="context" className="surface px-4 py-3 text-sm text-zinc-300">
         市場環境還沒有計算結果，每天凌晨更新行情後會自動產生。
       </section>
     )
@@ -37,10 +37,10 @@ export function MarketContextCard({ refreshKey = 0 }: { refreshKey?: number }) {
   const active = data.risks.filter((risk) => risk.active)
   const gap = (data.taiex! / data.ma60! - 1) * 100
   return (
-    <section id="context" className="relative scroll-mt-4 rounded-md border border-zinc-800 bg-zinc-900">
+    <section id="context" className="relative scroll-mt-4 surface">
       <div className="absolute right-4 top-4 z-10"><UpdatedAt value={data.as_of} /></div>
       <details className="group">
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-5 gap-y-1.5 rounded-md py-3 pl-4 pr-12 hover:bg-zinc-800/40 [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-5 gap-y-1.5 rounded-2xl py-3.5 pl-4 pr-12 hover:bg-white/3 [&::-webkit-details-marker]:hidden">
           <span className="flex items-baseline gap-2">
             <span className="text-[0.8125rem] text-zinc-400">中期環境</span>
             <span className={`text-xl font-semibold ${data.state ? STATE_TEXT[data.state] : "text-zinc-300"}`}>{data.state ?? "無法判定"}</span>
@@ -54,10 +54,10 @@ export function MarketContextCard({ refreshKey = 0 }: { refreshKey?: number }) {
             怎麼判斷<ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180" />
           </span>
         </summary>
-        <div className="border-t border-zinc-800 px-4 py-3">
+        <div className="border-t border-white/6 px-4 py-3">
           <dl className="grid gap-x-8 sm:grid-cols-2">
             {data.risks.map((risk) => (
-              <div key={risk.id} className="flex items-baseline justify-between gap-3 border-b border-zinc-800/70 py-1.5 text-sm">
+              <div key={risk.id} className="flex items-baseline justify-between gap-3 border-b border-white/6 py-1.5 text-sm">
                 <dt className="text-zinc-300">{RISKS[risk.id].label}<span className="ml-2 text-[0.8125rem] text-zinc-400">{RISKS[risk.id].rule}</span></dt>
                 <dd className={`shrink-0 tabular-nums ${risk.active ? "text-amber-300" : "text-zinc-100"}`}>{risk.value == null ? "—" : RISKS[risk.id].format(risk.value)}</dd>
               </div>

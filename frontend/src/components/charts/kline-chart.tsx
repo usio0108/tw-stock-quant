@@ -80,14 +80,15 @@ export function KlineChart({ candles, volume, sma20, sma60, volumeSma5, volumeSm
       autoSize: true,
       height: MAIN_H + SUB_H * 5,
       layout: {
-        background: { type: ColorType.Solid, color: "#09090B" },
+        background: { type: ColorType.Solid, color: "transparent" },
+        panes: { separatorColor: "#3f3f46" },
         textColor: "#a1a1aa",
         fontFamily: "Inter, sans-serif",
         fontSize: 11,
       },
       grid: {
-        vertLines: { color: "#27272a" },
-        horzLines: { color: "#27272a" },
+        vertLines: { color: "#ffffff0a" },
+        horzLines: { color: "#ffffff0f" },
       },
       crosshair: { mode: CrosshairMode.Magnet },
       timeScale: {

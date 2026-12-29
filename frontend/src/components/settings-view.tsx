@@ -1,18 +1,36 @@
 "use client"
 
-import { useState, type ChangeEvent } from "react"
+import { useState, type ChangeEvent, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { Download, Upload } from "lucide-react"
-import { Panel } from "@/components/panel"
+import { ChevronDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DEFAULT_SETTINGS, SETTINGS, SETTING_KEYS, saveSetting, type SettingKey, type Settings } from "@/lib/settings"
 import { importWatchlist, useWatchlist } from "@/lib/watchlist"
 
-const GROUPS: { title: string; keys: SettingKey[] }[] = [
-  { title: "一般", keys: ["home", "text"] },
-  { title: "個股分析", keys: ["tab", "interval"] },
-]
+const BUTTON = "h-9 border-zinc-700 px-3.5 max-md:h-11"
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-2 px-1 text-[0.8125rem] font-medium text-zinc-400">{title}</h2>
+      <div className="surface divide-y divide-white/6">{children}</div>
+    </section>
+  )
+}
+
+/** 左邊名稱與說明，右邊控制項 */
+function SettingRow({ label, labelFor, help, children }: { label: string; labelFor?: string; help: string; children: ReactNode }) {
+  const Label = labelFor ? "label" : "p"
+  return (
+    <div className="flex min-h-16 items-center justify-between gap-4 px-4 py-3">
+      <div className="min-w-0">
+        <Label htmlFor={labelFor} className="text-sm font-medium text-zinc-100">{label}</Label>
+        <p id={labelFor && `${labelFor}-help`} className="mt-0.5 text-pretty text-[0.8125rem] leading-normal text-zinc-400">{help}</p>
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  )
+}
 
 export function SettingsView({ initial }: { initial: Settings }) {
   const router = useRouter()
@@ -27,42 +45,35 @@ export function SettingsView({ initial }: { initial: Settings }) {
     router.refresh() // 文字大小由最外層版面套用
   }
 
+  const select = (key: SettingKey) => (
+    <SettingRow label={SETTINGS[key].label} labelFor={`setting-${key}`} help={SETTINGS[key].help}>
+      <span className="relative block">
+        <select id={`setting-${key}`} aria-describedby={`setting-${key}-help`} value={settings[key]}
+          onChange={(event) => apply({ ...settings, [key]: event.target.value })}
+          className="h-9 w-32 cursor-pointer appearance-none rounded-lg border border-zinc-700 bg-zinc-800 pl-3 pr-8 text-sm text-zinc-100 outline-none hover:border-zinc-600 focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11">
+          {SETTINGS[key].options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+      </span>
+    </SettingRow>
+  )
+
   return (
-    <div className="mx-auto max-w-3xl space-y-3 px-4 py-4 md:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-white">設定</h1>
-        <Button variant="outline" size="sm" className="h-11 border-zinc-700" onClick={() => apply(DEFAULT_SETTINGS)}
-          disabled={SETTING_KEYS.every((key) => settings[key] === DEFAULT_SETTINGS[key])}>
-          全部還原預設
-        </Button>
+    <div className="mx-auto max-w-2xl space-y-7 px-4 py-6 md:px-6 md:py-10">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-white">設定</h1>
+        <p className="mt-1 text-sm text-zinc-400">變更會自動儲存，只套用在這個瀏覽器。</p>
+        {saveFailed && <p role="alert" className="mt-2 text-sm text-amber-300">無法儲存設定，請檢查瀏覽器是否封鎖 cookie。</p>}
       </div>
-      <p className="text-sm text-zinc-400">點選後立即儲存，只套用在這個瀏覽器。</p>
-      {saveFailed && <p role="alert" className="text-sm text-amber-300">無法儲存設定，請檢查瀏覽器是否封鎖 cookie。</p>}
-
-      {GROUPS.map(({ title, keys }) => (
-        <Panel key={title} title={title}>
-          <div className="divide-y divide-zinc-800 px-4">
-            {keys.map((key) => (
-              <div key={key} className="space-y-2 py-4">
-                <p id={`setting-${key}`} className="text-sm font-medium text-zinc-100">{SETTINGS[key].label}</p>
-                <ToggleGroup aria-labelledby={`setting-${key}`} aria-describedby={`setting-${key}-help`} value={[settings[key]]}
-                  onValueChange={(values) => { if (values.length) apply({ ...settings, [key]: values[0] }) }}
-                  className="flex w-full flex-wrap gap-2">
-                  {SETTINGS[key].options.map(([value, label]) => (
-                    <ToggleGroupItem key={value} value={value}
-                      className="h-11 min-w-14 border border-zinc-700 px-4 text-sm text-zinc-300 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white">
-                      {label}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-                <p id={`setting-${key}-help`} className="text-[0.8125rem] text-zinc-400">{SETTINGS[key].help}</p>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      ))}
-
+      <Group title="一般">{select("home")}{select("text")}</Group>
+      <Group title="個股分析">{select("tab")}{select("interval")}</Group>
       <WatchlistBackup />
+      <Group title="重設">
+        <SettingRow label="還原預設值" help="上面的選項全部恢復原狀，不影響自選股。">
+          <Button variant="outline" className={BUTTON} onClick={() => apply(DEFAULT_SETTINGS)}
+            disabled={SETTING_KEYS.every((key) => settings[key] === DEFAULT_SETTINGS[key])}>還原</Button>
+        </SettingRow>
+      </Group>
     </div>
   )
 }
@@ -89,21 +100,19 @@ function WatchlistBackup() {
   }
 
   return (
-    <Panel title="自選股備份" note={`目前 ${tickers.length} 檔`}>
-      <div className="flex flex-col gap-3 p-4">
-        <p className="text-sm text-zinc-300">自選股只存在這個瀏覽器，清除瀏覽資料就會消失。換電腦或手機時，先下載再到另一台匯入。</p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="h-11 border-zinc-700 px-4" onClick={download} disabled={!tickers.length}>
-            <Download size={16} aria-hidden="true" />下載清單
-          </Button>
-          <label className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 px-4 text-sm font-medium hover:bg-zinc-800 has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
-            <Upload size={16} aria-hidden="true" />匯入清單
+    <div>
+      <Group title="自選股備份">
+        <SettingRow label="下載清單" help={`目前 ${tickers.length} 檔。清除瀏覽資料會讓自選股消失，建議偶爾備份。`}>
+          <Button variant="outline" className={BUTTON} onClick={download} disabled={!tickers.length}>下載</Button>
+        </SettingRow>
+        <SettingRow label="匯入清單" help="每行一個代碼的文字檔。只會新增，不會刪掉現有的。">
+          <label className={`inline-flex cursor-pointer items-center rounded-lg border bg-input/30 text-sm font-medium hover:bg-input/50 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 ${BUTTON}`}>
+            匯入<span className="sr-only">自選股清單</span>
             <input type="file" accept=".txt,.csv,text/plain,text/csv" onChange={upload} className="sr-only" />
           </label>
-        </div>
-        <p className="text-[0.8125rem] text-zinc-400">匯入只會新增，不會刪掉現有的自選股。文字檔裡每行一個代碼即可。</p>
-        <p role="status" className="text-sm text-zinc-100 empty:hidden">{message}</p>
-      </div>
-    </Panel>
+        </SettingRow>
+      </Group>
+      <p role="status" className="mt-2 px-1 text-sm text-zinc-200 empty:hidden">{message}</p>
+    </div>
   )
 }

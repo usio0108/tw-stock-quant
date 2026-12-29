@@ -178,7 +178,7 @@
 - 說明文字用語意 token `text-muted-foreground`（對比 6.9:1），**不要**寫 raw `text-zinc-500`（只有 3.7:1，WCAG AA 不過）。
 - 強調色是藍（`--primary`=sky-700，`--ring` 與 `--sidebar-primary`=sky-400）。原本用 emerald，但綠色同時代表下跌，容易誤讀；紅綠只留給漲跌，黃只留給提醒。
 - 字級寫 rem 不寫 px（例如 `text-[0.8125rem]`）：設定頁的「文字大小：大」是放大 `html` 的字級，px 不會跟著變。
-- 相關數字放同一個 `Panel`（`components/panel.tsx`），用分隔線隔開，不要一個數字一張卡；專有名詞的說明用 `Term`，滑過或點按都能看。
+- 一個數字一張 `StatCard`，圖表、表格、清單用 `Panel`，兩者共用 `surface` 質感（`globals.css`）。屋主試過「數字合併成一排加分隔線」的版本，不喜歡，不要改回去。專有名詞的說明用 `Term`，滑過或點按都能看。
 - 使用者設定存 cookie 而不是 localStorage：伺服器輸出第一個畫面就能套用，不會先閃預設值。
 
 **互動與無障礙**

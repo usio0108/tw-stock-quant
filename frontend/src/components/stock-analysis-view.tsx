@@ -390,7 +390,7 @@ export function StockAnalysisView({ initialTicker, initialTab = "", initialInter
 
             {/* 速查 StatCard */}
             <TabsContent value="stats">
-              <p className="mb-3 text-xs leading-relaxed text-zinc-400">點指標名稱旁的 ⓘ 查看說明；最新 K 棒可能尚未收完，成交量需等收完後再比較。</p>
+              <p className="mb-3 text-xs leading-relaxed text-zinc-400">滑過或點按有虛線的名稱可看說明；最新 K 棒可能尚未收完，成交量需等收完後再比較。</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {loading ? (
                   [...Array(10)].map((_, i) => <Skeleton key={i} className="h-24 bg-zinc-900" />)
@@ -399,8 +399,7 @@ export function StockAnalysisView({ initialTicker, initialTab = "", initialInter
                     <StatCard
                       label="現價 / 今日漲跌"
                       value={latest.price.toLocaleString()}
-                      sub={formatChange(latest.change, latest.change_pct)}
-                      valueClassName={changeColor(latest.change)}
+                      change={{ text: formatChange(latest.change, latest.change_pct), value: latest.change }}
                       hint="多數台股一天最多漲跌 10%，無法保證以目標價成交"
                     />
                     <StatCard

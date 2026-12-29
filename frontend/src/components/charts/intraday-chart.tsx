@@ -40,14 +40,15 @@ export function IntradayChart({ data }: { data: IntradaySeries }) {
       autoSize: true,
       height: chartHeight,
       layout: {
-        background: { type: ColorType.Solid, color: "#09090B" },
+        background: { type: ColorType.Solid, color: "transparent" },
+        panes: { separatorColor: "#3f3f46" },
         textColor: "#a1a1aa",
         fontFamily: "Inter, sans-serif",
         fontSize: 11,
       },
       grid: {
-        vertLines: { color: "#27272a" },
-        horzLines: { color: "#27272a" },
+        vertLines: { color: "#ffffff0a" },
+        horzLines: { color: "#ffffff0f" },
       },
       crosshair: { mode: CrosshairMode.Magnet },
       timeScale: {

@@ -2,13 +2,13 @@ import type { ReactNode } from "react"
 import { UpdatedAt } from "@/components/updated-at"
 import { cn } from "@/lib/utils"
 
-/** 共用區塊：細框、標題列、右側資料時間。相關數字放同一塊，用分隔線隔開，不要一個數字一張卡。 */
+/** 共用區塊：圖表、表格、清單用。單一數字用 StatCard。 */
 export function Panel({ id, title, note, updated, children, className }: {
   id?: string; title: ReactNode; note?: ReactNode; updated?: string | null; children: ReactNode; className?: string
 }) {
   return (
-    <section id={id} className={cn("min-w-0 scroll-mt-4 rounded-md border border-zinc-800 bg-zinc-900", className)}>
-      <div className="flex min-h-11 items-center justify-between gap-2 border-b border-zinc-800 px-4">
+    <section id={id} className={cn("surface min-w-0 scroll-mt-4", className)}>
+      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-1">
         <h2 className="text-[0.9375rem] font-semibold text-zinc-100">
           {title}
           {note && <span className="ml-2 text-[0.8125rem] font-normal text-zinc-400">{note}</span>}
