@@ -187,6 +187,23 @@ def load(ticker: str, start: date | None) -> tuple[list[dict], bool, str]:
         return _rows(ticker), stale, status
 
 
+def refetch(ticker: str) -> int:
+    """已涵蓋的區間整段重抓並替換；回傳用掉的請求數。重抓結果少了任何已存日期就不動。"""
+    with _locks.setdefault(ticker, threading.Lock()):
+        with closing(market_db.connect()) as conn:
+            state = conn.execute("SELECT covered_from FROM adjusted_history WHERE ticker=?", (ticker,)).fetchone()
+        if state is None:
+            raise SourceError("沒有已存的歷史")
+        now = market_db.now()
+        covered_from = date.fromisoformat(state[0])
+        full = _fetch_range(ticker, covered_from, now.date())
+        if not {r["time"] for r in _rows(ticker)} <= {r["time"] for r in full}:
+            raise SourceError("重抓結果缺少已存日期")
+        _save(ticker, full, covered_from, now.isoformat(), replace=True)
+        on_basis_change()
+        return (now.date() - covered_from).days // (MAX_SPAN.days + 1) + 1
+
+
 def quoted_at(payload: dict) -> str | None:
     """來源報價時間（微秒）→ 台北時間 ISO 字串。"""
     updated = payload.get("lastUpdated")
