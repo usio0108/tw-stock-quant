@@ -31,8 +31,32 @@ export function readSettings(get: (cookie: string) => string | undefined): Setti
 }
 
 /** 回傳是否真的存進去（瀏覽器可能封鎖 cookie） */
-export function saveSetting(key: SettingKey, value: string) {
+export function saveSetting(key: SettingKey | "cards", value: string) {
   const pair = `setting-${key}=${value}`
   document.cookie = `${pair}; path=/; max-age=34560000; samesite=lax` // 400 天，瀏覽器允許的上限
   return document.cookie.split("; ").includes(pair)
+}
+
+/** 個股分析首頁的卡片，這裡的順序就是預設順序 */
+export const HOME_CARDS = {
+  watchlist: "自選股", volume: "成交值排行", movers: "漲跌幅排行", streaks: "法人連買", picks: "今日選股", margin: "融資過熱",
+} as const
+
+export type HomeCard = keyof typeof HOME_CARDS
+export interface CardChoice { id: HomeCard; visible: boolean }
+
+/** 存成「watchlist.-volume.movers」，減號代表隱藏。認不得或重複的略過；沒寫到的（日後新增的卡片）排在最後並顯示 */
+export function parseCards(saved = ""): CardChoice[] {
+  const all = Object.keys(HOME_CARDS) as HomeCard[]
+  const chosen = new Map<HomeCard, boolean>()
+  for (const item of saved.split(".")) {
+    const id = all.find((card) => card === item.replace(/^-/, ""))
+    if (id && !chosen.has(id)) chosen.set(id, !item.startsWith("-"))
+  }
+  for (const id of all) if (!chosen.has(id)) chosen.set(id, true)
+  return Array.from(chosen, ([id, visible]) => ({ id, visible }))
+}
+
+export function formatCards(cards: CardChoice[]) {
+  return cards.map(({ id, visible }) => (visible ? id : `-${id}`)).join(".")
 }

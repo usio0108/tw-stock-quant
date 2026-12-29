@@ -208,6 +208,10 @@ const saved = { "setting-home": "watchlist", "setting-tab": "//evil.example", "s
 assert.deepEqual({ ...readSettings((name) => saved[name]) }, { home: "watchlist", text: "standard", tab: "overview", interval: "1wk", turnover: "0" },
   "saved settings apply; unknown or missing values fall back to defaults")
 
+const { parseCards, formatCards } = harness("lib/settings.ts").exports
+assert.equal(formatCards(parseCards()), "watchlist.volume.movers.streaks.picks.margin")
+assert.equal(formatCards(parseCards("picks.-volume.nope.picks")), "picks.-volume.watchlist.movers.streaks.margin", "bad or repeated cards are dropped, new ones appear last")
+
 let stored = '["2330"]'
 const lists = harness("lib/watchlist.ts", { window: { localStorage: { getItem: () => stored, setItem: (_key, value) => { stored = value } }, dispatchEvent() {} } }).exports
 assert.deepEqual({ ...lists.importWatchlist("\uFEFF2330 台積電\r\n0050,00631l、2887Z1\n0050\nhello") }, { found: 4, added: 3 })
