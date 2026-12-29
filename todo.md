@@ -120,7 +120,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
     - `validate_strategy()` 能擋下以下每一種錯誤，並用中文指出哪一欄錯在哪：不存在的積木、參數型別錯、參數超出範圍、`fast ≥ slow`、`position` 積木用在進場、日期顛倒、股票代號不存在、缺必要欄位
     - 設計文件裡的 technical-v1 範例規格驗證通過
     - `describe_strategy()` 把範例規格翻成白話，內容和預期文字逐字相同（寫成測試）
-- [ ] **B4 引擎與結果** `backend/backtest/engine.py`、`backend/backtest/report.py`
+- [x] **B4 引擎與結果** `backend/backtest/engine.py`、`report.py`、`tools.py`、`__main__.py`（2026-12-29）
   - 指令 `python -m backend.backtest run 規格.json --db data/market_fake.db` 輸出結果 JSON
   - 驗收：
     - **手算對帳**：用 10 幾天的手工資料，買賣日期、成交價、股數（整張）、手續費、證交稅、每筆損益、期末現金都和手算一致

@@ -167,16 +167,17 @@ def validate_strategy(spec, tickers: set[str] | None = None) -> dict:
     return out
 
 
-def _text(node: dict, top: bool = False) -> str:
+def describe_condition(node: dict, top: bool = False) -> str:
+    """條件樹的白話；top=True 時最外層不加括號。"""
     if "block" in node:
         return describe(node["block"], {k: v for k, v in node.items() if k != "block"})
     if "not" in node:
-        return f"不是「{_text(node['not'])}」"
+        return f"不是「{describe_condition(node['not'])}」"
     joiner = "，且" if "all" in node else "，或"
     children = node.get("all", node.get("any"))
     if len(children) == 1:
-        return _text(children[0], top)
-    text = joiner.join(_text(child) for child in children)
+        return describe_condition(children[0], top)
+    text = joiner.join(describe_condition(child) for child in children)
     return text if top else f"（{text}）"
 
 
@@ -190,17 +191,17 @@ def describe_strategy(spec: dict) -> str:
     money = f"{capital / 10_000:g} 萬元" if capital >= 10_000 else f"{capital:g} 元"
     entry = spec["entry"]
     if "all" in entry and len(entry["all"]) > 1:
-        entry_lines = _numbered("進場（全部成立才買）：", [_text(c, top=True) for c in entry["all"]])
+        entry_lines = _numbered("進場（全部成立才買）：", [describe_condition(c, top=True) for c in entry["all"]])
     elif "any" in entry and len(entry["any"]) > 1:
-        entry_lines = _numbered("進場（任一成立就買）：", [_text(c, top=True) for c in entry["any"]])
+        entry_lines = _numbered("進場（任一成立就買）：", [describe_condition(c, top=True) for c in entry["any"]])
     else:
-        entry_lines = [f"進場：{_text(entry, top=True)}"]
+        entry_lines = [f"進場：{describe_condition(entry, top=True)}"]
     return "\n".join([
         f"策略：{spec['name']}",
         f"股票：{'、'.join(spec['universe'])}",
         f"期間：{spec['period']['start']} 至 {spec['period']['end']}",
         *entry_lines,
-        *_numbered("出場（任一成立就賣）：", [_text(e, top=True) for e in spec["exit"]]),
+        *_numbered("出場（任一成立就賣）：", [describe_condition(e, top=True) for e in spec["exit"]]),
         f"資金：{money}，空手時用全部資金買進整張，持股中不加碼",
         "成交：收盤後判斷，隔天開盤成交；開盤漲停買不到、跌停賣不掉，順延到下一個交易日",
         f"成本：{COSTS_TEXT}",

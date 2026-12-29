@@ -1,0 +1,72 @@
+{
+  "name": "technical-v1 跌破月線出場",
+  "universe": [
+    "2330"
+  ],
+  "period": {
+    "start": "2020-01-01",
+    "end": "2025-12-31"
+  },
+  "entry": {
+    "all": [
+      {
+        "block": "close_above_ma",
+        "window": 20
+      },
+      {
+        "block": "ma_above_ma",
+        "fast": 20,
+        "slow": 60
+      },
+      {
+        "any": [
+          {
+            "block": "macd_above_zero"
+          },
+          {
+            "block": "macd_cross_up"
+          }
+        ]
+      },
+      {
+        "any": [
+          {
+            "block": "rsi_between",
+            "window": 14,
+            "low": 40,
+            "high": 70
+          },
+          {
+            "all": [
+              {
+                "block": "kd_cross_up"
+              },
+              {
+                "block": "k_below",
+                "value": 80
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "block": "volume_ratio_above",
+        "window": 5,
+        "ratio": 1.5
+      }
+    ]
+  },
+  "exit": [
+    {
+      "block": "close_below_ma",
+      "window": 20
+    }
+  ],
+  "sizing": {
+    "type": "all_in",
+    "capital": 1000000
+  },
+  "execution": {
+    "fill": "next_open"
+  }
+}
