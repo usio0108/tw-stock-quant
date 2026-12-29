@@ -148,9 +148,10 @@ def _business_cycle() -> dict:
     url = _json(CYCLE_DATASET)["result"]["distribution"][0]["resourceDownloadUrl"]
     with zipfile.ZipFile(io.BytesIO(_fetch(url))) as archive:
         rows = list(csv.DictReader(io.StringIO(archive.read("景氣指標與燈號.csv").decode("utf-8-sig"))))
-    row = [r for r in rows if r["景氣對策信號"] in LIGHTS][-1]
+    row = [r for r in rows if r["景氣對策信號"].strip() != "-"][-1]  # 「-」是還沒公布
+    light = row["景氣對策信號"].strip()  # 官方檔的「黃藍 」後面多一個空白
     return {"month": f"{row['Date'][:4]}-{row['Date'][4:]}", "score": int(row["景氣對策信號綜合分數"]),
-            "light": LIGHTS[row["景氣對策信號"]], "label": f"{row['景氣對策信號']}燈"}
+            "light": LIGHTS[light], "label": f"{light}燈"}
 
 
 @ttl_cache(seconds=1800)
