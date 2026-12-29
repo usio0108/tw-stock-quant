@@ -1,7 +1,7 @@
 # 回測系統設計
 
 > 狀態：設計定案（2026-12-29），尚未實作。分支 `feature/data-backtest`。
-> 觀念說明見 [回測入門筆記](backtest-basics.md)；本檔只寫這套系統怎麼做。
+> 觀念說明見 [回測入門筆記](backtest-basics.md)，怎麼寫策略見 [策略規格使用說明書](strategy-guide.md)；本檔只寫這套系統怎麼做。
 
 ## 目標
 

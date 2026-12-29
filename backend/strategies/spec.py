@@ -46,7 +46,9 @@ def _leaf(node: dict, path: str, errors: list[dict], allow_position: bool) -> di
         errors.append({"path": f"{path}.block", "message": f"沒有「{name}」這塊積木，可用的積木見 list_blocks"})
         return None
     if block.kind == "position" and not allow_position:
-        errors.append({"path": f"{path}.block", "message": f"{name} 要知道買進資訊，只能用在出場"})
+        message = (f"{name} 要知道買進資訊，必須單獨放在 exit 清單裡，不能包在 all、any、not 裡"
+                   if path.startswith("exit") else f"{name} 要知道買進資訊，只能用在出場")
+        errors.append({"path": f"{path}.block", "message": message})
         return None
     params, ok = {}, True
     for key, value in node.items():

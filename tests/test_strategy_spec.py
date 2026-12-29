@@ -50,6 +50,7 @@ def test_integral_floats_become_ints():
     (spec(entry={"block": "close_above_ma", "days": 5}), "entry.days", "沒有參數 days"),
     (spec(entry={"block": "max_hold_days", "days": 5}), "entry.block", "只能用在出場"),
     (spec(entry={"any": [{"not": {"block": "max_hold_days"}}]}), "entry.any[0].not.block", "只能用在出場"),
+    (spec(exit=[{"any": [{"block": "max_hold_days"}]}]), "exit[0].any[0].block", "單獨放在 exit 清單"),
     (spec(entry={"all": []}), "entry.all", "至少一個條件"),
     (spec(entry={"all": [], "any": []}), "entry", "剛好是"),
     (spec(entry="close_above_ma"), "entry", "必須是物件"),
