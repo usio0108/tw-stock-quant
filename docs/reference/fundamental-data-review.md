@@ -185,7 +185,7 @@ docker compose -p tw-stock-quant exec -w /app data-service python -m backend.api
 嚴格檢查公司、年度、合併口徑、無維度期末 context、TWD 單位、格式與 scale；
 依序嚴格嘗試 UTF-8、CP950、Big5-HKSCS，全部失敗才列 invalid_data，沒有以替代字元掩蓋錯誤。
 中信金 2025 原件的附註含 Big5-HKSCS 擴充字元，僅支援 CP950 會讓整份文件誤判為無法讀取。
-缺少標籤留 `missing_data`，不推定零；多筆候選留 `ambiguous_data`，不挑第一筆。
+缺少標籤留 `missing_data`，不推定零；例外是公司債與借款，非流動負債各大項加總等於合計時記為 0 並標 `derived_zero`；多筆候選留 `ambiguous_data`，不挑第一筆。
 其他標籤別名、金融業、不同會計年度或報表格式尚不支援，應列例外後補共通映射。
 
 計算層比對 FinMind 同股票、同日期的長期借款／公司債原值，完全相等才標 `matched`；
@@ -194,7 +194,7 @@ docker compose -p tw-stock-quant exec -w /app data-service python -m backend.api
 
 所有結果 `can_screen=false`，有效金額抽取狀態為 `extracted_unverified`。
 `equity_issued` 僅在當年明確普通股發行正值且證據無衝突時為 true，其他情況為 null，不自動判 false。
-本流程尚未涵蓋全部年度 F-score 輸入，沒有自動覆寫人工補充或改動選股分數；
+本流程尚未涵蓋全部年度 F-score 輸入，長債會供 F-score 使用，但不覆寫人工補充；
 借款／公司債相符也不表示整份財報或股票已全面驗證。
 
 實際驗證：2409／3481／1303 的 2025 年報共 8 筆借款／公司債比較與 FinMind 相符；

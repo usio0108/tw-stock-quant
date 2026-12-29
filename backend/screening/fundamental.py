@@ -169,6 +169,8 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
             result["long_term_debt"] = None
             supplements = [item for item in _SUPPLEMENTS["records"]
                            if item["ticker"] == next(iter(tickers)) and item["year"] == year]
+            official = (data.get("cash_flow") or {}).get("official_latest") or {}
+            debt = official.get("long_term_debt", {}).get(period)
             if len(supplements) == 1:
                 supplement = supplements[0]
                 components = [number(supplement[key]) for key in
@@ -180,12 +182,16 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
                 result["equity_issued"] = issued if type(issued) is bool else None
                 result["supplement"] = {**supplement, "reviewed_on": supplement.get("reviewed_on", _SUPPLEMENTS["reviewed_on"]),
                                         "basis": _SUPPLEMENTS["basis"], "method": "manual_company_filing"}
+            elif debt:
+                result["long_term_debt"] = number(sum(debt.values()))
+                result["long_term_debt_source"] = {"year": year, "source_url": official["source_url"],
+                                                   "method": "official_filing"}
             return result
 
         current, previous = annual(year), annual(year - 1)
         result = piotroski_score(current, previous)
         result.update(year=year, inputs={"current": current, "previous": previous},
-                      limitations=["長債與普通股發行只在人工核對股票／年度提供；並非全市場自動抓取或完整來源驗證"])
+                      limitations=["長債取自人工核對或官方年報自動解析，租賃沒有單獨列示時視為未知；普通股發行只有人工核對的股票／年度才有"])
         return result, result["score"] >= 6 if result["score"] is not None else None
 
     run("eps_positive_four_quarters", "四個連續季度 EPS 均 > 0", eps)

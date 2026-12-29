@@ -59,6 +59,7 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
   const rows = data.monthly_revenue ?? []
   const latestMonth = rows.at(-1)?.month
   const supplement = fscore?.value?.inputs.current.supplement
+  const debtSource = fscore?.value?.inputs.current.long_term_debt_source
   const quality = data.quality ?? {}
   const pending = Object.values(quality).filter((item) => item.status === "pending_update")
   const pendingReasons = [...new Set(pending.flatMap((item) => item.issues ?? []))]
@@ -108,7 +109,8 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
       <summary className="flex min-h-11 cursor-pointer items-center text-sm text-zinc-200">資料來源、期間與限制</summary>
       <div className="space-y-2 pb-4 text-xs leading-relaxed text-zinc-400">
         {Object.entries(quality).map(([name, item]) => <p key={name}>{tableLabels[name] ?? "資料"}：{item.source ?? "來源暫無資料"}{item.latest_period ? `，期間至 ${formatDate(item.latest_period)}` : ""}{item.fetched_at ? `，抓取 ${formatDateTime(item.fetched_at)}` : ""}。{item.official_check && `${officialLabels[item.official_check.status]}${item.official_check.period ? `（${formatDate(item.official_check.period)}）` : ""}。`}</p>)}
-        {supplement ? <p>F-score 長債與普通股發行使用 <a className="text-blue-400 underline" href={supplement.source_url} target="_blank" rel="noreferrer">{supplement.year} 年官方合併財報人工核對資料</a>，核對日 {formatDate(supplement.reviewed_on)}。長債含非流動公司債、借款及租賃，排除一年內到期部分。只適用已核對股票及年度，尚非全市場自動更新。</p> : <p>尚無此股票／年度的完整長債與普通股發行核對紀錄，相關訊號保持缺資料。</p>}
+        {supplement ? <p>F-score 長債與普通股發行使用 <a className="text-blue-400 underline" href={supplement.source_url} target="_blank" rel="noreferrer">{supplement.year} 年官方合併財報人工核對資料</a>，核對日 {formatDate(supplement.reviewed_on)}。長債含非流動公司債、借款及租賃，排除一年內到期部分。只適用已核對股票及年度，尚非全市場自動更新。</p> : debtSource ? <p>F-score 長債自動取自 <a className="text-blue-400 underline" href={debtSource.source_url} target="_blank" rel="noreferrer">{debtSource.year} 年官方合併年報</a>，含非流動公司債、借款及租賃。年報沒有列出公司債或借款時，須各項加總等於合計才當作零。普通股發行尚無核對紀錄，該項保持缺資料。</p>
+          : <p>尚無此股票／年度的完整長債與普通股發行核對紀錄，相關訊號保持缺資料。</p>}
         <p>抓取時間很新不代表財報已更新；損益表、資產負債表與月營收會自動和交易所最新一期核對，現金流量表和最近年報核對；更早的期間沒有逐期核對。資料有差異或落後時，暫不給出已驗證合格結論。</p>
       </div>
     </details>

@@ -225,3 +225,28 @@ def test_future_revenue_year_cannot_create_passing_growth_rule():
     revenue = result["rules"][2]
     assert revenue["condition_met"] is None and revenue["value"] is None
     assert result["monthly_revenue"] == []
+
+
+def test_f_score_uses_annual_report_debt_only_without_a_manual_record():
+    def debt(total):
+        return {"noncurrent_bonds": 0, "noncurrent_borrowings": total, "noncurrent_leases": 0}
+
+    data = sample()
+    data["cash_flow"]["official_latest"] = {
+        "period": "2025-12-31", "as_of": "2026-03-31", "basis": "annual_filing", "source_url": "https://x", "period_amounts": {},
+        "long_term_debt": {"2025-12-31": debt(100), "2024-12-31": debt(200)}}
+    score = evaluate_fundamental(data, industry="其他電子業")["rules"][3]["value"]
+    assert {s["id"]: s["passed"] for s in score["signals"]}["lower_leverage"] is True
+    assert score["known_signals"] == 8 and score["score"] is None  # 普通股發行仍未知，不湊總分
+    assert score["inputs"]["current"]["long_term_debt_source"]["method"] == "official_filing"
+    # 只有一個年度就不能比較
+    del data["cash_flow"]["official_latest"]["long_term_debt"]["2024-12-31"]
+    score = evaluate_fundamental(data, industry="其他電子業")["rules"][3]["value"]
+    assert {s["id"]: s["passed"] for s in score["signals"]}["lower_leverage"] is None
+    # 人工核對過的公司優先用人工紀錄
+    for raw in data.values():
+        raw["ticker"] = "2409"
+        for row in raw["records"]:
+            row["stock_id"] = "2409"
+    current = evaluate_fundamental(data, industry="光電業")["rules"][3]["value"]["inputs"]["current"]
+    assert current["long_term_debt"] == 83_830_295_000 and "long_term_debt_source" not in current

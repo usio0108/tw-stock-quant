@@ -214,3 +214,48 @@ def test_annual_cash_flow_reads_both_full_years_and_keeps_the_sign(monkeypatch):
                                         "2024-12-31": {"CashFlowsFromOperatingActivities": 500_000}}
     official.annual_cash_flow("2409", date(2026, 3, 31))
     assert asked == [2025, 2024]  # 申報期限前先用前一年的年報
+
+
+def liabilities(rows, year=2025):
+    """仿年報的非流動負債明細列：代號、標籤、金額（千元）。"""
+    context = f'''<xbrli:context id="b{year}"><xbrli:entity><xbrli:identifier>2409</xbrli:identifier></xbrli:entity>
+    <xbrli:period><xbrli:instant>{year}-12-31</xbrli:instant></xbrli:period></xbrli:context>'''
+    return context + "".join(f'''<tr><td>{code}</td><td>科目</td><td><ix:nonFraction name="{tag}" contextRef="b{year}"
+        unitRef="money" format="ixt:numdotdecimal" scale="3">{amount}</ix:nonFraction></td></tr>''' for code, tag, amount in rows)
+
+
+BORROWINGS = ("2540", "ifrs-full:LongtermBorrowings", 70)
+LEASES = ("2580", "ifrs-full:NoncurrentFinanceLeaseLiabilities", 20)
+OTHER = [("2600", "x:Other", 10), ("2670", "x:OtherDetail", 10)]  # 2670 是 2600 的明細
+
+
+def debt_status(rows):
+    page = filing().split("<ix:nonFraction")[0] + liabilities(rows) + "</html>"
+    records = official.parse_filing(page.encode(), "2409", 2025)["records"]
+    return {r["field"]: (r["value"], r["status"]) for r in records if r["period"] == "2025-12-31"}
+
+
+def test_missing_bond_line_is_zero_only_when_the_section_adds_up():
+    total = ("25XX", "ifrs-full:NoncurrentLiabilities", 100)
+    complete = debt_status([BORROWINGS, LEASES, *OTHER, total])
+    assert complete["noncurrent_bonds"] == (0, "derived_zero")
+    assert complete["noncurrent_borrowings"] == (70_000, "extracted_unverified")
+    # 差 1 代表有沒讀到的項目，不能當零
+    assert debt_status([BORROWINGS, LEASES, *OTHER, ("25XX", "ifrs-full:NoncurrentLiabilities", 101)])[
+        "noncurrent_bonds"] == (None, "missing_data")
+    assert debt_status([BORROWINGS, LEASES, *OTHER])["noncurrent_bonds"] == (None, "missing_data")
+
+
+def test_missing_lease_line_stays_unknown_even_when_the_section_adds_up():
+    rows = [BORROWINGS, *OTHER, ("25XX", "ifrs-full:NoncurrentLiabilities", 80)]
+    assert debt_status(rows)["noncurrent_leases"] == (None, "missing_data")
+
+
+def test_derived_zero_agrees_with_an_absent_finmind_row():
+    record = {"field": "noncurrent_bonds", "period": "2025-12-31", "value": 0, "status": "derived_zero"}
+    report = {"ticker": "2409", "records": [record], "issues": []}
+    raw = {"ticker": "2409", "dataset": "TaiwanStockBalanceSheet", "records": []}
+    batch.compare_finmind(report, raw)
+    assert report["comparisons"][0]["status"] == "matched" and report["issues"] == []
+    batch.compare_finmind(report, {**raw, "records": [{"type": "BondsPayable", "date": "2025-12-31", "value": 5}]})
+    assert report["comparisons"][0]["status"] == "needs_review"

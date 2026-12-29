@@ -20,6 +20,7 @@ FIELDS = {
     "noncurrent_leases": "ifrs-full:NoncurrentFinanceLeaseLiabilities",
 }
 OPERATING_CASH_FLOW = "ifrs-full:CashFlowsFromUsedInOperatingActivities"
+_TOP_LINES = {str(code) for code in range(2500, 2610, 10)}  # 2600 是「其他非流動負債」，26xx 是它的明細
 _LEAVES = {"xbrli:identifier", "xbrli:instant", "xbrli:startdate", "xbrli:enddate", "xbrli:measure"}
 _METADATA = {"tifrs-notes:CompanyID", "tifrs-notes:Year", "tifrs-notes:ReportCategory"}
 _ORDINARY_DIMENSION = [("ifrs-full:ComponentsOfEquityAxis", "tifrs-es:OrdinaryShareMember")]
@@ -29,10 +30,12 @@ class _Filing(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.contexts, self.units, self.facts, self.metadata = {}, {}, [], {}
-        self.context = self.unit = self.fact = self.leaf = None
+        self.context = self.unit = self.fact = self.leaf = self.row_code = None
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag == "tr":
+            self.row_code = None
         if tag == "xbrli:context":
             self.context = {"id": attrs.get("id"), "dimensioned": False, "dimensions": []}
         elif tag == "xbrli:unit":
@@ -57,6 +60,8 @@ class _Filing(HTMLParser):
             self.leaf[1] += data
         if self.fact is not None:
             self.fact[2] += data
+        elif re.fullmatch(r"2[56]\d\d|25XX", data.strip()):
+            self.row_code = data.strip()  # 資產負債表非流動負債區的會計項目代號
 
     def handle_endtag(self, tag):
         if self.leaf is not None and tag == self.leaf[0]:
@@ -85,7 +90,7 @@ class _Filing(HTMLParser):
             if tag == "ix:nonnumeric":
                 self.metadata.setdefault(attrs["name"], set()).add(value.strip())
             else:
-                self.facts.append((attrs, value.strip()))
+                self.facts.append(({**attrs, "row_code": self.row_code}, value.strip()))
             self.fact = None
 
 
@@ -104,6 +109,28 @@ def _amount(parser, attrs, value, *, signed=False):
     if amount != amount.to_integral_value():
         raise ValueError("金額不是整數TWD")
     return int(amount) * (-1 if attrs.get("sign") == "-" else 1)
+
+
+def _noncurrent_lines_complete(parser, ticker, period) -> bool:
+    """非流動負債各大項加總是否等於合計；相等才能說沒有列出的大項不存在。
+
+    大項代號以 0 結尾，另有合約負債 2527；其餘是明細，不重複加。遇到沒見過的大項會加總不符，安全地回 False。
+    """
+    lines = {}
+    for attrs, value in parser.facts:
+        context = parser.contexts.get(attrs.get("contextref"), {})
+        code = attrs["row_code"]
+        if (code is None or context.get("identifier") != ticker or context.get("instant") != period
+                or context.get("dimensioned", True) or not (code == "25XX" or code == "2527" or code in _TOP_LINES)):
+            continue
+        try:
+            amount = _amount(parser, attrs, value)
+        except (ValueError, ArithmeticError):
+            return False
+        if lines.setdefault(code, amount) != amount:
+            return False
+    total = lines.pop("25XX", None)
+    return total is not None and bool(lines) and sum(lines.values()) == total
 
 
 def _ordinary_equity(parser, ticker, year):
@@ -179,6 +206,7 @@ def parse_filing(raw: bytes, ticker: str, year: int) -> dict:
             if parser.metadata.get(name) != {expected}:
                 raise ValueError("公司、年度或合併報表範圍無法確認")
         for period in (f"{year}-12-31", f"{year - 1}-12-31"):
+            complete = _noncurrent_lines_complete(parser, ticker, period)
             for field, tag in {**FIELDS, "operating_cash_flow": OPERATING_CASH_FLOW}.items():
                 # 現金流量是全年累計，其餘是期末餘額
                 flow = field == "operating_cash_flow"
@@ -200,8 +228,11 @@ def parse_filing(raw: bytes, ticker: str, year: int) -> dict:
                         record.update(value=_amount(parser, attrs, value, signed=flow), status="extracted_unverified")
                     except (ValueError, ArithmeticError):
                         record["status"] = "invalid_data"
+                # 租賃不適用：金額小的公司會併入「其他非流動負債」，加總仍會相符（例如 6488）
+                if complete and record["status"] == "missing_data" and field in ("noncurrent_bonds", "noncurrent_borrowings"):
+                    record.update(value=0, status="derived_zero")
                 report["records"].append(record)
-                if record["status"] != "extracted_unverified":
+                if record["status"] not in ("extracted_unverified", "derived_zero"):
                     issue = {"period": period, "field": field, "status": record["status"]}
                     if record["status"] == "missing_data":
                         issue["reason"] = "原件沒有適用科目；不代表餘額為零，需核對完整財報或附註"
@@ -258,12 +289,19 @@ def fetch_official_financials(ticker: str, year: int, refresh: bool = False) -> 
 
 
 def annual_cash_flow(ticker: str, today: date) -> dict | None:
-    """最近一份應已公布的年報（申報期限 3/31）裡，兩個年度的全年營業現金流；沒有合併年報回 None。"""
+    """最近一份應已公布的年報（申報期限 3/31）裡，兩個年度的全年營業現金流，
+    以及三項齊全時的期末長債；沒有合併年報回 None。"""
     year = today.year - (1 if today.month > 3 else 2)
     report = fetch_official_financials(ticker, year)
     amounts = {record["period"]: {"CashFlowsFromOperatingActivities": record["value"]} for record in report["records"]
                if record["field"] == "operating_cash_flow" and record["value"] is not None}
     if not amounts:
         return None
+    debts = {}
+    for period in amounts:
+        parts = {r["field"]: r["value"] for r in report["records"] if r["period"] == period and r["field"] in FIELDS}
+        if all(value is not None for value in parts.values()):
+            debts[period] = parts
     return {"period": max(amounts), "as_of": f"{year + 1}-03-31", "basis": "annual_filing",
-            "source_url": report["source_url"], "period_amounts": amounts}
+            "source_url": report["source_url"], "period_amounts": amounts,
+            "long_term_debt": debts}

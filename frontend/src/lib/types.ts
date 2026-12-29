@@ -256,7 +256,7 @@ export type FundamentalRule = FundamentalRuleBase & (
   | { id: "piotroski_f_score"; value: {
       year: number; score: number | null; score_max: number; known_signals: number
       signals: { id: string; passed: boolean | null; reason: string | null }[]
-      inputs: { current: { supplement?: FundamentalSupplement }; previous: { supplement?: FundamentalSupplement } }
+      inputs: { current: { supplement?: FundamentalSupplement; long_term_debt_source?: { year: number; source_url: string } }; previous: { supplement?: FundamentalSupplement } }
       limitations: string[]
     } | null }
 )
