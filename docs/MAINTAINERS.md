@@ -116,7 +116,7 @@ docker compose exec -T securities-sync python -m backend.data.daily_prices_sync 
 
 再同步每季財報彙總（`backend.data.financials_sync`，第一次約 3 分鐘，之後每天約 20 秒）並做基本面掃描（`backend.screening.fundamental_scan`）。掃描第一次要下載約 240 份年報，約 20 分鐘；結果存 `filing_facts`，同一年度不再下載。
 
-再更新全市場還原日 K（`backend.data.adjusted_prices_sync`）並做技術掃描（`backend.screening.scan`）。一檔一次 Fugle 請求，全市場約 50 分鐘，需要 `FUGLE_API_KEY`；當天更新過的會略過，中斷後重跑即可續做。有最新資料的股票不到一半時，掃描會保留上次結果。手動執行：
+再更新全市場還原日 K（`backend.data.adjusted_prices_sync`）並做技術掃描（`backend.screening.scan`）與市場環境判斷（`backend.screening.market_context`，約 2 秒）。一檔一次 Fugle 請求，全市場約 50 分鐘，需要 `FUGLE_API_KEY`；當天更新過的會略過，中斷後重跑即可續做。有最新資料的股票不到一半時，掃描會保留上次結果。手動執行：
 
 ```bash
 docker compose exec -T securities-sync sh -c "python -m backend.data.adjusted_prices_sync; python -m backend.screening.scan"

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatCard } from "@/components/stat-card"
 import { UpdatedAt } from "@/components/updated-at"
+import { MarketContextCard } from "@/components/market-context"
 import { MarketIntradaySection } from "@/components/market/intraday-section"
 import { GlobalIndicesRow } from "@/components/market/global-indices-row"
 import { FuturesCard } from "@/components/market/futures-card"
@@ -121,6 +122,8 @@ export function MarketOverviewView() {
         </div>
       ) : (
       <>
+      <MarketContextCard />
+
       {/* 大盤分時走勢 */}
       <div id="intraday"><MarketIntradaySection refreshKey={refreshKey} /></div>
 
@@ -235,7 +238,7 @@ export function MarketOverviewView() {
 
       {/* 市場廣度與成交量 */}
       <div id="breadth" className="scroll-mt-4">
-        <div className="mb-2 flex items-baseline justify-between gap-2">
+        <div className="mb-2 flex items-center justify-between gap-2">
           <p className="text-sm text-zinc-400">上市市場廣度與成交量</p>
           {data?.breadth && <UpdatedAt value={data.breadth.date} />}
         </div>
@@ -271,8 +274,6 @@ export function MarketOverviewView() {
 
       {/* 新聞快訊 */}
       <div id="news" className="scroll-mt-4"><MarketNewsSection /></div>
-
-      <p className="text-xs leading-relaxed text-muted-foreground">市場環境與操作強度：尚未判定。判斷規則還沒定義與驗證，這裡只呈現可核實的數據，不給操作建議。</p>
       </>
       )}
     </div>

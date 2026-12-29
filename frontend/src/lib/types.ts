@@ -10,7 +10,7 @@ import type { Time } from "lightweight-charts"
 
 // ─── /api/market ──────────────────────────────────────────────────────────────
 // [真實] 每一項各自標資料日期，取不到的那一項為 null，不影響其他項。
-// 市場環境與操作強度的判斷規則還沒定義，留待策略階段，這裡不回任何結論。
+// 市場環境另由 /api/market/context 提供。
 
 export type MarketEnvironment = "多頭" | "盤整" | "空頭"
 
@@ -30,6 +30,25 @@ export interface MarketOverviewData {
   institutional: { date: string; foreign: number; trust: number; dealer: number } | null // 上市買賣超，億元
   breadth: { date: string; up: number; down: number; flat: number; limit_up: number; limit_down: number } | null // 上市股票家數，漲跌停已含在漲跌內
   turnover: { date: string; value: number; volume: number } | null // 上市全部證券：億元、億股
+}
+
+// ─── /api/market/context ────────────────────────────────────────────────────────
+// [真實] 每天凌晨計算；規則見 docs/reference/market-context.md
+
+export interface MarketRisk {
+  id: "foreign" | "usdtwd" | "us10y" | "breadth"
+  value: number | null // 元／%／百分點／比例（0–1）
+  active: boolean | null // null＝沒有資料
+}
+
+export interface MarketContext {
+  as_of: string | null // null＝還沒計算過
+  state: MarketEnvironment | null // null＝資料不齊，無法判定
+  since: string | null // 目前狀態從哪一天開始
+  pending: MarketEnvironment | null // 最近一天的條件和目前狀態不同，尚未滿 3 天
+  taiex: number | null
+  ma60: number | null
+  risks: MarketRisk[]
 }
 
 // ─── /api/market/indices ────────────────────────────────────────────────────────

@@ -35,7 +35,7 @@ tw-stock-quant/
 ├── backend/                  # Python 程式，與前端共用根目錄的 uv 環境
 │   ├── api/                  # get_stock_data.py（個股 JSON）、screen_stock.py、check_fundamentals.py、screen_fundamental.py
 │   ├── data/                 # market_db.py（data/market.db）、securities_sync.py（ISIN 清單同步）、daily_prices_sync.py（官方日行情）、announcements_sync.py（重大訊息）、adjusted_prices_sync.py（全市場還原日 K）、financials_sync.py（每季財報彙總）、monthly_revenue_sync.py（月營收與公布日）、universe.py（清單與市場代碼解析）
-│   ├── screening/            # technical.py、scan.py（全市場技術掃描）、fundamental_scan.py（全市場基本面掃描）、fundamental.py、fundamental_quality.py
+│   ├── screening/            # technical.py、scan.py（全市場技術掃描）、fundamental_scan.py（全市場基本面掃描）、chip.py（籌碼訊號）、market_context.py（市場環境）、fundamental.py、fundamental_quality.py
 │   ├── indicators/           # 共用數值指標、TA-Lib K 線型態、fundamental.py
 │   └── data_service/         # FastAPI raw 資料 API
 │       ├── main.py
@@ -101,18 +101,18 @@ Docker image 同時包含 Node 與 Python，分成前端、中台與 `securities
 輸出：買賣訊號 + 配置比例 ⬜
 ```
 
-### 第一層：總體環境 ⬜ — 現在適合操作嗎？
+### 第一層：總體環境 ✅ — 現在適合操作嗎？
 
 | 指標 | 觀察什麼 | 影響 |
 |------|----------|------|
-| 景氣燈號（國發會） | 紅燈=過熱、藍燈=衰退、綠燈=正常 | 藍燈區間降低持股比例 |
+| 景氣燈號（國發會） | 紅燈=過熱、藍燈=衰退、綠燈=正常 | 只顯示、不列入判斷：歷史上藍燈之後反而較常上漲 |
 | 美債 10Y 殖利率 | 快速走升代表資金成本增加 | 成長股估值承壓，減少高本益比標的 |
 | USD/TWD 匯率 | 外資匯率收益影響進出意願 | 台幣大幅貶值時，外資容易撤出 |
-| 市場廣度（漲跌家數） | 多數股票在漲 vs 只有少數在漲 | 廣度萎縮是行情末段警訊 |
+| 市場廣度（站上季線比例） | 多數股票在漲 vs 只有少數在漲 | 廣度萎縮是行情末段警訊 |
 
 > USD/TWD 特別重要：台積電、聯發科收入以美元計價，USD/TWD 每動 1 元，台積電季 EPS 差約 0.3–0.5 元；USD 走強時外資傾向撤出新興市場。
 
-**判斷結果**：多頭（景氣綠燈以上、美債穩定）→ 滿倉積極；盤整（訊號混雜）→ 半倉只選最強；空頭（藍燈、外資大賣）→ 縮手持現金。
+**判斷結果**：✅ 由 `backend/screening/market_context.py` 以加權指數季線加四個風險訊號判斷多頭／盤整／空頭，規則與試算見 [市場環境判斷](docs/reference/market-context.md)。目前只顯示；⬜ 各狀態對應的持股比例待綜合評分時決定。
 
 ### 第二層：基本面初篩 🟡 — 這家公司值得研究嗎？
 
@@ -169,7 +169,7 @@ Docker image 同時包含 Node 與 Python，分成前端、中台與 `securities
 ```
 【第一層：總體環境】 ⬜
 data.gov.tw / yfinance / FRED / TWSE OpenAPI
-        └── macro/context.py → 市場環境分類 → 決定本週操作強度
+        └── screening/market_context.py → 市場環境分類 ✅ → 決定本週操作強度 ⬜
 
 【第二層：基本面篩選】 🟡
 FinMind → 中台 /stocks/{ticker}/fundamentals（五類 raw；✅ 已接入）
@@ -212,6 +212,7 @@ scorer.py（四層加權評分）
 | `fundamental_scan`（ticker, status, period, rules, scanned_at） | ✅ | 最近一次全市場基本面掃描，每次整表替換 |
 | `chip_daily`（ticker, trade_date, foreign／trust／dealer_net, margin_balance, short_balance, fetched_at） | ✅ | 每日法人買賣超（股）與融資融券餘額（張），`backend/data/chip_sync.py`；每次補最近 14 天，更早用 `--from` |
 | `big_holders`（ticker, as_of, ratio, fetched_at）、`issued_shares`（ticker, shares, fetched_at） | ✅ | 每週千張大戶比例（官方只給最新一週，漏掉補不回來）與最新發行股數 |
+| `market_context`（trade_date, taiex, ma60, 四項風險讀值, raw_state, state, computed_at） | ✅ | 每日市場環境，每次整表重算近一年 |
 | `securities-sync` 服務（`backend/data/securities_sync.py`） | ✅ | docker-compose 內於啟動時與每天台北 02:00 同步；任一市場抓取或解析失敗、某市場零股票列、或單市場將下架超過 5% 皆整批中止 |
 | 記憶體 TTL 快取（`cache.py`） | ✅ | 五檔／分時／指數 30 秒、K 線 60 秒、基本面 1800 秒 |
 | 人工核對 JSON（`fundamental_references.json`、`fundamental_supplements.json`） | ✅ | 公告參考值與官方財報補充，不覆寫 raw |
@@ -248,7 +249,6 @@ backend/
 ├── backtest/    ⬜ runner, optimizer, metrics（隊友 branch）
 ├── screening/   🟡 technical、fundamental、fundamental_quality ✅；chip、scorer ⬜
 ├── portfolio/   ⬜ optimizer（pyportfolioopt）
-├── macro/       ⬜ context（第一層判斷）
 ├── sentiment/   ⬜ trends, nlp
 ├── events/      ⬜ study
 ├── alerts/      ⬜ scheduler, notify
@@ -283,6 +283,7 @@ backend/
 | 公司重大訊息 | ✅ 真實 | market.db `announcements` |
 | 新聞（個股／大盤） | ✅ 真實 | FinMind 媒體新聞；中央社財經 RSS |
 | 市場環境與操作強度 | ⬜ 未提供 | 判斷規則未定義，畫面只寫「尚未判定」 |
+| 市場環境（`/api/market/context`） | ✅ 真實 | 每天凌晨計算，只供顯示 |
 | 全市場技術掃描（`/api/screening/technical`） | ✅ 真實 | `technical-v1` 每天凌晨掃描全部普通股；只有技術條件，尚未回測 |
 | 全市場基本面掃描（`/api/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自觀測站彙總表；金融業不適用 F-score、不會入選，尚未回測 |
 | 選股結果、投組配置（`/api/screening`） | ⬜ mock | 自建計算層（評分／優化）；單股技術篩選與基本面研究已有 Python／CLI，但尚未接進此頁 |

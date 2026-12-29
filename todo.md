@@ -13,7 +13,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 | 2 技術指標（第四層） | `backend.indicators.add_indicators`、KD／ATR、型態、還原失敗 503 已由 [PR #7](https://github.com/neilyonglu/tw-stock-quant/pull/7) 合併；和 Yahoo 股市逐項比對 ✅ | ✅ |
 | 3 策略回測 | 隊友範圍：`backend/strategies/`、`backend/backtest/`，必含交易成本 | ⬜（隊友 branch） |
 | 4 基本面整合（第二層） | FinMind 原始資料、TTM ROE／營收 YoY／F-score、四項研究門檻、前端呈現與全市場合格名單 ✅；FCF／Altman、金融業模型 ⬜ | 🟡 |
-| 5 籌碼面與總體環境（第一、三層） | 全市場籌碼訊號 `screening/chip.py` ✅；景氣燈號、USD/TWD、美債、漲跌家數合成市場環境 `macro/context.py` ⬜ | 🟡 |
+| 5 籌碼面與總體環境（第一、三層） | 全市場籌碼訊號 `screening/chip.py`、市場環境 `screening/market_context.py` ✅；依市場環境調整排名與持股併入階段 6 | ✅ |
 | 6 選股系統、投組優化與排程 | 單股技術篩選與全市場技術掃描 ✅；綜合評分、`portfolio/optimizer.py`、`alerts/`、GitHub Actions 排程、Telegram 推播 ⬜ | 🟡 |
 | 7 因子分析與事件研究 | alphalens-reloaded 看 IC/IR；自建事件研究（市場模型 OLS → AR → CAR → t 檢定），驗收如「外資連買 5 日後 10 日平均 CAR」 | ⬜ |
 | 8 情緒面（選配） | pytrends 搜尋熱度；PTT 情緒用 Claude API 判斷正負；併入 scorer 低權重 | ⬜ |
@@ -23,7 +23,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 - Phase 1：能穩定拿到資料、批次掃描不打爆外部 API（twstock 對 TWSE 每 5 秒最多 3 request，批次要 sleep；FinMind 免費 600 req/hr）。抓取一律經中台，`backend/` 不直打外部來源。
 - Phase 3：2330 跑 2020–2025 回測，輸出交易紀錄與績效摘要；optimizer 小心 overfitting；手續費買賣各 0.1425%、賣出證交稅 0.3%（ETF 0.1%）。
 - Phase 4：能從全市場篩出基本面合格的候選清單。
-- Phase 5：同一支股票在不同總體環境下排名不同。
+- Phase 5：同一支股票在不同總體環境下排名不同（併入階段 6 綜合評分驗收）。
 - Phase 6：一行指令輸出本週推薦清單＋配置比例（單股上限 20%），並推播 Telegram。
 
 ## 下一個任務
@@ -65,6 +65,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 - [x] 指標數值和 Yahoo 股市畫面比對（2026-12-29）：KD、均線、RSI 相同，MACD 因輸入價格不同有小差（見 [指標驗證](docs/reference/indicator-review.md)）
 - [x] 全市場基本面合格名單（2026-12-29）：每日用觀測站彙總表套用四項門檻，顯示在每週選股頁，並標示技術面也符合的股票
 - [x] 全市場籌碼訊號（2026-12-29）：每日同步法人、融資融券、千張大戶與發行股數，在每週選股頁兩份名單旁顯示
+- [x] 市場環境（2026-12-29）：多頭／盤整／空頭，顯示在市場總覽與每週選股頁
 - [ ] 基本面後續：擴大可靠年度資料來源與自動更新、金融業模型、FCF 轉換率／Altman Z-score；公告自動追蹤目前只支援 2330／2409／6488／3481，Q3 業績摘要已公布但 FinMind 目前僅 Q2，最新期別條件仍暫不判定（見 [基本面資料核對](docs/reference/fundamental-data-review.md)）
 - [ ] 本機 CLI agent 問答（2026-12-29 決定：不做登入與網站內聊天）：把既有的 K 線、技術篩選、基本面查詢包成唯讀 MCP 工具；排在資料稽核 S12～S14 之後
 - [ ] `main.py` 能單獨跑完整選股流程並推播 Telegram（依賴指標＋評分完成）
