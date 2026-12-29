@@ -240,15 +240,11 @@ export function KlineChart({ candles, volume, sma20, sma60, volumeSma5, volumeSm
 
     // 設定各 pane 高度
     const panes = chart.panes()
-    panes[0]?.setHeight(MAIN_H)
-    panes[1]?.setHeight(SUB_H)
-    panes[2]?.setHeight(SUB_H)
-    panes[3]?.setHeight(SUB_H)
-    panes[4]?.setHeight(SUB_H)
-    panes[5]?.setHeight(SUB_H)
+    // 用比例而不是 setHeight：逐一設高度時會互相擠壓，前幾個副圖會被壓扁
+    panes.forEach((pane, i) => pane.setStretchFactor(i === 0 ? MAIN_H : SUB_H))
 
     // 縮到最小（最多資料）時，畫面兩側還是要有資料，不能拉出空白
-    const disposeZoomBound = boundChartZoom(chart, containerRef.current, candles.length)
+    const disposeZoomBound = boundChartZoom(chart, containerRef.current, candles.length, visibleRangeRef.current == null)
 
     // 前面補了更舊的 K 棒時，編號整批後移，畫面要跟著移才會停在原處
     const shift = Math.max(0, candles.findIndex((candle) => candle.time === firstTimeRef.current))
