@@ -149,7 +149,7 @@ uv run python -m backend.data.universe
 |------|------|------|
 | 0 | 環境建置 | ✅ 完成 |
 | 1 | 資料管線 — 全市場掃描 | 股票清單與上市／上櫃來源已實作，沿用 SQLite；批次掃描與頻率控制待做 |
-| 2 | 技術指標 | 計算與串接完成，含 KD／ATR、說明及還原品質處理；參考對照通過，券商逐筆對齊仍需相同來源資料，見[指標檢查報告](docs/reference/indicator-review.md) |
+| 2 | 技術指標 | 計算與串接完成，含 KD／ATR、說明及還原品質處理；用相同行情和 Yahoo 股市比對，KD、均線、RSI 相同，MACD 因輸入價格不同有小差，見[指標檢查報告](docs/reference/indicator-review.md) |
 | 3 | 策略回測（backtesting.py） | 隊友負責（另一條 branch） |
 | 4 | 基本面整合（FinMind） | 個股研究 UI 與月營收已換真；四檔指定年度補齊 F-score，全市場驗證待完成 |
 | 5 | 籌碼面 + 總體環境（FinMind） | 待開始 |
