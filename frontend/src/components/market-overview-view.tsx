@@ -101,8 +101,8 @@ export function MarketOverviewView() {
 
       {error && !(data && indices) ? (
         <div className="surface"><LoadError what="市場資料（資料服務可能未啟動）" retry={() => fetchData()} /></div>
-      ) : !data || !indices ? <CardSkeletons count={4} className="grid-cols-2 xl:grid-cols-4" /> : (
-        <section id="cards" aria-label="今日行情" className="grid scroll-mt-4 grid-cols-2 gap-3 xl:grid-cols-4">
+      ) : !data || !indices ? <CardSkeletons count={4} className="grid-cols-2 min-[1200px]:grid-cols-4" /> : (
+        <section id="cards" aria-label="今日行情" className="grid scroll-mt-4 grid-cols-2 gap-3 min-[1200px]:grid-cols-4">
           {([["加權指數", indices.taiex, "上市公司的整體溫度計"], ["櫃買指數", indices.otc, "上櫃公司，規模較小、波動較大"]] as const).map(([label, quote, hint]) => (
             <StatCard key={label} size="lg" label={label} value={quote?.value.toLocaleString() ?? "—"} updated={quote?.quoted_at ?? undefined}
               change={quote ? { text: formatChange(quote.change, quote.change_pct), value: quote.change } : undefined} hint={quote ? hint : "暫時取不到資料"} />
@@ -115,10 +115,10 @@ export function MarketOverviewView() {
 
       <MarketContextCard refreshKey={manualKey} />
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)]">
+      <div className="grid gap-3 min-[1200px]:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)]">
         <MarketIntradaySection refreshKey={refreshKey} />
-        <div className="grid grid-cols-2 gap-3">
-          <section id="institutional" aria-label="三大法人上市買賣超" className="grid auto-rows-fr scroll-mt-4 gap-3">
+        <div className="grid grid-cols-2 gap-3 md:max-[1200px]:grid-cols-1">
+          <section id="institutional" aria-label="三大法人上市買賣超" className="grid auto-rows-fr scroll-mt-4 gap-3 md:max-[1200px]:grid-cols-3">
             {!data ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-2xl bg-zinc-900" />)
               : !data.institutional ? <div className="surface"><LoadError what="三大法人資料" retry={() => fetchData()} /></div>
               : ([["外資買賣超", data.institutional.foreign, "影響力最大的法人", "外國資金在上市股票的買進減賣出，正數代表買得比較多。"],
@@ -127,7 +127,7 @@ export function MarketOverviewView() {
                 <StatCard key={label} label={label} value={`${fmtChange(value)} 億`} valueClassName={changeColor(value)} updated={data.institutional!.date} hint={hint} help={help} />
               ))}
           </section>
-          <section id="futures" aria-label="台指期貨" className="grid auto-rows-fr scroll-mt-4 gap-3"><FuturesCards refreshKey={manualKey} /></section>
+          <section id="futures" aria-label="台指期貨" className="grid auto-rows-fr scroll-mt-4 gap-3 md:max-[1200px]:grid-cols-3"><FuturesCards refreshKey={manualKey} /></section>
         </div>
       </div>
 
