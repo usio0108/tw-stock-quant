@@ -1,9 +1,8 @@
 """籌碼訊號；不連外。"""
 import pytest
-from fastapi.testclient import TestClient
 
 from backend.data import market_db
-from backend.data_service.main import app
+from backend.data_service import main
 from backend.screening import chip
 
 
@@ -39,7 +38,7 @@ def test_latest_uses_the_last_day_both_markets_and_both_tables_have(tmp_path, mo
             # 1101 只有 6 日有法人買進，其他天法人表沒列到，等於零
             conn.execute("INSERT INTO chip_daily VALUES ('1101',?,?,?,0,10,0,'x')", (f"2026-12-0{day}", *((1, 1) if day == 6 else (None, None))))
         conn.execute("INSERT INTO chip_daily VALUES ('2330','2026-12-07',-1,0,0,NULL,NULL,'x')")  # 融資還沒公布
-    result = TestClient(app).get("/screening/chip").json()
+    result = main.get_chip_signals()
     assert result["as_of"] == "2026-12-06"
     assert [s["label"] for s in result["stocks"]["2330"]] == ["外資連買 6 日以上"]
     assert [s["id"] for s in result["stocks"]["1101"]] == ["both_buying"]

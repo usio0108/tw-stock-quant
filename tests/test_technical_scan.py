@@ -4,10 +4,9 @@ from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
 
 from backend.data import adjusted_prices_sync, market_db
-from backend.data_service.main import app
+from backend.data_service import main
 from backend.data_service.sources import adjusted
 from backend.screening import scan
 
@@ -42,7 +41,7 @@ def test_scan_lists_only_stocks_passing_every_rule_on_the_latest_day(db):
     summary = scan.scan()
     assert summary["as_of"] == "2026-12-28"
     assert summary["counts"] == {"evaluated": 4, "insufficient_data": 1, "not_current": 1, "stale_adjustment": 1}
-    result = TestClient(app).get("/screening/technical").json()
+    result = main.get_technical_scan()
     assert [row["ticker"] for row in result["passed"]][:2] == ["1102", "1101"]
     assert "1103" not in {row["ticker"] for row in result["passed"]}
     row = result["passed"][1]
@@ -62,7 +61,7 @@ def test_incomplete_update_keeps_the_previous_scan(db):
 def test_never_scanned_is_not_an_empty_result(db):
     assert scan.latest()["as_of"] is None
     db("1101")
-    assert TestClient(app).get("/screening/technical").json()["as_of"] is None
+    assert main.get_technical_scan()["as_of"] is None
 
 
 @pytest.fixture

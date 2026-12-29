@@ -2,10 +2,9 @@
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
-from fastapi.testclient import TestClient
 
 from backend.data import market_db
-from backend.data_service.main import app
+from backend.data_service import main
 from backend.screening import fundamental_scan as scan
 
 ARGS = {"quarter": "2026-09-30", "month": "2026-11-01", "year": 2025, "financial": False, "facts": {}}
@@ -101,7 +100,7 @@ def test_scan_downloads_only_the_filings_that_decide_and_keeps_them(db):
     assert len(db) == 1  # 第二次用存下的結果
     with market_db.connect() as conn:
         conn.execute("INSERT INTO technical_scan VALUES ('1102','2026-12-28','evaluated',1,95,1,1,'[]',NULL,'x')")
-    result = TestClient(app).get("/screening/fundamental").json()
+    result = main.get_fundamental_scan()
     assert result["statuses"] == {"1101": "passed", "1102": "passed"}
     assert {row["ticker"]: (row["technical"], row["f_score"]) for row in result["passed"]} == {
         "1101": (False, [7, 9]), "1102": (True, [7, 7])}
