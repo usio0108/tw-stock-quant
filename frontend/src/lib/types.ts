@@ -251,7 +251,7 @@ export interface FundamentalAnalysis {
   rules: FundamentalRule[]
   monthly_revenue?: MonthlyRevenue[]
   quality?: Record<string, { status: FundamentalStatus; source?: string; fetched_at?: string; latest_period?: string; issues?: string[]
-    // 損益表與交易所整批累計數字的自動核對
+    // 損益表、資產負債表與交易所最新一期的自動核對
     official_check?: { status: "matched" | "needs_review" | "pending_update" | "not_compared" | "not_available" | "source_error"; period?: string; as_of?: string } }>
 }
 

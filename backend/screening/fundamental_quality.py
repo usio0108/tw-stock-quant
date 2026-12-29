@@ -22,7 +22,7 @@ PERIOD_BASIS = {
 
 
 def _check_official(report: dict, official: dict | None, rows: list[dict], end: date) -> None:
-    """拿官方最新累計核對：來源落後→pending_update，金額不符→needs_review。
+    """拿官方最新一期核對：來源落後→pending_update，金額不符→needs_review。
 
     只比金額，不比 EPS：各季股數不同，單季 EPS 相加本來就不等於累計 EPS。
     """
@@ -45,21 +45,23 @@ def _check_official(report: dict, official: dict | None, rows: list[dict], end: 
         return
     if report["freshness"] == "unknown":
         report["freshness"] = "at_least_official_period"
-    quarters = [f"{period[:4]}-{day}" for day in ("03-31", "06-30", "09-30", "12-31") if f"{period[:4]}-{day}" <= period]
-    for field in ("Revenue", "IncomeAfterTaxes", "EquityAttributableToOwnersOfParent"):
+    quarters = [period]  # 資產負債表是期末餘額，不跨季相加
+    if official["basis"] == "year_to_date":
+        quarters = [f"{period[:4]}-{day}" for day in ("03-31", "06-30", "09-30", "12-31") if f"{period[:4]}-{day}" <= period]
+    for field, expected in official["amounts"].items():
         values = {row["date"]: row["value"] for row in rows if FIELD_ALIASES.get(row["type"], row["type"]) == field}
-        if official[field] is None or any(values.get(day) is None for day in quarters):
+        if expected is None or any(values.get(day) is None for day in quarters):
             continue
         observed = sum(values[day] for day in quarters)
-        matched = abs(observed - official[field]) < 1000  # 官方以千元申報
+        matched = abs(observed - expected) < 1000  # 官方以千元申報
         report["checks"].append({
             "ticker": report["ticker"], "dataset": report["dataset"], "period": period, "field": field,
-            "basis": official["basis"], "unit": "TWD", "reference_value": str(official[field]),
+            "basis": official["basis"], "unit": "TWD", "reference_value": str(expected),
             "observed_value": observed, "source_url": official["source_url"],
             "status": "matched" if matched else "needs_review"})
         if not matched:
             summary["status"] = "needs_review"
-            report["issues"].append(f"{period} {field}: 與官方累計不符")
+            report["issues"].append(f"{period} {field}: 與官方數字不符")
             report["can_screen"] = False
             if report["status"] != "pending_update":
                 report["status"] = "needs_review"

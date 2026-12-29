@@ -1,4 +1,4 @@
-"""官方損益表整批核對；不連外。"""
+"""官方損益表與資產負債表整批核對；不連外。"""
 import io
 import json
 from datetime import date
@@ -11,7 +11,11 @@ from backend.screening.fundamental_quality import assess_fundamentals
 
 QUARTERS = ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"]
 OFFICIAL = {"period": "2026-09-30", "as_of": "2026-12-28", "basis": "year_to_date", "source_url": "https://x",
-            "Revenue": 600_000, "IncomeAfterTaxes": 60_000, "EquityAttributableToOwnersOfParent": None}
+            "amounts": {"Revenue": 600_000, "IncomeAfterTaxes": 60_000, "EquityAttributableToOwnersOfParent": None}}
+
+
+def income(ticker):
+    return official_statements.latest(ticker, "income_statement")
 
 
 def raw(official=OFFICIAL, quarters=QUARTERS, net="IncomeAfterTaxes", revenue=200_000, end="2026-12-29"):
@@ -35,9 +39,9 @@ def tables(monkeypatch):
         return page
 
     monkeypatch.setattr(official_statements, "_fetch", fetch)
-    official_statements._income_table.cache_clear()
+    official_statements._table.cache_clear()
     yield pages, asked
-    official_statements._income_table.cache_clear()
+    official_statements._table.cache_clear()
 
 
 def test_reads_both_markets_with_mixed_column_names(tables):
@@ -48,14 +52,27 @@ def test_reads_both_markets_with_mixed_column_names(tables):
                                "本期稅後淨利（淨損）": "5", "淨利（淨損）歸屬於母公司業主": "4", "綜合損益總額歸屬於母公司業主": "9"}]
     pages["mopsfin_t187ap06_O_ci"] = [{"Date": "1151228", "Year": "", "Season": "", "SecuritiesCompanyCode": ""}]
     pages["mopsfin_t187ap06_O_bd"] = [{"Date": "1151228", "年度": "115", "季別": "3", "公司代號": "6015", "本期淨利（淨損）": "7"}]
-    tsmc = official_statements.latest_income("2330")
+    tsmc = income("2330")
     assert (tsmc["period"], tsmc["as_of"]) == ("2026-09-30", "2026-12-29")
-    assert (tsmc["Revenue"], tsmc["IncomeAfterTaxes"], tsmc["EquityAttributableToOwnersOfParent"]) == (1_000_000, -20_000, None)
+    assert tsmc["amounts"] == {"Revenue": 1_000_000, "IncomeAfterTaxes": -20_000, "EquityAttributableToOwnersOfParent": None}
     assert len(asked) == 1  # 一般業第一份就找到
-    fubon = official_statements.latest_income("2881")
-    assert (fubon["Revenue"], fubon["IncomeAfterTaxes"], fubon["EquityAttributableToOwnersOfParent"]) == (None, 5000, 4000)
-    assert official_statements.latest_income("6015")["IncomeAfterTaxes"] == 7000
-    assert official_statements.latest_income("0050") is None
+    fubon = income("2881")
+    assert fubon["amounts"] == {"Revenue": None, "IncomeAfterTaxes": 5000, "EquityAttributableToOwnersOfParent": 4000}
+    assert income("6015")["amounts"]["IncomeAfterTaxes"] == 7000
+    assert income("0050") is None
+
+
+def test_balance_sheet_uses_period_end_amounts_and_total_equity(tables):
+    pages, _ = tables
+    pages["t187ap07_L_ci"] = [{"出表日期": "1151229", "年度": "115", "季別": "3", "公司代號": "1101", "流動資產": "9",
+                               "非流動資產": "1", "資產總計": "10", "流動負債": "3", "歸屬於母公司業主之權益合計": "4",
+                               "權益總計": "400", "負債及權益總計": "10"}]
+    official = official_statements.latest("1101", "balance_sheet")
+    assert official["amounts"] == {"TotalAssets": 10_000, "Equity": 400_000, "CurrentAssets": 9000, "CurrentLiabilities": 3000}
+    # 兩季各 400,000：期末餘額直接比，不可相加成 800,000
+    report = assess_fundamentals({**balance_sheet(), "official_latest": official})
+    assert report["official_check"]["status"] == "matched"
+    assert [(c["field"], c["status"]) for c in report["checks"]] == [("Equity", "matched")]
 
 
 def test_matching_totals_confirm_the_period():
@@ -71,7 +88,7 @@ def balance_sheet():
 
 
 def test_amount_mismatch_blocks_rules_that_use_the_field():
-    data = {"income_statement": raw({**OFFICIAL, "IncomeAfterTaxes": 99_000}), "balance_sheet": balance_sheet()}
+    data = {"income_statement": raw({**OFFICIAL, "amounts": {"IncomeAfterTaxes": 99_000}}), "balance_sheet": balance_sheet()}
     result = evaluate_fundamental(data, industry="半導體業")
     assert result["quality"]["income_statement"]["official_check"]["status"] == "needs_review"
     rules = {r["id"]: r for r in result["rules"]}

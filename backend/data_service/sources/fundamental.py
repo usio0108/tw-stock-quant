@@ -13,7 +13,7 @@ from fastapi import HTTPException
 
 from backend.data_service.cache import ttl_cache
 from backend.data_service.sources.announcements import fetch_announcements
-from backend.data_service.sources.official_statements import latest_income
+from backend.data_service.sources.official_statements import latest as latest_official
 
 logger = logging.getLogger("data_service.candles")  # handler 由 stock.py 接上
 
@@ -85,11 +85,11 @@ def fetch_fundamentals(ticker: str, dataset: Dataset, start_date: date, end_date
     if not rows:
         raise HTTPException(404, "指定股票與期間沒有這類基本面資料")
     official = {}
-    if dataset == "income_statement":
+    if dataset in ("income_statement", "balance_sheet"):
         try:
-            official = {"official_latest": latest_income(ticker)}
+            official = {"official_latest": latest_official(ticker, dataset)}
         except Exception as error:  # 核對資料失敗不影響原始財報
-            logger.warning("%s: 官方損益表取得失敗：%s", ticker, error)
+            logger.warning("%s: 官方 %s 取得失敗：%s", ticker, dataset, error)
             official = {"official_latest": {"status": "source_error"}}
     return {
         **official,
