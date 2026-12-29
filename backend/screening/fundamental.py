@@ -103,6 +103,11 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
                 "source_error", "service_outdated", "invalid_data", "missing_data"
             ):
                 relevant.append({"table": table, "status": report["status"]})
+            # 公司公告查不到、交易所也沒能確認最新一期時，不知道這是不是最新資料
+            if (report.get("announcement_tracking", {}).get("status") == "source_error"
+                    and period == report.get("latest_period")
+                    and report.get("official_check", {}).get("status") not in ("matched", "needs_review")):
+                relevant.append({"table": table, "status": "announcement_unverified"})
             for check in report.get("checks", []):
                 if check["period"] == period and check["field"] == field and check["status"] != "matched":
                     relevant.append({"table": table, "status": "needs_review", "check": check})

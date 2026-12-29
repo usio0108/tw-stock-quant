@@ -6,10 +6,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { StatCard } from "@/components/stat-card"
 import { MockNotice } from "@/components/mock-badge"
 import type { StockChipData } from "@/lib/types"
-import { formatDate } from "@/lib/utils"
+import { changeColor, formatDate } from "@/lib/utils"
 
 function fmtSigned(n: number) {
-  const sign = n >= 0 ? "+" : ""
+  const sign = n > 0 ? "+" : ""
   return `${sign}${n.toLocaleString()}`
 }
 
@@ -61,14 +61,14 @@ export function ChipTab({ ticker }: { ticker: string }) {
           label="融資餘額"
           value={`${data.margin_balance.toLocaleString()} 張`}
           sub={fmtSigned(data.margin_balance_change)}
-          valueClassName={data.margin_balance_change >= 0 ? "text-red-400" : "text-emerald-400"}
+          valueClassName={changeColor(data.margin_balance_change)}
           hint="散戶借錢買股，餘額持續攀升代表籌碼浮動、容易追高被套"
         />
         <StatCard
           label="融券餘額"
           value={`${data.short_balance.toLocaleString()} 張`}
           sub={fmtSigned(data.short_balance_change)}
-          valueClassName={data.short_balance_change >= 0 ? "text-red-400" : "text-emerald-400"}
+          valueClassName={changeColor(data.short_balance_change)}
           hint="借股票來放空，餘額大增代表有人看空；回補時反而會推升股價"
         />
         <StatCard
@@ -93,13 +93,13 @@ export function ChipTab({ ticker }: { ticker: string }) {
             {data.institutional.map((row) => (
               <TableRow key={row.date} className="border-zinc-800 hover:bg-zinc-900">
                 <TableCell className="text-zinc-200">{formatDate(row.date)}</TableCell>
-                <TableCell className={`text-right tabular-nums ${row.foreign >= 0 ? "text-red-400" : "text-emerald-400"}`}>
+                <TableCell className={`text-right tabular-nums ${changeColor(row.foreign)}`}>
                   {fmtSigned(row.foreign)}
                 </TableCell>
-                <TableCell className={`text-right tabular-nums ${row.trust >= 0 ? "text-red-400" : "text-emerald-400"}`}>
+                <TableCell className={`text-right tabular-nums ${changeColor(row.trust)}`}>
                   {fmtSigned(row.trust)}
                 </TableCell>
-                <TableCell className={`text-right tabular-nums ${row.dealer >= 0 ? "text-red-400" : "text-emerald-400"}`}>
+                <TableCell className={`text-right tabular-nums ${changeColor(row.dealer)}`}>
                   {fmtSigned(row.dealer)}
                 </TableCell>
               </TableRow>

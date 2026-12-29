@@ -5,7 +5,8 @@ import Link from "next/link"
 import { Star, X } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useWatchlist, removeFromWatchlist } from "@/lib/watchlist"
-import { formatTimeShort } from "@/lib/utils"
+import { formatChange, formatTimeShort } from "@/lib/utils"
+import { NEUTRAL } from "@/lib/chart-colors"
 import type { StockData, IntradaySeries } from "@/lib/types"
 
 interface WatchRow {
@@ -13,12 +14,7 @@ interface WatchRow {
   intraday: IntradaySeries | null
 }
 
-function fmtChange(change: number, pct: number) {
-  const sign = change >= 0 ? "+" : ""
-  return `${sign}${change.toFixed(2)} (${sign}${pct.toFixed(2)}%)`
-}
-
-// 迷你走勢圖：虛線＝平盤參考（昨收），實線顏色跟隨紅漲綠跌
+// 迷你走勢圖：虛線＝平盤參考（昨收），實線紅漲、綠跌、平盤灰
 function Sparkline({ points, refValue }: { points: number[]; refValue: number }) {
   const width = 88
   const height = 32
@@ -28,12 +24,13 @@ function Sparkline({ points, refValue }: { points: number[]; refValue: number })
   const all = [...points, refValue]
   const min = Math.min(...all)
   const max = Math.max(...all)
-  const range = max - min || 1
+  const range = max - min
   const stepX = width / (points.length - 1)
-  const y = (v: number) => height - ((v - min) / range) * height
+  // 全程平盤時畫在正中間
+  const y = (v: number) => range ? height - ((v - min) / range) * height : height / 2
   const path = points.map((p, i) => `${i === 0 ? "M" : "L"} ${(i * stepX).toFixed(1)} ${y(p).toFixed(1)}`).join(" ")
-  const isUp = points[points.length - 1] >= refValue
-  const color = isUp ? "#f87171" : "#34d399" // text-red-400 / text-emerald-400，跟全站紅漲綠跌一致
+  const last = points[points.length - 1]
+  const color = last > refValue ? "#f87171" : last < refValue ? "#34d399" : NEUTRAL // 同 text-red-400／text-emerald-400
   const refY = y(refValue).toFixed(1)
   return (
     <svg width={width} height={height} className="shrink-0" aria-hidden="true">
@@ -48,6 +45,7 @@ export function WatchlistView() {
   const [saveError, setSaveError] = useState(false)
   const [rows, setRows] = useState<Record<string, WatchRow>>({})
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState<string[]>([])
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
   const abortRef = useRef<AbortController | null>(null)
@@ -72,13 +70,21 @@ export function WatchlistView() {
           ])
           const stock = stockRes.ok ? ((await stockRes.json()) as StockData) : null
           const intraday = intradayRes.ok ? ((await intradayRes.json()) as IntradaySeries) : null
-          return [ticker, { stock, intraday }] as const
+          const stale = !stockRes.ok && (await stockRes.json().catch(() => ({}))).stale_adjust === true
+          return [ticker, { stock, intraday, stale }] as const
         })
       )
-      setRows(Object.fromEntries(results))
-      setLastUpdated(new Date())
+      // 背景更新失敗的項目保留舊值；還原價失效（503）時舊價格不能再看
+      setRows((old) => Object.fromEntries(results.map(([ticker, row]) => [ticker, {
+        stock: row.stock ?? (row.stale ? null : old[ticker]?.stock ?? null),
+        intraday: row.intraday ?? old[ticker]?.intraday ?? null,
+      }])))
+      const failed = results.filter(([, row]) => !row.stock || !row.intraday).map(([ticker]) => ticker)
+      setFailed(failed)
+      if (!failed.length) setLastUpdated(new Date())
     } catch (e: unknown) {
       if (e instanceof Error && e.name === "AbortError") return
+      setFailed(list)
     } finally {
       if (!silent) setLoading(false)
     }
@@ -120,6 +126,11 @@ export function WatchlistView() {
       {Object.values(rows).some((r) => r.stock?.source_status === "cache_only") && (
         <p role="status" className="text-xs text-amber-400">部分股票行情來源暫無回應，價格是本機庫存的最後一筆，不是最新行情。</p>
       )}
+      {failed.length > 0 && (
+        <p role="status" className="text-xs text-amber-400">
+          {failed.join("、")} 這次更新失敗，顯示的是上次成功的資料{lastUpdated && `（全部成功的時間：${formatTimeShort(lastUpdated.toISOString())}）`}。
+        </p>
+      )}
       {saveError && <p role="alert" className="text-sm text-amber-400">無法儲存自選股，請檢查瀏覽器儲存空間或權限。</p>}
       {tickers.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center border border-dashed border-zinc-800 rounded-lg">
@@ -137,7 +148,6 @@ export function WatchlistView() {
           {tickers.map((ticker) => {
             const row = rows[ticker]
             const latest = row?.stock?.latest
-            const isUp = (latest?.change ?? 0) >= 0
             const points = row?.intraday?.points.map((p) => p.price) ?? []
             const refValue = row?.intraday?.prev_close
 
@@ -187,10 +197,10 @@ export function WatchlistView() {
                         </p>
                         <span
                           className={`inline-block mt-1 px-1.5 py-0.5 rounded text-xs font-medium tabular-nums text-white ${
-                            isUp ? "bg-red-500" : "bg-emerald-500"
+                            !latest.change ? "bg-zinc-600" : latest.change > 0 ? "bg-red-500" : "bg-emerald-500"
                           }`}
                         >
-                          {fmtChange(latest.change, latest.change_pct)}
+                          {formatChange(latest.change, latest.change_pct)}
                         </span>
                       </>
                     ) : (

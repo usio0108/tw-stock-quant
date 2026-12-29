@@ -1,8 +1,10 @@
 import numpy as np
 import pandas as pd
+import pytest
 import talib
 
 from backend.indicators.momentum import kd, rsi
+from backend.indicators.trend import crossover
 
 
 def test_rsi_matches_talib_exactly(ohlcv):
@@ -40,11 +42,12 @@ def test_kd_stays_in_range(ohlcv):
     assert d.dropna().between(0, 100).all()
 
 
-def test_kd_flat_market_is_neutral():
-    # 連續一價鎖死（漲停/跌停）區間高＝低，RSV 無定義，慣例當 50
-    flat = pd.Series([100.0] * 12)
-    k, d = kd(flat, flat, flat)
-    assert (k.dropna() == 50.0).all()
+def test_kd_is_missing_while_price_is_locked_and_resumes_from_the_last_value():
+    price = pd.Series([110.0] * 9 + [100.0] * 9 + [101.0])  # 第 18 根起，近 9 根完全沒波動
+    k, d = kd(price, price, price)
+    assert k.iloc[:9].isna().all() and pd.isna(k.iloc[17]) and pd.isna(d.iloc[17])
+    assert k.iloc[18] == pytest.approx(k.iloc[16] * 2 / 3 + 100 / 3)  # 接著前次有效值算
+    assert crossover(k, d) is None  # 相鄰兩根有一根無效，不算交叉
 
 
 def test_kd_matches_seeded_rma_reference(ohlcv):

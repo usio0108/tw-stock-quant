@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TickerSearch } from "@/components/ticker-search"
+import { changeColor } from "@/lib/utils"
 import type { MarketRankings, RankedItem } from "@/lib/types"
 
 function RankRow({ item }: { item: RankedItem }) {
-  const isUp = item.value >= 0
   return (
     <Link
       href={`/stock/${item.ticker}`}
@@ -18,8 +18,8 @@ function RankRow({ item }: { item: RankedItem }) {
         <span className="text-muted-foreground mr-1.5">{item.ticker}</span>
         {item.name}
       </span>
-      <span className={`text-sm font-medium tabular-nums shrink-0 ${isUp ? "text-red-400" : "text-emerald-400"}`}>
-        {isUp ? "+" : ""}
+      <span className={`text-sm font-medium tabular-nums shrink-0 ${changeColor(item.value)}`}>
+        {item.value > 0 ? "+" : ""}
         {item.value.toLocaleString()}
         {item.unit}
       </span>

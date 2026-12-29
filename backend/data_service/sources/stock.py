@@ -4,7 +4,7 @@
 """
 import logging
 import math
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 import yfinance as yf
@@ -25,6 +25,8 @@ if not logger.handlers:  # uvicorn 不會幫 app logger 接 handler，自己接�
 # 日/週/月 K 走 Fugle 還原日 K（sources/adjusted.py）；分鐘 K 走 sources/minute.py，不落地
 DAILY_INTERVALS = {"1d", "1wk", "1mo"}
 
+# 顯示起點之前多給的日曆天數。EMA26、RSI、ATR 要約 220 根以上，算出來的值才不受起點影響；月 K 給全部歷史
+_WARMUP_DAYS = {"1d": 330, "1wk": 1750, "5m": 0, "15m": 15, "30m": 45, "60m": 75}
 _PERIOD_MONTHS = {"1mo": 1, "3mo": 3, "6mo": 6, "1y": 12, "2y": 24, "5y": 60, "10y": 120}
 # 台股慣例：紅漲綠跌（跟美股的 green-up / red-down 相反）
 STOCK_UP = "#EF5350"  # 漲：紅
@@ -48,7 +50,7 @@ def _limits(ticker: str) -> dict:
         return {"limit_up": None, "limit_down": None, "no_price_limit": False, "limit_date": None}
 
 
-def _render(rows: list[dict], limits: dict, stale_adjust: bool = False,
+def _render(rows: list[dict], limits: dict, quote: dict | None, display_from: str | int, stale_adjust: bool = False,
             source_status: str = "fresh") -> dict:
     """row dicts → API 回傳 JSON。四捨五入到 2 位在這裡做（與舊行為一致）。
 
@@ -57,6 +59,8 @@ def _render(rows: list[dict], limits: dict, stale_adjust: bool = False,
 
     source_status="cache_only" 代表這次沒拿到最新資料，回應只有 SQLite 庫存：價格可能
     停在上次成功抓取的那天，呼叫端不能把「取得回應的時間」當成資料更新時間。
+
+    display_from 是所選區間的第一根；更早的只供計算指標。quote 是當日成交價與參考價，和 K 線週期無關。
     """
     candles = [
         {
@@ -80,6 +84,9 @@ def _render(rows: list[dict], limits: dict, stale_adjust: bool = False,
         "candles": candles,
         "volume": volume,
         **limits,
+        "quote": quote and {"date": quote["date"], "price": quote["bar"] and quote["bar"]["close"],
+                            "reference": quote["reference"]},
+        "display_from": display_from,
         "stale_adjust": stale_adjust,
         "source_status": source_status,
     }
@@ -109,40 +116,51 @@ def _serve_start(cutoff: pd.Timestamp, interval: str) -> str:
     return cutoff.strftime("%Y-%m-%d")
 
 
-def _fetch_candles_daily(ticker: str, period: str, interval: str) -> dict:
+def _fetch_candles_daily(ticker: str, period: str, interval: str, warmup: bool) -> dict:
     """日/週/月 K：還原日 K（庫存＋增量）＋今日報價，再聚合成顯示週期。"""
     symbol = yahoo_symbol(ticker)  # 查無代碼在此擋下，不拿去打 Fugle
     cutoff = _period_cutoff(period)
     start = _serve_start(cutoff, interval) if cutoff is not None else None
-    rows, stale_adjust, source_status = adjusted.load(ticker, date.fromisoformat(start) if start else None)
+    first = date.fromisoformat(start) if start else None
+    early = first and (first - timedelta(days=_WARMUP_DAYS[interval]) if interval in _WARMUP_DAYS else adjusted.HISTORY_START)
+    try:
+        rows, stale_adjust, source_status = adjusted.load(ticker, early if warmup else first)
+    except adjusted.SourceError as error:
+        if not warmup:
+            raise
+        logger.warning("%s: 取不到更早的歷史，指標只用現有資料計算：%s", ticker, error)
+        rows, stale_adjust, source_status = adjusted.load(ticker, first)
     quote = _quote(ticker) if rows else None
     if rows and not stale_adjust:  # 舊基準庫存不可接上今日的新基準價
         rows, today_status = adjusted.with_today(rows, quote)
         if today_status == "cache_only":
             source_status = today_status
-    if start is not None:
+    if start is not None and not warmup:
         rows = [r for r in rows if r["time"] >= start]
-    if not rows:
+    bars = adjusted.aggregate(rows, interval)
+    display_from = next((r["time"] for r in bars if r["time"] >= (start or "")), None)
+    if display_from is None:
         return {"error": f"No data found for {symbol}"}
-    return _render(adjusted.aggregate(rows, interval), _limits(ticker), stale_adjust, source_status)
+    return _render(bars, _limits(ticker), quote, display_from, stale_adjust, source_status)
 
 
 @ttl_cache(seconds=60)
-def fetch_candles(ticker: str, period: str, interval: str) -> dict:
-    """raw OHLCV + 成交量 + 漲跌停價，不含任何技術指標。
+def fetch_candles(ticker: str, period: str, interval: str, warmup: bool = False) -> dict:
+    """raw OHLCV + 成交量 + 漲跌停價，不含任何技術指標。warmup=True 時多回顯示起點之前的 K 棒，供計算指標。
     日/週/月 K 走 Fugle＋market.db；分鐘 K 走 Fugle 且未還原，不落地。"""
     if interval in DAILY_INTERVALS:
-        return _fetch_candles_daily(ticker, period, interval)
+        return _fetch_candles_daily(ticker, period, interval, warmup)
     if interval not in minute.TIMEFRAMES:
         return {"error": f"不支援的週期：{interval}"}
 
     symbol = yahoo_symbol(ticker)  # 查無代碼在此擋下，不拿去打 Fugle
     days = int(period[:-1]) if period.endswith("d") and period[:-1].isdigit() else None
     cutoff = _period_cutoff(period)
-    rows, source_status = minute.load(ticker, interval, cutoff.date() if cutoff is not None else None, days)
+    rows, source_status, display_from = minute.load(ticker, interval, cutoff.date() if cutoff is not None else None, days,
+                                                    _WARMUP_DAYS[interval] if warmup else None)
     if not rows:
         return {"error": f"No data found for {symbol}"}
-    return _render(rows, _limits(ticker), source_status=source_status)
+    return _render(rows, _limits(ticker), _quote(ticker), display_from, source_status=source_status)
 
 
 adjusted.on_basis_change = fetch_candles.cache_clear  # 其他週期的快取不可繼續回舊基準

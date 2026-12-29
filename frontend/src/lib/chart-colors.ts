@@ -12,6 +12,8 @@
 export const STOCK_UP = "#EF5350" // 漲：紅
 export const STOCK_DOWN = "#26A69A" // 跌：綠
 
+export const NEUTRAL = "#a1a1aa" // 平盤或沒有比較基準：灰
+
 // 短週期均線＝amber、長週期均線＝blue；主圖 SMA20/60 與成交量 MA5/10 共用同一套配色慣例
 export const MA_SHORT = "#F59E0B"
 export const MA_LONG = "#3B82F6"

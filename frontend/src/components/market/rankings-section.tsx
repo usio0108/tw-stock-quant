@@ -6,6 +6,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { MockBadge } from "@/components/mock-badge"
 import type { MarketRankings, RankedItem } from "@/lib/types"
+import { changeColor } from "@/lib/utils"
 
 function RankTable({ items, positiveIsUp }: { items: RankedItem[]; positiveIsUp: boolean }) {
   return (
@@ -20,10 +21,10 @@ function RankTable({ items, positiveIsUp }: { items: RankedItem[]; positiveIsUp:
             </TableCell>
             <TableCell
               className={`text-right tabular-nums ${
-                !positiveIsUp ? "text-zinc-200" : item.value >= 0 ? "text-red-400" : "text-emerald-400"
+                !positiveIsUp ? "text-zinc-200" : changeColor(item.value)
               }`}
             >
-              {positiveIsUp && item.value >= 0 ? "+" : ""}
+              {positiveIsUp && item.value > 0 ? "+" : ""}
               {item.value.toLocaleString()}
               {item.unit}
             </TableCell>

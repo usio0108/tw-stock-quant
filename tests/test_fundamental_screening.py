@@ -260,3 +260,25 @@ def test_f_score_uses_annual_report_debt_only_without_a_manual_record():
             row["stock_id"] = "2409"
     current = evaluate_fundamental(data, industry="光電業")["rules"][3]["value"]["inputs"]["current"]
     assert current["long_term_debt"] == 83_830_295_000 and "long_term_debt_source" not in current
+
+
+@pytest.mark.parametrize(("official", "status"), [(None, "announcement_unverified"), ("matched", "calculated_unverified")])
+def test_failed_announcement_lookup_blocks_only_unconfirmed_latest_periods(official, status):
+    data = sample()
+    raw = data["income_statement"]
+    raw["ticker"] = "2409"
+    for table in data.values():
+        table["ticker"] = "2409"
+        for row in table["records"]:
+            row["stock_id"] = "2409"
+    raw["announcement_tracking"] = {"status": "source_error", "records": []}
+    if official:
+        rows = [r for r in raw["records"] if r["type"] == "Revenue"]
+        latest = max(r["date"] for r in rows)
+        year = [r["value"] for r in rows if r["date"][:4] == latest[:4]]
+        raw["official_latest"] = {"period": latest, "as_of": latest, "basis": "year_to_date", "source_url": "https://x",
+                                  "amounts": {"Revenue": sum(year)}}
+    rules = {rule["id"]: rule for rule in evaluate_fundamental(data, industry="光電業")["rules"]}
+    eps = rules["eps_positive_four_quarters"]
+    assert eps["status"] == status and eps["value"] is not None  # 數值保留，只是不判定
+    assert rules["revenue_yoy_three_months"]["status"] == "calculated_unverified"

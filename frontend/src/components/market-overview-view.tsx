@@ -13,7 +13,7 @@ import { RankingsSection } from "@/components/market/rankings-section"
 import { MarketNewsSection } from "@/components/market/news-section"
 import { MockBadge } from "@/components/mock-badge"
 import type { BusinessCycleLight, IndexQuote, MarketIndicesData, MarketOverviewData } from "@/lib/types"
-import { formatDateTime, formatTimeShort } from "@/lib/utils"
+import { changeColor, formatDateTime, formatTimeShort } from "@/lib/utils"
 
 // 國發會官方景氣對策信號燈的 5 色分級，跟頁面其他地方的「紅漲綠跌」是不同的顏色系統
 // （紅燈＝過熱，不等於「漲」；綠燈＝穩定，不等於「跌」），所以用色點而不是文字顏色，
@@ -27,7 +27,7 @@ const LIGHT_DOT: Record<BusinessCycleLight, string> = {
 }
 
 function fmtChange(change: number, suffix = "") {
-  const sign = change >= 0 ? "+" : ""
+  const sign = change > 0 ? "+" : ""
   return `${sign}${change}${suffix}`
 }
 
@@ -49,26 +49,27 @@ export function MarketOverviewView() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string[]>([])
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
 
   const fetchData = useCallback(async (silent = false) => {
     setRefreshKey((key) => key + 1)
     if (!silent) setLoading(true)
-    try {
-      const [overviewRes, indicesRes] = await Promise.all([
-        fetch("/api/market"),
-        fetch("/api/market/indices"),
-      ])
-      const [overviewJson, indicesJson] = await Promise.all([overviewRes.json(), indicesRes.json()])
-      if (!overviewRes.ok) throw new Error(overviewJson.error ?? "Unknown error")
-      if (!indicesRes.ok) throw new Error(indicesJson.error ?? "Unknown error")
-      setData(overviewJson)
-      setIndices(indicesJson)
-      setError(null)
-    } catch (e: unknown) {
-      if (!silent) setError(e instanceof Error ? e.message : "Failed to load data")
-    } finally {
-      if (!silent) setLoading(false)
+    // 兩個來源分開：一邊失敗時，那一邊保留舊值，另一邊照常更新
+    const load = async <T,>(url: string, apply: (json: T) => void) => {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      apply(await res.json())
     }
+    const results = await Promise.allSettled([
+      load<MarketOverviewData>("/api/market", setData),
+      load<MarketIndicesData>("/api/market/indices", setIndices),
+    ])
+    const names = ["市場總覽", "指數"].filter((_, i) => results[i].status === "rejected")
+    setFailed(names)
+    if (!names.length) setUpdatedAt(new Date())
+    if (!silent || !names.length) setError(names.length ? names.join("、") : null)
+    if (!silent) setLoading(false)
   }, [])
 
   useEffect(() => {
@@ -116,7 +117,13 @@ export function MarketOverviewView() {
         </Button>
       </div>
 
-      {error ? (
+      {failed.length > 0 && data && indices && (
+        <p role="status" className="text-xs text-amber-400">
+          {failed.join("、")}更新失敗，顯示的是上次成功的資料{updatedAt && `（${formatTimeShort(updatedAt.toISOString())}）`}。
+        </p>
+      )}
+
+      {error && !(data && indices) ? (
         <div className="flex flex-col items-center justify-center gap-3 py-24 text-center px-6">
           <p className="text-sm text-zinc-200">暫時無法載入市場資料</p>
           <p className="text-xs text-muted-foreground">資料服務可能未啟動，可以按上方「重新整理」再試一次</p>
@@ -141,7 +148,7 @@ export function MarketOverviewView() {
                   : "暫時取不到資料"
               }
               valueClassName={
-                indices.taiex ? (indices.taiex.change >= 0 ? "text-red-400" : "text-emerald-400") : "text-zinc-500"
+                indices.taiex ? changeColor(indices.taiex.change) : "text-zinc-500"
               }
               hint={`台股大盤的整體溫度計，反映上市公司平均表現${quoteTime(indices.taiex)}`}
             />
@@ -154,7 +161,7 @@ export function MarketOverviewView() {
                   : "暫時取不到資料"
               }
               valueClassName={
-                indices.otc ? (indices.otc.change >= 0 ? "text-red-400" : "text-emerald-400") : "text-zinc-500"
+                indices.otc ? changeColor(indices.otc.change) : "text-zinc-500"
               }
               hint={`上櫃公司的大盤指數，公司規模通常較小、波動較大${quoteTime(indices.otc)}`}
             />
@@ -170,7 +177,7 @@ export function MarketOverviewView() {
               label="USD/TWD"
               value={data.usdtwd.value.toFixed(2)}
               sub={fmtChange(data.usdtwd.change)}
-              valueClassName={data.usdtwd.change >= 0 ? "text-red-400" : "text-emerald-400"}
+              valueClassName={changeColor(data.usdtwd.change)}
               mock
               mockReason="yfinance USDTWD=X 可取得，尚未接上"
               hint="台幣貶值（數字變大）時，外資較容易撤出台股"
@@ -179,7 +186,7 @@ export function MarketOverviewView() {
               label="美債 10Y"
               value={`${data.us10y.value.toFixed(2)}%`}
               sub={fmtChange(data.us10y.change)}
-              valueClassName={data.us10y.change >= 0 ? "text-red-400" : "text-emerald-400"}
+              valueClassName={changeColor(data.us10y.change)}
               mock
               mockReason="yfinance ^TNX 可取得，尚未接上"
               hint="殖利率快速走升，會壓抑高本益比成長股的估值"
@@ -205,19 +212,19 @@ export function MarketOverviewView() {
               <StatCard
                 label="外資"
                 value={`${fmtChange(data.institutional.foreign)} 億`}
-                valueClassName={data.institutional.foreign >= 0 ? "text-red-400" : "text-emerald-400"}
+                valueClassName={changeColor(data.institutional.foreign)}
                 hint="外國大資金今天在買，是好訊號；外資是三大法人中影響力最大的"
               />
               <StatCard
                 label="投信"
                 value={`${fmtChange(data.institutional.trust)} 億`}
-                valueClassName={data.institutional.trust >= 0 ? "text-red-400" : "text-emerald-400"}
+                valueClassName={changeColor(data.institutional.trust)}
                 hint="本土基金在買，月底作帳行情前常見投信買超"
               />
               <StatCard
                 label="自營商"
                 value={`${fmtChange(data.institutional.dealer)} 億`}
-                valueClassName={data.institutional.dealer >= 0 ? "text-red-400" : "text-emerald-400"}
+                valueClassName={changeColor(data.institutional.dealer)}
                 hint="券商自有資金的部位，波動較大、參考性較低"
               />
             </>

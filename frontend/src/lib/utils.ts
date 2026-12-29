@@ -41,6 +41,17 @@ export function formatWallClockEpoch(epochSec: number): string {
   })
 }
 
+// 漲跌文字色：漲紅、跌綠、平盤或沒有資料用灰
+export function changeColor(value: number | null | undefined): string {
+  return !value ? "text-zinc-400" : value > 0 ? "text-red-400" : "text-emerald-400"
+}
+
+export function formatChange(change: number | null | undefined, pct: number | null | undefined): string {
+  if (change == null || pct == null) return "漲跌無資料"
+  const sign = change > 0 ? "+" : ""
+  return `${sign}${change.toFixed(2)} (${sign}${pct.toFixed(2)}%)`
+}
+
 // 純日期／月份字串（已經是 "2026-06-26"／"2026-06" 這種零填充格式），統一分隔符號成 "/"
 export function formatDate(dateStr: string): string {
   return dateStr.replaceAll("-", "/")

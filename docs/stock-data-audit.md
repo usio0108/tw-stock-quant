@@ -19,16 +19,6 @@
 | 項目 | 實測範例 | 現行程式 | 結果與限制 |
 |---|---|---|---|
 | 還原日 K 缺日核對（C01 剩餘部分） | 首次載入若來源中間漏一天，目前看不出來。 | [adjusted.py](../backend/data_service/sources/adjusted.py) 只在除權息重抓時核對已存日期是否齊全。 | 建議用 `daily_prices_raw` 有收盤價的日期核對 `daily_prices_adjusted`，缺漏時定向回補。需先完成 server 歷史回補。 |
-| 現價與漲跌幅（C04） | 離線模擬末價同為 105 元。前一根日、5 分、週、月 K 收盤分別為 100、106、95、110 元，API 回傳 +5.00%、−0.94%、+10.53%、−4.55%。 | [get_stock_data.py](../backend/api/get_stock_data.py#L91) 用最後一根收盤作現價，減同週期前一根收盤得漲跌額，再除以前一根收盤乘 100 得漲跌幅，輸出取小數兩位。 | 個股標題與速查隨圖表週期改變，自選股固定用日 K。只有一根時漲跌額與百分比均為 0；前值 0、末價 105 時顯示 +105 元、0%。兩者均無有效百分比基準，見 R03。 |
-| SMA／EMA（C05） | 離線模擬同一檔日 K，短區間為 19 根 110 元加最後一根 111 元，長區間在前面加 100 根 100 元。兩者末根 SMA20 均為 110.05，EMA26 分別為 110.0741、107.9286。 | [trend.py](../backend/indicators/trend.py#L6) 的 SMA20／60 取最近 20／60 根收盤均價，未滿窗留空。EMA 以首根收盤為初值，每根以 2/(n+1) 加權新值。[個股 API](../backend/api/get_stock_data.py#L89) 只用所選期間計算，SMA 供圖表及速查，EMA 供 MACD。 | 已重現只改顯示期間就改變末根 MACD 線位置。短區間柱值 +0.0638，長區間 −0.2550。已決定採 B 方案（尚未實作）：同股、同週期以本地完整可用歷史計算，每根只用當時及之前的資料，最後才裁切顯示範圍。圖表、選股及回測共用計算基準。 |
-| MACD（C06） | 離線輸入 80 根收盤價皆為 100 的日 K，兩線皆為 0，舊 API 欄位卻回 dead。另測前 75 根為 100、末 5 根依序 101 至 105，末兩根柱值皆正（0.4033、0.5201），末根沒有新交叉，仍回 golden。 | [trend.py](../backend/indicators/trend.py#L14) 用 EMA12 減 EMA26 得 DIF，訊號線為 DIF 的 EMA9，柱值為兩線差，不乘 2。歷史起點沿用 C05 決議。[技術篩選](../backend/screening/technical.py#L67) 比較前後兩根判斷金叉。 | [個股 API](../backend/api/get_stock_data.py#L128) 的 latest.macd_crossover 只分上方與其餘情況。[個股頁](../frontend/src/components/stock-analysis-view.tsx#L379) 已用序列區分上方、下方與重合。已決定拆成位置（上方／下方／重合）與交叉事件（金叉／死叉／無交叉）兩欄，事件比較前後兩根。舊欄位僅供相容，尚未實作。 |
-| RSI14（C07） | 離線測試 15 根收盤連漲、連跌、交替等幅漲跌，末根 RSI 分別為 100、0、50。只有 14 根或連續 80 根平盤時，序列無值，但 latest.rsi 同樣回傳 50。 | [momentum.py](../backend/indicators/momentum.py#L6) 用前 14 次漲跌分別計算平均漲幅與跌幅，至少需 15 根。之後採 Wilder 平滑，前值權重 13/14，本次 1/14。兩個平均都為零時比值無定義。 | [個股頁](../frontend/src/components/stock-analysis-view.tsx#L373) 依序列顯示「—」，[技術篩選](../backend/screening/technical.py#L62) 檢查指標有效性。[API 摘要](../backend/api/get_stock_data.py#L97) 缺值填 50，無法區分缺值與實際中性。已決定所有技術指標無有效數值時 API 回傳 null，前端顯示「—」，不以缺值判斷選股或回測訊號，保留實算的 50。尚未實作。 |
-| KD（9,3,3）（C08） | 模擬前 70 根高低收皆 110 元，後 9 根皆 100 元。第 8 根平盤 K=1.95、D=7.15，第 9 根 K=17.97、D=10.76，價格未變卻出現金叉。 | [momentum.py](../backend/indicators/momentum.py#L33) 前 8 根無值。RSV 為收盤價在近 9 根高低區間的百分比位置。K、D 初值 50，各保留前值的 2/3，再依序加入 RSV、當根 K 的 1/3。 | 區間最高等於最低時，現行程式把無法計算的 RSV 填 50，足以觸發[技術篩選的 KD 子條件](../backend/screening/technical.py#L68)。依 C07 決議該根應顯示缺值，不觸發訊號。已決定（尚未實作）保留前次有效的平滑值，恢復後只比較相鄰且均有效的兩根。 |
-| ATR14（C09） | 模擬前 14 根收盤 100 元，接著兩根 105 元，每根高低價為收盤加減 1 元。跳空當根真實波幅為 6 元，第 15、16 根 ATR 分別為 2.2857、2.2653 元。 | [volatility.py](../backend/indicators/volatility.py#L6) 取當根高低差、最高價與前收差的絕對值、最低價與前收差的絕對值三者最大值。第 2 至 15 根平均為初值，之後用（前值 × 13 ＋ 當根真實波幅）÷ 14。 | 與手算及既有 TA-Lib 對照測試相符。前 14 根無值，依 C07 保留缺值。副圖及速查顯示價格單位，未用於計算進場或停損價。 |
-| 均量與量比（C10） | 前 9 根成交量皆 1,000，末根 1,496，5／10 根均量為 1,099.2／1,049.6，量比 1.496。末根改為 696 時量比 0.696。 | [volume.py](../backend/indicators/volume.py#L6) 均量含當根，量比為當根量除以前 5 根均量。[API](../backend/api/get_stock_data.py#L129) 先取兩位小數，[速查](../frontend/src/lib/indicator-summary.ts#L72) 再判斷 ≥1.5 或 <0.7。[技術篩選](../backend/screening/technical.py#L126) 使用原值 >1.5。 | 速查會將 1.496 判為放量，0.696 則漏掉縮量。已決定所有指標的計算及條件判斷使用原始精度，僅顯示時四捨五入（尚未實作）。現行量比短資料退回全段均量，前五根均量為零則填 1。依 C07 決議兩者應回 null；基準有效且當根零量時保留 0。 |
-| K 線型態（C11） | 測試前一根開 100 收 95，下一根開 94 收 101，辨識為多頭吞噬。再加入 5 根平盤後，該型態移出顯示範圍。 | [pattern.py](../backend/indicators/pattern.py#L21) 用 TA-Lib 預設參數辨識晨星、黃昏星、錘子線、上吊線與多空吞噬，依旗號正負判方向，按時間排序。 | 側欄顯示最近 5 根。[技術選股](../backend/screening/technical.py#L75) 只看當根，有任一偏多型態加 5 分，不抵銷必要條件。型態旗號不代表勝率。 |
-| 分時、指數與五檔呈現（C12） | 自選股迷你圖以 100 為參考，測試 99→100、101→100、100→100，三者皆為紅色。全程平盤時線條落在 32 像素高畫布的下緣（y=32）。 | [自選股](../frontend/src/components/watchlist-view.tsx#L22) 依全段價格及參考價縮放。[分時圖](../frontend/src/components/charts/intraday-chart.tsx#L36) 與迷你圖都把末價等於參考價歸為上漲。[五檔](../frontend/src/components/stock/order-book.tsx#L40) 條寬為各檔量除以買賣兩側最大量（分母至少 1），換算百分比取整。 | 已決定全站漲紅、跌綠、平盤灰，全程平盤時迷你圖水平線置中（尚未實作）。五檔買賣方向色不變，量的單位是張。K 線高低箭頭以整段資料計算，未隨縮放視窗改變。 |
-| 速查判讀（C13） | 前端函式離線測試 4 組。RSI 為 30、70 時中性，29.9、70.1 時提示。量比 0.69、1.5 有提示，0.7、1.49 無提示。 | [indicator-summary.ts](../frontend/src/lib/indicator-summary.ts#L9) 只取和末根同時間的有限指標值。比較收盤與 SMA20、MACD 兩線位置，顯示最近 5 根型態。 | 舊時間的 SMA60 和無效 ATR 均回 null，MACD 兩線相等顯示中性。量比速查 ≥1.5、技術篩選 >1.5，用途不同。精度沿用 C10 決議。 |
 
 ## 技術選股與基本面查核
 
@@ -38,7 +28,7 @@
 |---|---|---|
 | 趨勢 | `Ct>SMA20t>SMA60t`（94） | 通過30分，必須通過 |
 | MACD | `DIFt>0` **或** `DIF前<=signal前 且 DIFt>signalt`（67、101） | 通過25分，必須通過 |
-| 動能 | `40<=RSI<=70` **或** `K前<=D前 且 Kt>Dt 且 Kt<80`（68、112） | 通過25分，必須通過。[前置檢查](../backend/screening/technical.py#L62) 要求兩組指標皆有效。實測 RSI 缺值而 KD 金叉且 K=22.22，或模擬 RSI=55 而 KD 缺值，皆回 insufficient_data。已決定（尚未實作）：任一有效條件成立即得 25 分。兩項皆有效且皆不成立才判未通過。其餘情況為資料不足。 |
+| 動能 | `40<=RSI<=70` **或** `K前<=D前 且 Kt>Dt 且 Kt<80` | 通過25分，必須通過。任一組有效且成立就通過；都不成立時兩組須皆有效才判未通過，否則為資料不足 |
 | 量能 | `Vt/前5根均量>1.5`（124） | 通過15分，必須通過 |
 | 當根型態 | 當根存在任一 bullish 型態（74、131） | 加5分，可不通過；不補足前四規則 |
 | 合計 | score=五項得分相加；passed=前四項全真（138） | 僅 CLI／Python；**沒有接到 `/api/screening` 示範總分**，非勝率 |
@@ -53,7 +43,7 @@
 | F06 官方普通股變動 | [official.py](../backend/data_service/sources/official.py) `_ordinary_equity` | 依變動原因判斷：增資、轉換、員工配股為正→true；明細加總等於期末減期初，且只有股票股利、減資、註銷庫藏股或沒有變動→false；其他→null | F-score 的 no_equity_issued，人工核對優先 | 需完整普通股維度；「其他」列要看公司附註 |
 | F07 FinMind／官方比對 | [audit_financials.py:18](../backend/api/audit_financials.py#L18) | LongtermBorrowings↔noncurrent_borrowings、BondsPayable↔noncurrent_bonds；同股票／期末恰一筆且 `==` 才 matched；未比租賃 | 逐公司 JSONL、`.exceptions.json`；預設間隔6秒，429/503／路由過時停止並列remaining | 精確等值不接受精度差；只兩個科目，不是完整長債／整份財報認證；輸出用w會覆蓋同名檔，執行前須選好路徑 |
 | F08 人工精度比對 | S20；[fundamental_quality.py:146](../backend/screening/fundamental_quality.py#L146) | round_half_up(來源值/precision) 與 reference_value/precision 等值；缺／重複／不符→問題 | quality.checks→依賴科目阻擋 | reference_value 須對齊precision；沒有自動審核新增人工參考的basis/unit，不能只核數字 |
-| F09 新鮮度與阻擋 | [fundamental_quality.py:113](../backend/screening/fundamental_quality.py#L113)、[screening/fundamental.py:86](../backend/screening/fundamental.py#L86) | 只用 published_on<=查詢end的人工／自動公告；latest_period<公告period→pending_update；rule依 table/period/field 掛品質問題、清 condition_met | 品質CLI、基本面warning／verdict | at_least_announced/reviewed_period不是全市場最新保證；模擬 2409 的損益公告查詢失敗，EPS、ROE 仍符合門檻；另測月營收公告失敗，YoY 仍符合門檻（見 R04）。已決定保留數值，暫停依賴失敗公告的評分，其他條件照常計算（尚未實作）；歷史修訂與公告可得時間未完整保存 |
+| F09 新鮮度與阻擋 | [fundamental_quality.py:113](../backend/screening/fundamental_quality.py#L113)、[screening/fundamental.py:86](../backend/screening/fundamental.py#L86) | 只用 published_on<=查詢end的人工／自動公告；latest_period<公告period→pending_update；rule依 table/period/field 掛品質問題、清 condition_met | 品質CLI、基本面warning／verdict | at_least_announced/reviewed_period不是全市場最新保證；公告查詢失敗且交易所也未確認最新一期時，依賴最新期間的條件設為未知；歷史修訂與公告可得時間未完整保存 |
 
 | 訊號 ID | 實際公式／成立條件 | 欄位來源／待核實 |
 |---|---|---|
@@ -87,13 +77,7 @@
 
 | ID／優先 | 證據位置、觸發條件 | 影響與最小處理方向 | 確定程度 |
 |---|---|---|---|
-| R01／P1 分時時間 | [個股](../frontend/src/components/stock/intraday-tab.tsx#L39)與[市場](../frontend/src/components/market/intraday-section.tsx#L36) 均用 [formatWallClockEpoch](../frontend/src/lib/utils.ts#L33) 按 UTC 解碼圖表專用時間。 | 此值僅用於圖表顯示，不可當實際 UTC 時刻。 | 現行程式已處理。Node 在台北、紐約及 UTC 三種時區都顯示 09:00。 |
-| R03／P2 現價旁漲跌基準不明 | [個股頁](../frontend/src/components/stock-analysis-view.tsx#L365) 顯示「現價 / 漲跌」，未標示比較週期。[自選股](../frontend/src/components/watchlist-view.tsx#L70) 固定查日 K。 | C04 離線重現同一末價切換週期後漲跌反向。只有一根時也會顯示為平盤。 | 建議個股標題與自選股統一用當日參考價計算日漲跌，圖表另標示相對前一根的週期漲跌。比較基準缺失或無效時顯示「無資料」。 |
-| R04／P2 公告抓取失敗未傳入規則阻擋 | [品質檢查](../backend/screening/fundamental_quality.py#L122) 設 can_screen=false，但[條件判斷](../backend/screening/fundamental.py#L99) 未直接檢查公告追蹤的 source_error。 | 用測試資料代入 2409，分別模擬損益及月營收公告失敗。對應規則仍為 calculated_unverified、condition_met=true，整體 passed 仍為 null。此為模擬，與公司實績無關。 | 已決定（尚未實作）保留數值並標示公告查詢失敗，只將依賴該公告確認最新期間的條件設為未知。既有明確過期、數值衝突或資料缺漏仍須阻擋。 |
-| R05／P1 行情回空 | [尾端更新](../backend/data_service/sources/adjusted.py) 失敗或回空且有庫存時標記 cache_only，個股與自選股均提示。[技術選股](../backend/api/screen_stock.py#L26) 阻擋非 fresh 資料。 | 已處理回空狀態。非空但不完整的風險見 C01。 | 快取與個股 API 測試通過，尚缺獨立的來源更新時間。 |
-| R06／P2 市場頁背景更新失敗 | [市場頁](../frontend/src/components/market-overview-view.tsx#L49) 同時請求總覽和指數，背景更新失敗時跳過 setError。 | Node 離線模擬初次成功、下次指數失敗，背景更新保留舊值且錯誤為 null，手動更新才顯示 offline。 | 已決定全站背景行情更新失敗時保留舊值（尚未實作），標示失敗欄位與上次成功取得時間，成功後清除提示。來源時間另列。未測瀏覽器。 |
-| R09／P2 指標起點 | [個股 API](../backend/api/get_stock_data.py#L89) 以顯示區間為計算範圍。 | C05 實測相同末價切換歷史長度，MACD 柱值正負反轉。 | 已決定沿用 C05，先按同一基準計算完整可用歷史，再裁切回傳；尚未實作。 |
-| R10／P2 長歷史輸出超限 | [Node 呼叫](../frontend/src/lib/run-python.ts#L16) 使用 execFile 預設緩衝上限。[個股路由](../frontend/src/app/api/stock/%5Bticker%5D/route.ts#L12) 接受 max 日線，例外回 500。 | 離線模擬日 K，執行 get_stock_data.main。250 根輸出 152,439 位元組，2,500 根輸出 1,571,346 位元組，後者觸發 ERR_CHILD_PROCESS_STDIO_MAXBUFFER。測試改用 8 MiB 後可解析全部 2,500 根。 | 僅驗證 Node 至 Python 傳輸。現行日線選單最長 1 年，全部僅供月線。已決定（尚未實作）依 C05 先用完整可用歷史計算，首次只傳顯示區間，向前查看時分頁載入。各頁沿用同一計算起點。 |
+| R10／P2 長歷史分頁載入（剩餘部分） | 指標已改用完整歷史計算、只傳顯示區間，傳輸上限也提高到 16 MiB。 | 日線選單最長 1 年，全部只供月線，目前不會超限。 | 向左捲動時自動載入更早資料尚未實作，現在要改選較長區間。 |
 
 ## 審查範圍與研究依賴
 

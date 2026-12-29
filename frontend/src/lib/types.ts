@@ -156,11 +156,17 @@ export interface MacdPayload {
 
 export interface LatestMetrics {
   price: number
-  change: number
-  change_pct: number
-  rsi: number
-  macd_crossover: "golden" | "dead" // 舊欄位描述上下方，不是交叉事件；頁面以序列判讀位置。
-  volume_ratio: number
+  // 當日漲跌：現價減交易所當日參考價，和目前看的週期無關；今日無成交或取不到報價時為 null
+  change: number | null
+  change_pct: number | null
+  // 最後一根 K 棒相對前一根；只有一根時為 null
+  bar_change: number | null
+  bar_change_pct: number | null
+  // 指標無法計算時為 null，不用中性值代替；數值未四捨五入，顯示時才處理
+  rsi: number | null
+  macd_position: "above" | "below" | "equal" | null // MACD 線相對訊號線目前的位置
+  macd_cross: "golden" | "dead" | "none" | null // 本根是否剛發生交叉
+  volume_ratio: number | null
   // 交易所當日漲跌停價（Fugle），跟目前看的週期無關。取不到，或該商品無漲跌幅限制時為 null。
   limit_up: number | null
   limit_down: number | null
@@ -249,7 +255,7 @@ export interface StockProfile {
   partial: boolean // true＝至少一個來源這次失敗，空欄位可能是暫時取不到
 }
 
-export type FundamentalStatus = "calculated_unverified" | "incomplete" | "pending_update" | "needs_review" | "insufficient_data" | "invalid_data" | "missing_data" | "source_error" | "service_outdated" | "unverified"
+export type FundamentalStatus = "calculated_unverified" | "incomplete" | "pending_update" | "needs_review" | "insufficient_data" | "announcement_unverified" | "invalid_data" | "missing_data" | "source_error" | "service_outdated" | "unverified"
 
 export interface FundamentalSupplement {
   ticker: string

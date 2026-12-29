@@ -13,9 +13,6 @@ function currentValue(series: TimeValue[], time: TimeValue["time"] | undefined) 
 
 export function getIndicatorReadings(data: StockData) {
   const time = data.candles.at(-1)?.time
-  const baseline = data.volume.slice(-6, -1).reduce((sum, bar) => sum + bar.value, 0) / 5
-  const volumeReady = data.volume.length >= 6 && data.volume.at(-1)?.time === time
-    && baseline > 0 && Number.isFinite(baseline)
   return {
     sma20: currentValue(data.sma20, time),
     sma60: currentValue(data.sma60, time),
@@ -27,9 +24,16 @@ export function getIndicatorReadings(data: StockData) {
     macdSignal: currentValue(data.macd.signal, time),
     volumeSma5: currentValue(data.volume_sma5, time),
     volumeSma10: currentValue(data.volume_sma10, time),
-    volumeRatio: volumeReady && Number.isFinite(data.latest.volume_ratio)
-      ? data.latest.volume_ratio : null,
+    volumeRatio: data.latest.volume_ratio,
   }
+}
+
+export const MACD_POSITION = { above: "線在上方", below: "線在下方", equal: "兩線重合" } as const
+
+export function describeMacdCross(cross: StockData["latest"]["macd_cross"]) {
+  if (cross === "golden") return "本根剛發生金叉（由下往上穿越）"
+  if (cross === "dead") return "本根剛發生死叉（由上往下穿越）"
+  return cross === "none" ? "本根沒有發生交叉" : "資料不足，無法判斷本根是否交叉"
 }
 
 export function describeRsi(value: number | null) {
@@ -57,12 +61,12 @@ export function buildIndicatorSignals(data: StockData): IndicatorSignal[] {
       desc: `收盤 ${close.toFixed(2)}，20 期均價 ${values.sma20.toFixed(2)}；描述目前位置`,
     })
   }
-  if (values.macdLine != null && values.macdSignal != null) {
-    const diff = values.macdLine - values.macdSignal
+  const { macd_position: position, macd_cross: cross } = data.latest
+  if (position != null) {
     signals.push({
-      level: diff > 0 ? "positive" : diff < 0 ? "negative" : "neutral",
-      label: `MACD ${diff > 0 ? "線在上方" : diff < 0 ? "線在下方" : "兩線重合"}`,
-      desc: "比較 MACD 線與訊號線的位置，不表示本根剛發生金叉／死叉",
+      level: position === "above" ? "positive" : position === "below" ? "negative" : "neutral",
+      label: `MACD ${MACD_POSITION[position]}`,
+      desc: `MACD 線與訊號線的位置；${describeMacdCross(cross)}`,
     })
   }
   if (values.rsi != null) {

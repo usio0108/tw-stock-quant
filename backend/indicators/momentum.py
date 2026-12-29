@@ -45,9 +45,9 @@ def kd(
     lowest = low.rolling(window).min()
     highest = high.rolling(window).max()
     span = highest - lowest
-    # 區間內最高＝最低（連續漲停/跌停鎖死）時 RSV 無定義，慣例當 50（中性）；
-    # 用 != 0 而不是 > 0，前 window-1 根 span 是 NaN 要保留 NaN、不能誤填 50
-    rsv = ((close - lowest) / span * 100).where(span != 0, 50.0)
+    # 區間內最高＝最低時 RSV 無定義（0/0＝NaN），該根留空；K、D 保留前次有效值，恢復後接著算。
+    # 填 50 會在價格沒變時算出假的金叉
+    rsv = (close - lowest) / span * 100
 
     k = pd.Series(index=close.index, dtype="float64")
     d = pd.Series(index=close.index, dtype="float64")

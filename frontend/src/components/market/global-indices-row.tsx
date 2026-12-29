@@ -1,4 +1,4 @@
-import { formatTimeShort } from "@/lib/utils"
+import { changeColor, formatTimeShort } from "@/lib/utils"
 import type { GlobalIndex } from "@/lib/types"
 
 // 收盤顯示當地交易日（直接取字串，不轉時區）；盤中顯示使用者時區的報價時間
@@ -17,8 +17,8 @@ export function GlobalIndicesRow({ indices }: { indices: GlobalIndex[] }) {
             <span className="text-sm text-zinc-400">{idx.name}</span>
             <span className="text-sm font-medium tabular-nums text-white">{idx.value?.toLocaleString() ?? "—"}</span>
             {idx.change_pct != null && (
-              <span className={`text-xs tabular-nums ${idx.change_pct >= 0 ? "text-red-400" : "text-emerald-400"}`}>
-                {idx.change_pct >= 0 ? "+" : ""}{idx.change_pct.toFixed(2)}%
+              <span className={`text-xs tabular-nums ${changeColor(idx.change_pct)}`}>
+                {idx.change_pct > 0 ? "+" : ""}{idx.change_pct.toFixed(2)}%
               </span>
             )}
             <span className="text-xs text-muted-foreground tabular-nums">{sessionLabel(idx)}</span>

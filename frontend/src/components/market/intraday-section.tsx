@@ -30,10 +30,10 @@ export function MarketIntradaySection({ refreshKey }: { refreshKey: number }) {
   return (
     <div>
       <p className="text-sm text-zinc-400 mb-2">加權指數分時走勢</p>
-      {error && <div className="h-50 flex items-center justify-center text-muted-foreground text-sm">暫時無法載入分時走勢（非交易時段可能沒有今日資料）</div>}
+      {error && !data && <div className="h-50 flex items-center justify-center text-muted-foreground text-sm">暫時無法載入分時走勢（非交易時段可能沒有今日資料）</div>}
       {!error && !data && <Skeleton className="h-100 w-full bg-zinc-900" />}
-      {!error && data && <>
-        <p className="text-xs text-muted-foreground mb-2">資料時間 {lastPoint ? formatWallClockEpoch(lastPoint.time) : "—"}</p>
+      {data && <>
+        <p className="text-xs text-muted-foreground mb-2">資料時間 {lastPoint ? formatWallClockEpoch(lastPoint.time) : "—"}{error && <span className="text-amber-400">　更新失敗，顯示上次成功的資料</span>}</p>
         <IntradayChart data={data} />
         <p className="text-xs text-muted-foreground mt-1.5">灰色虛線是前一交易日收盤；下方柱狀是每分鐘成交金額（元），不是股數</p>
       </>}

@@ -46,10 +46,10 @@ def search_stocks(q: str = ""):
 
 
 @app.get("/stocks/{ticker}/candles")
-def get_candles(ticker: str, period: str = "6mo", interval: str = "1d"):
+def get_candles(ticker: str, period: str = "6mo", interval: str = "1d", warmup: bool = False):
     _stock_symbol(ticker)
     try:
-        data = stock.fetch_candles(ticker, period, interval)
+        data = stock.fetch_candles(ticker, period, interval, warmup)
     except adjusted.SourceError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     if "error" in data:
