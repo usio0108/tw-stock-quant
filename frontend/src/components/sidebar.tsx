@@ -71,10 +71,6 @@ export function Sidebar() {
           })}
         </nav>
 
-        {/* Footer */}
-        <div className={`${labelClass} px-4 py-3 border-t border-zinc-800 text-xs text-muted-foreground`}>
-          最後更新：2026/07/22
-        </div>
       </aside>
 
       {/* Mobile bottom nav */}

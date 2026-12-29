@@ -5,13 +5,14 @@ import { RotateCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatCard } from "@/components/stat-card"
+import { UpdatedAt } from "@/components/updated-at"
 import { MarketIntradaySection } from "@/components/market/intraday-section"
 import { GlobalIndicesRow } from "@/components/market/global-indices-row"
 import { FuturesCard } from "@/components/market/futures-card"
 import { RankingsSection } from "@/components/market/rankings-section"
 import { MarketNewsSection } from "@/components/market/news-section"
-import type { BusinessCycleLight, IndexQuote, MarketIndicesData, MarketOverviewData } from "@/lib/types"
-import { changeColor, formatDate, formatTimeShort } from "@/lib/utils"
+import type { BusinessCycleLight, MarketIndicesData, MarketOverviewData } from "@/lib/types"
+import { changeColor, formatTimeShort } from "@/lib/utils"
 
 // 國發會官方景氣對策信號燈的 5 色分級，跟頁面其他地方的「紅漲綠跌」是不同的顏色系統
 // （紅燈＝過熱，不等於「漲」；綠燈＝穩定，不等於「跌」），所以用色點而不是文字顏色，
@@ -36,10 +37,6 @@ const BREADTH_ITEMS: Array<{ key: "up" | "down" | "flat" | "limit_up" | "limit_d
   { key: "limit_up", label: "漲停家數" },
   { key: "limit_down", label: "跌停家數" },
 ]
-
-function quoteTime(quote: IndexQuote | null) {
-  return quote?.quoted_at ? `（報價 ${formatTimeShort(quote.quoted_at)}）` : ""
-}
 
 export function MarketOverviewView() {
   const [data, setData] = useState<MarketOverviewData | null>(null)
@@ -144,7 +141,8 @@ export function MarketOverviewView() {
               valueClassName={
                 indices.taiex ? changeColor(indices.taiex.change) : "text-zinc-500"
               }
-              hint={`台股大盤的整體溫度計，反映上市公司平均表現${quoteTime(indices.taiex)}`}
+              updated={indices.taiex?.quoted_at ?? undefined}
+              hint="台股大盤的整體溫度計，反映上市公司平均表現"
             />
             <StatCard
               label="櫃買指數"
@@ -157,13 +155,15 @@ export function MarketOverviewView() {
               valueClassName={
                 indices.otc ? changeColor(indices.otc.change) : "text-zinc-500"
               }
-              hint={`上櫃公司的大盤指數，公司規模通常較小、波動較大${quoteTime(indices.otc)}`}
+              updated={indices.otc?.quoted_at ?? undefined}
+              hint="上櫃公司的大盤指數，公司規模通常較小、波動較大"
             />
             <StatCard
               label="景氣燈號"
               value={data.business_cycle?.label ?? "—"}
-              sub={data.business_cycle ? `${data.business_cycle.score} 分（${formatDate(data.business_cycle.month)}）` : "暫時取不到資料"}
+              sub={data.business_cycle ? `${data.business_cycle.score} 分` : "暫時取不到資料"}
               dot={data.business_cycle ? LIGHT_DOT[data.business_cycle.light] : undefined}
+              updated={data.business_cycle?.month}
               hint="國發會每月公布，紅燈代表景氣過熱、綠燈穩定、藍燈低迷。這是獨立的燈號顏色，跟其他卡片的紅漲綠跌無關"
             />
             <StatCard
@@ -171,14 +171,16 @@ export function MarketOverviewView() {
               value={data.usdtwd?.value.toFixed(3) ?? "—"}
               sub={data.usdtwd ? fmtChange(data.usdtwd.change) : "暫時取不到資料"}
               valueClassName={changeColor(data.usdtwd?.change)}
-              hint={`台幣貶值（數字變大）時，外資較容易撤出台股${data.usdtwd ? `（${formatDate(data.usdtwd.date)}）` : ""}`}
+              updated={data.usdtwd?.date}
+              hint="台幣貶值（數字變大）時，外資較容易撤出台股"
             />
             <StatCard
               label="美債 10Y"
               value={data.us10y ? `${data.us10y.value.toFixed(3)}%` : "—"}
               sub={data.us10y ? fmtChange(data.us10y.change, " 個百分點") : "暫時取不到資料"}
               valueClassName={changeColor(data.us10y?.change)}
-              hint={`殖利率快速走升，會壓抑高本益比成長股的估值${data.us10y ? `（${formatDate(data.us10y.date)}）` : ""}`}
+              updated={data.us10y?.date}
+              hint="殖利率快速走升，會壓抑高本益比成長股的估值"
             />
           </>
         )}
@@ -189,9 +191,7 @@ export function MarketOverviewView() {
 
       {/* 三大法人 */}
       <div>
-        <p className="text-sm text-zinc-400 mb-2">
-          上市三大法人買賣超（億元）{data?.institutional && <span className="text-xs">· {formatDate(data.institutional.date)}</span>}
-        </p>
+        <p className="text-sm text-zinc-400 mb-2">上市三大法人買賣超（億元）</p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {loading || !data ? (
             [...Array(3)].map((_, i) => <Skeleton key={i} className="h-24 bg-zinc-900" />)
@@ -203,18 +203,21 @@ export function MarketOverviewView() {
                 label="外資"
                 value={`${fmtChange(data.institutional.foreign)} 億`}
                 valueClassName={changeColor(data.institutional.foreign)}
+                updated={data.institutional.date}
                 hint="正數代表外國資金買進多於賣出；外資是三大法人中影響力最大的"
               />
               <StatCard
                 label="投信"
                 value={`${fmtChange(data.institutional.trust)} 億`}
                 valueClassName={changeColor(data.institutional.trust)}
+                updated={data.institutional.date}
                 hint="本土基金的買賣；月底作帳行情前常見投信買超"
               />
               <StatCard
                 label="自營商"
                 value={`${fmtChange(data.institutional.dealer)} 億`}
                 valueClassName={changeColor(data.institutional.dealer)}
+                updated={data.institutional.date}
                 hint="券商自有資金，含避險部位，波動較大、參考性較低"
               />
             </>
@@ -230,9 +233,10 @@ export function MarketOverviewView() {
 
       {/* 市場廣度與成交量 */}
       <div>
-        <p className="text-sm text-zinc-400 mb-2">
-          上市市場廣度與成交量 {data?.breadth && <span className="text-xs">· {formatDate(data.breadth.date)}</span>}
-        </p>
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <p className="text-sm text-zinc-400">上市市場廣度與成交量</p>
+          {data?.breadth && <UpdatedAt value={data.breadth.date} />}
+        </div>
         {loading || !data ? (
           <Skeleton className="h-20 bg-zinc-900" />
         ) : !data.breadth || !data.turnover ? (

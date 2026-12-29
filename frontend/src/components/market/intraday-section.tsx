@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { formatWallClockEpoch } from "@/lib/utils"
+import { UpdatedAt } from "@/components/updated-at"
 import { Skeleton } from "@/components/ui/skeleton"
 import { IntradayChart } from "@/components/charts/intraday-chart"
 import type { IntradaySeries } from "@/lib/types"
@@ -29,11 +29,15 @@ export function MarketIntradaySection({ refreshKey }: { refreshKey: number }) {
   const lastPoint = data?.points.at(-1)
   return (
     <div>
-      <p className="text-sm text-zinc-400 mb-2">加權指數分時走勢</p>
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <p className="text-sm text-zinc-400">加權指數分時走勢</p>
+        {/* 點的時間是台北壁鐘，去掉時區標記後照原樣顯示 */}
+        {lastPoint && <UpdatedAt value={new Date(lastPoint.time * 1000).toISOString().slice(0, 19)} />}
+      </div>
       {error && !data && <div className="h-50 flex items-center justify-center text-muted-foreground text-sm">暫時無法載入分時走勢（非交易時段可能沒有今日資料）</div>}
       {!error && !data && <Skeleton className="h-100 w-full bg-zinc-900" />}
       {data && <>
-        <p className="text-xs text-muted-foreground mb-2">資料時間 {lastPoint ? formatWallClockEpoch(lastPoint.time) : "—"}{error && <span className="text-amber-400">　更新失敗，顯示上次成功的資料</span>}</p>
+        {error && <p role="status" className="mb-2 text-xs text-amber-400">更新失敗，顯示上次成功的資料</p>}
         <IntradayChart data={data} />
         <p className="text-xs text-muted-foreground mt-1.5">灰色虛線是前一交易日收盤；下方柱狀是每分鐘成交金額（元），不是股數</p>
       </>}

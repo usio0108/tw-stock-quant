@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
+import { UpdatedAt } from "@/components/updated-at"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { MarketRankings, RankedItem, SectorPerformance } from "@/lib/types"
-import { changeColor, formatDate } from "@/lib/utils"
+import { changeColor } from "@/lib/utils"
 
 function RankTable({ items, positiveIsUp }: { items: RankedItem[]; positiveIsUp: boolean }) {
   return (
@@ -97,9 +98,12 @@ export function RankingsSection() {
 
   return (
     <div>
-      <p className="text-sm text-zinc-400 mb-2">
-        排行榜 <span className="text-xs">· {formatDate(data.date)} 收盤，{data.markets.join("、")}普通股{data.markets.length === 1 && "（櫃買中心資料暫時取不到）"}</span>
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+      <p className="text-sm text-zinc-400">
+        排行榜 <span className="text-xs">· 收盤，{data.markets.join("、")}普通股{data.markets.length === 1 && "（櫃買中心資料暫時取不到）"}</span>
       </p>
+      <UpdatedAt value={data.date} />
+      </div>
       <Tabs defaultValue="sector">
         <TabsList className="mb-2 bg-zinc-900 border border-zinc-800">
           <TabsTrigger value="sector">類股漲跌幅</TabsTrigger>
