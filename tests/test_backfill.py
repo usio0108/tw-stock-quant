@@ -37,22 +37,28 @@ def test_pauses_while_the_nightly_sync_runs(clock, hour, minute, expected):
 
 
 def test_a_temporary_failure_is_retried_and_leaves_nothing_missing(clock):
-    results = iter([(False, ["blocked"]), (True, []), (True, [])])
-    assert backfill._by_day("x", DAYS, lambda batch: next(results)) == []
+    results = iter([["blocked"], [], []])
+    missing = []
+    backfill._by_day("x", DAYS, lambda batch: next(results), missing)
+    assert missing == []
     assert clock["slept"] == [backfill.RETRY_WAIT]
 
 
-def test_one_bad_page_is_reported_but_an_unreachable_source_stops(clock):
+def test_one_bad_page_is_reported_but_a_blocked_source_stops(clock):
     calls = []
 
     def one_bad_page(batch):
         calls.append(batch)
-        return True, ["bad page"] if batch[0] == DAYS[0] else []
+        return ["bad page"] if batch[0] == DAYS[0] else []
 
-    assert backfill._by_day("x", DAYS, one_bad_page) == ["bad page"]
+    missing = []
+    backfill._by_day("x", DAYS, one_bad_page, missing)
+    assert missing == ["bad page"]
     assert [len(batch) for batch in calls] == [10, 10, 10, 5]
-    with pytest.raises(backfill.Unreachable):
-        backfill._by_day("x", DAYS, lambda batch: (False, ["down"]))
+    missing.clear()
+    with pytest.raises(backfill.Unreachable):  # 一個市場被擋、另一個正常，也算
+        backfill._by_day("x", DAYS * 5, lambda batch: ["TWSE down"] * 4, missing)
+    assert len(missing) == 8  # 停下來時仍留著補不到的清單
 
 
 def test_adjusted_skips_covered_stocks_and_stops_after_repeated_failures(clock, tmp_path, monkeypatch):
@@ -60,10 +66,12 @@ def test_adjusted_skips_covered_stocks_and_stops_after_repeated_failures(clock, 
     with backfill.connect() as conn:
         conn.executemany("INSERT INTO adjusted_history VALUES (?,?,'x')", [("1", "2008-01-01"), ("2", "2026-01-01")])
     loaded = []
-    monkeypatch.setattr(adjusted, "load", lambda ticker, start: loaded.append(ticker))
+    monkeypatch.setattr(adjusted, "load", lambda ticker, start: (loaded.append(ticker), ([] if ticker == "3" else ["bar"], False, "fresh"))[1])
     start = date(2022, 1, 1)
-    assert backfill._adjusted(["1", "2", "3"], start) == []
+    missing = []
+    backfill._adjusted(["1", "2", "3"], start, missing)
     assert loaded == ["2", "3"]
+    assert missing == ["3: Fugle 沒有還原日 K"]
     assert clock["slept"][0] == backfill.FUGLE_INTERVAL * 6  # 補四年多要五次請求，加一次核對
 
     def fail(ticker, start):
@@ -71,4 +79,5 @@ def test_adjusted_skips_covered_stocks_and_stops_after_repeated_failures(clock, 
 
     monkeypatch.setattr(adjusted, "load", fail)
     with pytest.raises(backfill.Unreachable):
-        backfill._adjusted([str(n) for n in range(10, 20)], start)
+        backfill._adjusted([str(n) for n in range(10, 20)], start, missing)
+    assert len(missing) == 1 + backfill.MAX_CONSECUTIVE_ERRORS

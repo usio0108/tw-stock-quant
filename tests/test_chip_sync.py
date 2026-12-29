@@ -78,3 +78,15 @@ def test_same_day_pages_are_fetched_again_until_final(pages):
             ("2330", -805_739, 919_093, 27_085, 28), ("6488", -1_706_767, 2_497_800, 8_006, 0)]
         assert conn.execute("SELECT ticker, as_of, ratio FROM big_holders").fetchall() == [("2330", "2026-12-24", 84.09)]
         assert conn.execute("SELECT * FROM issued_shares ORDER BY 1").fetchall()[1][:2] == ("6488", 478_113_000)
+
+
+def test_an_empty_page_on_a_trading_day_is_an_error_not_a_holiday(pages, monkeypatch):
+    _, clock = pages
+    clock[0] += timedelta(days=1)
+    monkeypatch.setattr(chip_sync, "_fetch", lambda url: json.dumps({"stat": "很抱歉，沒有符合條件的資料!"} if "twse" in url else tpex([])))
+    with market_db.connect() as conn:
+        assert chip_sync.sync_days(conn, [DAY])["holidays"] == 4
+        conn.execute("INSERT INTO daily_prices_raw(ticker, trade_date, close_cents, volume_shares, turnover_twd, trades, source, fetched_at)"
+                     " VALUES ('2330', ?, 1, 1, 1, 1, 'x', 'x')", (DAY.isoformat(),))
+        conn.commit()
+        assert len(chip_sync.sync_days(conn, [DAY])["errors"]) >= 4  # 先前記成休市的也會重抓

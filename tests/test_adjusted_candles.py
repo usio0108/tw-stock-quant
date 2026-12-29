@@ -293,3 +293,25 @@ def test_quote_gives_todays_price_and_reference_for_any_interval(fugle):
     fugle.quote = {"symbol": "2330", "date": TODAY, "referencePrice": 100}  # 今天還沒成交
     fugle.restart()
     assert get()["quote"] == {"date": TODAY, "price": None, "reference": 100}
+
+
+def test_another_process_extending_history_is_not_overwritten(fugle):
+    adjusted.load("2330", date(2026, 6, 1))
+    fugle.later()
+    real, interrupted = adjusted._fetch_range, []
+
+    def backfill_finishes_first(ticker, start, end):
+        rows = real(ticker, start, end)
+        if not interrupted:
+            interrupted.append(True)
+            with closing(market_db.connect()) as conn, conn:  # 另一個容器剛補到 2024 年
+                conn.execute("UPDATE adjusted_history SET covered_from='2024-01-01', fetched_at=?", (fugle.now.isoformat(),))
+        return rows
+
+    adjusted._fetch_range = backfill_finishes_first
+    try:
+        adjusted.load("2330", date(2026, 6, 1))
+    finally:
+        adjusted._fetch_range = real
+    with closing(market_db.connect()) as conn:
+        assert conn.execute("SELECT covered_from FROM adjusted_history").fetchone() == ("2024-01-01",)

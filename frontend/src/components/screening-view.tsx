@@ -42,6 +42,7 @@ export function ScreeningView({ minTurnover }: { minTurnover: number }) {
   const fundamental = useApi<FundamentalScan>("/api/screening/fundamental")
   const chip = useApi<ChipSignals>("/api/screening/chip")
   const [filter, setFilter] = useState<CandidateFilter>({ view: "both", query: "", industry: "", chipOnly: false, minTurnover, sort: "turnover", desc: true })
+  const { view } = filter
   const update = (change: Partial<CandidateFilter>) => setFilter((old) => ({ ...old, ...change }))
   const show = (view: CandidateView) => update({ view, industry: "", sort: VIEWS.find((v) => v.id === view)!.sort, desc: true })
 
@@ -55,15 +56,14 @@ export function ScreeningView({ minTurnover }: { minTurnover: number }) {
   const rows = selectCandidates(stocks, filter)
   const industries = [...new Set(inCurrent.flatMap((stock) => stock.industry ?? []))].sort((a, b) => a.localeCompare(b, "zh-TW"))
   const columns = COLUMNS.filter((column) => filter.view === "both" || column.side === filter.view)
-  const { view } = filter
 
   // 目前這一頁需要的來源；兩項都符合要兩份都到齊才算得出來
-  const needed = view === "both" ? [technical, fundamental] : [view === "technical" ? technical : fundamental]
+  const needed = [...(view === "both" ? [technical, fundamental] : [view === "technical" ? technical : fundamental]), ...(filter.chipOnly ? [chip] : [])]
   const broken = needed.find((source) => source.failed && !source.data)
   const waiting = needed.some((source) => !source.data)
-  const counted = (id: CandidateView) => (id === "fundamental" || technical.data) && (id === "technical" || fundamental.data)
+  const counted = (id: CandidateView) => (id === "fundamental" || technical.data?.as_of) && (id === "technical" || fundamental.data?.scanned_at)
   const updated = view === "fundamental" ? fundamental.data?.scanned_at : technical.data?.as_of
-  const neverScanned = !waiting && !updated
+  const neverScanned = !waiting && (!counted(view) || (filter.chipOnly && !chip.data?.as_of))
 
   return (
     <div className="mx-auto max-w-[80rem] space-y-3 px-4 py-4 md:px-6">
@@ -110,9 +110,9 @@ export function ScreeningView({ minTurnover }: { minTurnover: number }) {
           {chip.failed && !chip.data && <span role="status" className="text-[0.8125rem] text-amber-300">籌碼資料暫時取不到</span>}
         </div>
 
-        {broken ? <LoadError what={broken === technical ? "技術面掃描" : "基本面名單"} retry={broken.retry} />
+        {broken ? <LoadError what={broken === technical ? "技術面掃描" : broken === chip ? "籌碼資料" : "基本面名單"} retry={broken.retry} />
           : waiting ? <Skeleton className="m-4 h-64 bg-zinc-800" />
-          : neverScanned ? <p className="px-4 py-8 text-sm text-zinc-400">還沒有掃描結果，每天凌晨更新資料後會自動產生。</p>
+          : neverScanned ? <p className="px-4 py-8 text-sm text-zinc-400">資料還沒準備好，每天凌晨更新後會自動產生。</p>
           : rows.length === 0 ? <p className="px-4 py-8 text-sm text-zinc-300">{inCurrent.length ? "沒有符合篩選條件的股票，放寬上面的條件試試。" : "最近一次掃描沒有股票符合。"}</p>
           : <>
               <CandidateTable rows={rows} columns={columns} filter={filter} onSort={(sort) => update({ sort, desc: sort === filter.sort ? !filter.desc : sort !== "ticker" })} />
@@ -133,8 +133,8 @@ function StockLink({ stock, view, children }: { stock: Candidate; view: Candidat
 /** 另一面的結果；兩項都符合的名單不用重複說 */
 function OtherSide({ stock, view }: { stock: Candidate; view: CandidateView }) {
   if (view === "both") return null
-  const passed = stock.technical && stock.fund != null
-  const text = view === "technical" ? `基本面${stock.fundamental ? STATUS[stock.fundamental] : "無資料"}` : stock.technical ? "技術面符合" : "技術面未符合"
+  const passed = stock.technical === true && stock.fund != null
+  const text = view === "technical" ? `基本面${stock.fundamental ? STATUS[stock.fundamental] : "無資料"}` : stock.technical == null ? "技術面無資料" : stock.technical ? "技術面符合" : "技術面未符合"
   return <span className={cn("whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.8125rem]", passed ? "bg-sky-400/12 text-sky-300" : "text-zinc-400")}>{text}</span>
 }
 

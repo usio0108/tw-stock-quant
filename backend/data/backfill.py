@@ -24,6 +24,7 @@ from backend.data_service.sources import adjusted
 PAUSE_FROM, PAUSE_TO = clock(1, 30), clock(5, 0)  # 台北時間；每日同步 02:00 開始，約 1 個多小時
 BATCH_DAYS = 10
 ATTEMPTS = 3
+BLOCKED_ERRORS = 3
 RETRY_WAIT = 600  # 秒；官方網站暫時擋連線時多等一會
 FUGLE_INTERVAL = 1.5  # 秒；每分鐘上限 60 次，留三分之一給看盤頁
 FUGLE_RETRY_WAIT = 60
@@ -51,35 +52,25 @@ def _candidate_days(start: date, end: date) -> list[date]:
     return [day for day in days if day.weekday() != 6]
 
 
-def _by_day(name: str, days: list[date], sync_days: Callable[[list[date]], tuple[bool, list[str]]]) -> list[str]:
-    """sync_days 回 (這批有沒有任何一頁成功或已經有了, 錯誤)。回傳最後仍補不到的項目。"""
-    missing: list[str] = []
+def _by_day(name: str, days: list[date], sync_days: Callable[[list[date]], list[str]], missing: list[str]) -> None:
+    """sync_days 回傳這批的錯誤；重試後仍補不到的加進 missing。"""
+    failed_batches = 0
     for at in range(0, len(days), BATCH_DAYS):
         batch = days[at:at + BATCH_DAYS]
         for attempt in range(ATTEMPTS):
             _yield_to_nightly()
-            reachable, errors = sync_days(batch)
+            errors = sync_days(batch)
             if not errors:
                 break
             if attempt < ATTEMPTS - 1:
                 _log(f"{name} {batch[-1]}～{batch[0]} 有 {len(errors)} 個錯誤，{RETRY_WAIT // 60} 分鐘後重試：{errors[0]}")
                 time.sleep(RETRY_WAIT)
-        else:
-            if not reachable:
-                raise Unreachable(f"{name} 停在 {batch[0]}：{errors[0]}")
-            missing += errors
+        missing += errors
+        # 零星幾頁壞掉就記下來往下補；連兩批都大量失敗才是來源擋連線
+        failed_batches = failed_batches + 1 if len(errors) >= BLOCKED_ERRORS else 0
+        if failed_batches == 2:
+            raise Unreachable(f"{name} 停在 {batch[0]}：{errors[0]}")
         _log(f"{name} 補到 {batch[-1]}（{min(at + BATCH_DAYS, len(days))}/{len(days)} 天）")
-    return missing
-
-
-def _prices(conn: sqlite3.Connection, days: list[date]) -> tuple[bool, list[str]]:
-    result = daily_prices_sync.sync_days(conn, days)
-    return any(m["ok"] + m["empty"] + m["skipped"] for m in result["markets"].values()), result["errors"]
-
-
-def _chip(conn: sqlite3.Connection, days: list[date]) -> tuple[bool, list[str]]:
-    result = chip_sync.sync_days(conn, days)
-    return result["pages"] + result["holidays"] + result["skipped"] > 0, result["errors"]
 
 
 def _trading_days(conn: sqlite3.Connection, start: date) -> list[date]:
@@ -88,19 +79,20 @@ def _trading_days(conn: sqlite3.Connection, start: date) -> list[date]:
         "SELECT DISTINCT trade_date FROM daily_prices_raw WHERE trade_date >= ? ORDER BY trade_date DESC", (start.isoformat(),))]
 
 
-def _adjusted(tickers: list[str], start: date) -> list[str]:
+def _adjusted(tickers: list[str], start: date, missing: list[str]) -> None:
     with closing(connect()) as conn:
         covered = {ticker: date.fromisoformat(day) for ticker, day in conn.execute("SELECT ticker, covered_from FROM adjusted_history")}
     todo = [ticker for ticker in tickers if covered.get(ticker, date.max) > start]
-    missing: list[str] = []
     streak = 0
     for done, ticker in enumerate(todo, 1):
         _yield_to_nightly()
         years = math.ceil((min(covered.get(ticker, date.max), now().date()) - start).days / 365)
         for wait in (FUGLE_RETRY_WAIT, 0):
             try:
-                adjusted.load(ticker, start)
+                rows, _, _ = adjusted.load(ticker, start)
                 streak, error = 0, None
+                if not rows:
+                    missing.append(f"{ticker}: Fugle 沒有還原日 K")
             except adjusted.SourceError as failure:
                 error = f"{ticker}: {failure}"
             time.sleep(FUGLE_INTERVAL * (years + 1))  # 一年一次請求，外加核對尾端一次
@@ -114,7 +106,6 @@ def _adjusted(tickers: list[str], start: date) -> list[str]:
                 raise Unreachable(f"還原日 K 連續 {streak} 檔失敗：{error}")
         if done % 50 == 0 or done == len(todo):
             _log(f"還原日 K {done}/{len(todo)} 檔")
-    return missing
 
 
 def run(years: int) -> dict:
@@ -124,9 +115,10 @@ def run(years: int) -> dict:
     try:
         with closing(connect()) as conn:
             # 今天的資料還沒公布完，留給每日同步
-            missing += _by_day("日行情", _candidate_days(start, today - timedelta(days=1)), lambda days: _prices(conn, days))
-            missing += _by_day("法人與融資", _trading_days(conn, start), lambda days: _chip(conn, days))
-        missing += _adjusted([stock["ticker"] for stock in stock_universe()], start)
+            _by_day("日行情", _candidate_days(start, today - timedelta(days=1)),
+                    lambda days: daily_prices_sync.sync_days(conn, days)["errors"], missing)
+            _by_day("法人與融資", _trading_days(conn, start), lambda days: chip_sync.sync_days(conn, days)["errors"], missing)
+        _adjusted([stock["ticker"] for stock in stock_universe()], start, missing)
     except Unreachable as error:
         return {"status": "stopped", "from": start.isoformat(), "reason": str(error), "missing": missing}
     return {"status": "error" if missing else "ok", "from": start.isoformat(), "missing": missing}

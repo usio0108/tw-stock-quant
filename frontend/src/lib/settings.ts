@@ -33,8 +33,12 @@ export function readSettings(get: (cookie: string) => string | undefined): Setti
 /** 回傳是否真的存進去（瀏覽器可能封鎖 cookie） */
 export function saveSetting(key: SettingKey | "cards", value: string) {
   const pair = `setting-${key}=${value}`
-  document.cookie = `${pair}; path=/; max-age=34560000; samesite=lax` // 400 天，瀏覽器允許的上限
-  return document.cookie.split("; ").includes(pair)
+  try {
+    document.cookie = `${pair}; path=/; max-age=34560000; samesite=lax` // 400 天，瀏覽器允許的上限
+    return document.cookie.split("; ").includes(pair)
+  } catch {
+    return false // 有些環境一碰 cookie 就丟例外
+  }
 }
 
 /** 個股分析首頁的卡片，這裡的順序就是預設順序 */

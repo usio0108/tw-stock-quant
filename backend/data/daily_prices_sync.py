@@ -14,7 +14,7 @@ import urllib.request
 from datetime import date, timedelta
 from decimal import Decimal
 
-from backend.data.market_db import connect, is_final, log_fetch, now
+from backend.data.market_db import connect, is_final, is_trading_day, log_fetch, now
 
 REQUEST_INTERVAL = 2  # 秒；專案規則：TWSE 每 5 秒最多 3 次
 MAX_CONSECUTIVE_ERRORS = 3  # 連續錯這麼多次就停止請求該市場（可能被擋了）
@@ -126,6 +126,7 @@ def sync_days(conn: sqlite3.Connection, days: list[date]) -> dict:
     """每個 (市場, 日期) 一個 transaction，重跑收斂到同一結果。"""
     counts = {m: dict.fromkeys(("ok", "empty", "skipped", "error", "rows"), 0) for m in MARKETS}
     errors: list[str] = []
+    empty: list[tuple[str, date]] = []
     streak = dict.fromkeys(MARKETS, 0)
     for day in days:
         for market, (source, template, parse) in MARKETS.items():
@@ -156,6 +157,11 @@ def sync_days(conn: sqlite3.Connection, days: list[date]) -> dict:
             streak[market] = 0
             counts[market][status] += 1
             counts[market]["rows"] += len(rows)
+            if status == "empty":
+                empty.append((market, day))
+    # 兩個市場同時休市；過去的日子只有一邊是空的，代表那一頁當時沒給資料
+    errors += [f"{market} {day}: 另一個市場有交易，這一頁卻是空的" for market, day in empty
+               if day < now().date() and is_trading_day(conn, day)]
     return {"status": "error" if errors else "ok", "markets": counts, "errors": errors}
 
 

@@ -17,6 +17,7 @@ import { changeColor, cn } from "@/lib/utils"
 import { useWatchlist } from "@/lib/watchlist"
 
 const TOP = 5
+const NOT_READY = "資料還沒同步，每天凌晨更新後會出現。"
 const percent = (value: number | null) => (value == null ? "漲跌無資料" : `${value > 0 ? "+" : ""}${value.toFixed(2)}%`)
 
 export function StockHomeView({ cards }: { cards: HomeCard[] }) {
@@ -37,7 +38,8 @@ export function StockHomeView({ cards }: { cards: HomeCard[] }) {
     failed: technical.failed || fundamental.failed,
     retry: () => { technical.retry(); fundamental.retry() },
   }
-  const picks = scans.data && selectCandidates(buildCandidates(technical.data, fundamental.data, null),
+  const scanned = Boolean(technical.data?.as_of && fundamental.data?.scanned_at)
+  const picks = !scanned ? null : selectCandidates(buildCandidates(technical.data, fundamental.data, null),
     { view: "both", query: "", industry: "", chipOnly: false, minTurnover: 0, sort: "turnover", desc: true })
   const ranked = (items: RankedItem[] | undefined, color?: boolean) => items?.slice(0, TOP).map((item) => (
     <StockRow key={item.ticker} {...item} className={color ? changeColor(item.value) : undefined}>
@@ -60,7 +62,7 @@ export function StockHomeView({ cards }: { cards: HomeCard[] }) {
         rows={ranked(falling ? rankings.data?.losers : rankings.data?.gainers, true)} />
     ),
     streaks: (
-      <ListCard title="法人連買" note="外資或投信" updated={chip.data?.as_of} source={chip} empty="目前沒有連續買超的股票。"
+      <ListCard title="法人連買" note="外資或投信" updated={chip.data?.as_of} source={chip} empty={chip.data?.as_of ? "目前沒有連續買超的股票。" : NOT_READY}
         footnote="天數相同時，買超占股本越高排越前"
         rows={chip.data && institutionalStreaks(chip.data).slice(0, TOP).map(({ ticker, name, signal }) => (
           <StockRow key={ticker} ticker={ticker} name={name} className="text-red-400" sub={signal.share != null ? `占股本 ${(signal.share * 100).toFixed(2)}%` : undefined}>{signal.label}</StockRow>
@@ -68,14 +70,14 @@ export function StockHomeView({ cards }: { cards: HomeCard[] }) {
     ),
     picks: (
       <ListCard title="今日選股" note={picks ? `兩面都符合 ${picks.length} 檔` : undefined} updated={technical.data?.as_of} source={scans} more={["看選股", "/screening"]}
-        empty="最近一次掃描，沒有技術面和基本面都符合的股票。"
+        empty={scanned ? "最近一次掃描，沒有技術面和基本面都符合的股票。" : NOT_READY}
         rows={picks?.slice(0, TOP).map((stock) => (
           <StockRow key={stock.ticker} ticker={stock.ticker} name={stock.name} sub={`ROE ${stock.fund!.roe.toFixed(1)}%`}>{stock.tech!.close.toLocaleString()} 元</StockRow>
         ))} />
     ),
     margin: (
       <ListCard title={<span className="inline-flex items-center gap-1.5 text-amber-300"><TriangleAlert size={15} aria-hidden="true" />融資過熱</span>} note="提醒，不是推薦"
-        updated={chip.data?.as_of} source={chip} empty="目前沒有融資大增的股票。" footnote="借錢買的人變多，下跌時賣壓容易放大"
+        updated={chip.data?.as_of} source={chip} empty={chip.data?.as_of ? "目前沒有融資大增的股票。" : NOT_READY} footnote="借錢買的人變多，下跌時賣壓容易放大"
         rows={chip.data && marginSurges(chip.data).slice(0, TOP).map(({ ticker, name, signal }) => (
           <StockRow key={ticker} ticker={ticker} name={name} className="text-amber-300">{signal.label}</StockRow>
         ))} />
@@ -143,6 +145,10 @@ function StockRow({ ticker, name, sub, className, children }: { ticker: string; 
 function WatchRow({ ticker }: { ticker: string }) {
   const { data, failed } = useApi<StockData>(`/api/stock/${ticker}?period=1mo&interval=1d`)
   const latest = data?.latest
+  if (latest && data.source_status === "cache_only") {
+    // 報價來源沒回應，是庫存的最後一筆，不能當成今天的價格
+    return <StockRow ticker={ticker} name={data.name ?? ticker} className="text-amber-300" sub={`${String(data.candles.at(-1)?.time ?? "").slice(5).replace("-", "/")} 收盤`}>{latest.price.toLocaleString()}</StockRow>
+  }
   return (
     <StockRow ticker={ticker} name={data?.name ?? ticker} className={latest && changeColor(latest.change)} sub={latest?.price.toLocaleString()}>
       {latest ? percent(latest.change_pct) : failed ? "暫時取不到" : "…"}

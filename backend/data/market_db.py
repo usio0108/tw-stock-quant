@@ -239,9 +239,15 @@ def _has_prior_year(conn: sqlite3.Connection) -> bool:
 
 
 def is_final(conn: sqlite3.Connection, url: str, day: date) -> bool:
-    """這一天的頁面在隔天以後成功抓過才算定案（休市也算）；當天抓的可能還沒公布完。"""
-    return conn.execute("SELECT 1 FROM fetch_log WHERE endpoint=? AND status IN ('ok','empty')"
-                        " AND substr(started_at, 1, 10) > ? LIMIT 1", (url, day.isoformat())).fetchone() is not None
+    """這一天的頁面在隔天以後成功抓過才算定案；當天抓的可能還沒公布完。空頁只有休市日才算。"""
+    statuses = {row[0] for row in conn.execute(
+        "SELECT DISTINCT status FROM fetch_log WHERE endpoint=? AND substr(started_at, 1, 10) > ?", (url, day.isoformat()))}
+    return "ok" in statuses or ("empty" in statuses and not is_trading_day(conn, day))
+
+
+def is_trading_day(conn: sqlite3.Connection, day: date) -> bool:
+    """任一市場有官方行情就是交易日。"""
+    return conn.execute("SELECT 1 FROM daily_prices_raw WHERE trade_date=? LIMIT 1", (day.isoformat(),)).fetchone() is not None
 
 
 def now() -> datetime:

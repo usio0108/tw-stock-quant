@@ -138,9 +138,11 @@ docker rm tw-stock-quant-backfill               # 全部完成後清掉容器
 
 ```bash
 docker compose -p tw-stock-quant exec -T securities-sync python -m backend.data.price_gaps          # 只檢查
-docker compose -p tw-stock-quant exec -T securities-sync python -m backend.data.price_gaps --fix    # 有缺才需要，整檔重抓
+docker compose -p tw-stock-quant exec -T securities-sync python -m backend.data.price_gaps --fix    # 有缺才需要，重抓那些股票
 docker compose -p tw-stock-quant exec -T securities-sync python -m backend.events.study
 ```
+
+`price_gaps` 的結果有三項：`gaps` 是中間漏日子，`short` 是歷史不夠長或整檔沒有，兩者用 `--fix` 補；`no_session` 是官方日行情整天都缺，改用 `daily_prices_sync --from 該日 --to 該日`。Fugle 本來就沒有的股票會一直列在 `short`。
 
 重大訊息同理，把模組換成 `backend.data.announcements_sync`；每天約 4 秒，回補一年約 20 至 30 分鐘，而且只有標題。
 

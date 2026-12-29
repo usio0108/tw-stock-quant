@@ -5,7 +5,7 @@ export interface Candidate {
   ticker: string
   name: string
   industry: string | null
-  technical: boolean
+  technical: boolean | null // null＝技術面掃描沒載入或還沒跑過
   fundamental: FundamentalScanStatus | null // null＝基本面名單沒載入或沒掃到
   tech: TechnicalScan["passed"][number] | null
   fund: FundamentalScan["passed"][number] | null
@@ -22,7 +22,7 @@ export function buildCandidates(technical: TechnicalScan | null, fundamental: Fu
     const tech = techs.get(ticker) ?? null
     const fund = funds.get(ticker) ?? null
     const { name, industry } = (tech ?? fund)!
-    return { ticker, name, industry, tech, fund, technical: tech != null,
+    return { ticker, name, industry, tech, fund, technical: tech ? true : technical?.as_of ? false : null,
       fundamental: fund ? "passed" : fundamental?.statuses[ticker] ?? null, chip: chip?.stocks[ticker] ?? [] }
   })
 }

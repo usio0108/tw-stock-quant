@@ -22,15 +22,16 @@ def test_event_is_only_the_day_a_streak_is_first_reached():
 
 
 def test_missing_days_never_count_as_buying():
-    foreign = frame([[-1], [1], [1], [np.nan], [1], [1], [1]], "A")
+    foreign = frame([[-1], [1], [1], [np.nan], [1], [1], [1], [1]], "A")
     events = study.signals({"foreign_net": foreign, "trust_net": foreign, "margin_balance": foreign * np.nan})
-    assert list(events["trust_streak"].index[events["trust_streak"]["A"]]) == ["2026-01-07"]
+    assert not events["trust_streak"]["A"].any()  # 缺的那天可能也在買，不知道是哪天剛滿
+    assert list(events["both_buying"].index[events["both_buying"]["A"]]) == ["2026-01-02"]  # 缺一天之後不是「開始」同買
 
 
 def test_margin_surge_ignores_tiny_balances():
-    margin = frame([[1000, 10]] * 6 + [[1101, 400]], "AB")
+    margin = frame([[1000, 10, 0]] * 6 + [[1101, 400, 600]], "ABC")
     event = study.signals({"foreign_net": margin, "trust_net": margin, "margin_balance": margin})["margin_surge"]
-    assert event.sum().to_dict() == {"A": 1, "B": 0}
+    assert event.sum().to_dict() == {"A": 1, "B": 0, "C": 0}  # 從零開始沒有增幅可言
 
 
 def test_buys_at_the_next_open_and_skips_what_cannot_be_bought(monkeypatch):
@@ -75,3 +76,21 @@ def test_a_planted_effect_is_found_and_costs_decide_the_verdict():
 def test_random_signals_are_not_called_effective():
     verdicts = [study.summarize(*simulate(0, seed), 1)["verdict"] for seed in range(10, 22)]
     assert verdicts == ["看不出效果"] * 12
+
+
+def test_a_suspended_stock_is_sold_when_trading_resumes(monkeypatch):
+    monkeypatch.setattr(study, "MIN_TURNOVER", 1)
+    close = frame([[100.0, 100.0] for _ in range(24)], "AB")
+    opened, turnover = close.copy(), close * 0 + 10
+    close.iloc[21:23, 0] = np.nan
+    close.iloc[23, 0] = 80
+    result = study.excess_returns({"open": opened, "close": close, "turnover": turnover}, 2).iloc[19]
+    assert result["A"] == pytest.approx(-0.1)  # 跌 20%，兩檔平均跌 10%
+
+
+def test_overlapping_months_lower_the_t_value():
+    trending = pd.Series([0.01, 0.012, 0.03, 0.032, 0.012, 0.01, 0.03, 0.031])
+    independent = trending.mean() / (trending.std(ddof=1) / np.sqrt(len(trending)))
+    alternating = pd.Series([0.01, 0.03] * 4)
+    assert study._t_value(pd.Series(sorted(trending))) < independent
+    assert study._t_value(alternating) == pytest.approx(alternating.mean() / (alternating.std(ddof=1) / np.sqrt(8)))

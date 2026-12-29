@@ -1,7 +1,7 @@
 "use client"
 
 import { ChevronDown, TriangleAlert } from "lucide-react"
-import { LoadError } from "@/components/panel"
+import { LoadError, StaleNote } from "@/components/panel"
 import { UpdatedAt } from "@/components/updated-at"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { MarketContext, MarketEnvironment, MarketRisk } from "@/lib/types"
@@ -39,6 +39,7 @@ export function MarketContextCard({ refreshKey = 0 }: { refreshKey?: number }) {
   return (
     <section id="context" className="relative scroll-mt-4 surface">
       <div className="absolute right-4 top-4 z-10"><UpdatedAt value={data.as_of} /></div>
+      {failed && <StaleNote className="px-4 pt-3" />}
       <details className="group">
         <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-5 gap-y-1.5 rounded-2xl py-3.5 pl-4 pr-12 hover:bg-white/3 [&::-webkit-details-marker]:hidden">
           <span className="flex items-baseline gap-2">

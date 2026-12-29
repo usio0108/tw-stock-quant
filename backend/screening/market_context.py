@@ -109,6 +109,8 @@ def update() -> dict:
     table = evaluate(index, _foreign(start), _yahoo("TWD=X"), _yahoo("^TNX"), _breadth(start))
     if table.empty:
         raise ValueError("加權指數歷史不足，無法計算季線")
+    if table["state"].isna().all():
+        raise ValueError("有來源沒有給資料，整段都無法判定")
     columns = ["taiex", "ma60", "foreign_20d", "usdtwd_20d", "us10y_20d", "above_ma60"]
     rows = [(day, *(None if pd.isna(row[c]) else float(row[c]) for c in columns), row["raw"], row["state"], now.isoformat())
             for day, row in table.iterrows()]

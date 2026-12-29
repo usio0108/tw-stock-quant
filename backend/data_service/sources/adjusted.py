@@ -8,6 +8,7 @@ import os
 import threading
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from contextlib import closing
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -23,11 +24,16 @@ HISTORY_START = date(2008, 1, 1)  # Fugle 資料始於 2004-02，但 2008 年前
 MAX_SPAN = timedelta(days=364)  # 單次查詢須未滿一年
 FIRST_SPAN = timedelta(days=363)
 TAIL_ROWS = 5
+CONFLICT_ATTEMPTS = 3
 TAIL_TTL = timedelta(minutes=10)
 EXPIRED = "1970-01-01T00:00:00+08:00"
 PRICES = ("open", "high", "low", "close")
 
 _locks: dict[str, threading.Lock] = {}  # 同一檔的讀寫串行，避免兩個請求交錯寫出混合基準
+
+
+class _Conflict(Exception):
+    """讀取之後，另一個程序（每日同步、回補、看盤頁）改了同一檔。"""
 
 
 class SourceError(Exception):
@@ -112,19 +118,31 @@ def _rows(ticker: str) -> list[dict]:
             for day, o, h, low, c, v in found]
 
 
-def _save(ticker: str, rows: list[dict], covered_from: date, fetched_at: str, *, replace: bool = False) -> None:
-    """K 棒與涵蓋狀態同一個 transaction。"""
+State = tuple[str, str] | None  # adjusted_history 的 (covered_from, fetched_at)
+
+
+def _state(ticker: str) -> State:
+    with closing(market_db.connect()) as conn:
+        return conn.execute("SELECT covered_from, fetched_at FROM adjusted_history WHERE ticker=?", (ticker,)).fetchone()
+
+
+def _save(ticker: str, rows: list[dict], covered_from: date, fetched_at: str, seen: State, *, replace: bool = False) -> State:
+    """K 棒與涵蓋狀態同一個 transaction，回傳新狀態。狀態和 seen 不同就不寫，否則舊結果會蓋掉別人剛補的歷史。"""
     with closing(market_db.connect()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT covered_from, fetched_at FROM adjusted_history WHERE ticker=?", (ticker,)).fetchone() != seen:
+            raise _Conflict(ticker)
         if replace:
             conn.execute("DELETE FROM daily_prices_adjusted WHERE ticker=?", (ticker,))
         conn.executemany("INSERT OR REPLACE INTO daily_prices_adjusted VALUES (?,?,?,?,?,?,?)",
                          [(ticker, r["time"], *(round(r[k] * 100) for k in PRICES), r["volume"]) for r in rows])
         conn.execute("INSERT OR REPLACE INTO adjusted_history VALUES (?,?,?)",
                      (ticker, covered_from.isoformat(), fetched_at))
+    return covered_from.isoformat(), fetched_at
 
 
-def _check_tail(ticker: str, covered_from: date, now: datetime) -> tuple[bool, str]:
-    """補上尾端新資料；基準改變就整段重抓。回 (stale_adjust, source_status)。"""
+def _check_tail(ticker: str, covered_from: date, now: datetime, seen: State) -> tuple[bool, str, State]:
+    """補上尾端新資料；基準改變就整段重抓。回 (stale_adjust, source_status, 新狀態)。"""
     stored = _rows(ticker)
     overlap = stored[-TAIL_ROWS:]
     try:
@@ -133,12 +151,11 @@ def _check_tail(ticker: str, covered_from: date, now: datetime) -> tuple[bool, s
         logger.warning("%s: 尾端更新失敗：%s", ticker, error)
         tail = []
     if not tail:
-        return False, "cache_only"
+        return False, "cache_only", seen
     fetched = {r["time"]: r for r in tail}
     # 最新一根當初可能是暫定值，不拿來比
     if all(r["time"] in fetched and all(r[k] == fetched[r["time"]][k] for k in PRICES) for r in overlap[:-1]):
-        _save(ticker, tail, covered_from, now.isoformat())
-        return False, "fresh"
+        return False, "fresh", _save(ticker, tail, covered_from, now.isoformat(), seen)
     logger.info("%s: 還原基準改變，整段重抓", ticker)
     on_basis_change()
     try:
@@ -147,61 +164,72 @@ def _check_tail(ticker: str, covered_from: date, now: datetime) -> tuple[bool, s
             raise SourceError("重抓結果缺少已存日期")
     except SourceError as error:
         logger.warning("%s: 整段重抓失敗，保留舊基準庫存：%s", ticker, error)
-        _save(ticker, [], covered_from, EXPIRED)  # K 棒不動；下次請求一定再核對
-        return True, "fresh"
-    _save(ticker, full, covered_from, now.isoformat(), replace=True)
-    return False, "fresh"
+        return True, "fresh", _save(ticker, [], covered_from, EXPIRED, seen)  # K 棒不動；下次請求一定再核對
+    return False, "fresh", _save(ticker, full, covered_from, now.isoformat(), seen, replace=True)
 
 
 def load(ticker: str, start: date | None) -> tuple[list[dict], bool, str]:
     """回 (全部庫存日 K, stale_adjust, source_status)，保證涵蓋 start 起（None＝全部歷史）。"""
-    with _locks.setdefault(ticker, threading.Lock()):
-        start = max(start or HISTORY_START, HISTORY_START)
-        now = market_db.now()
-        stale, status = False, "fresh"
-        with closing(market_db.connect()) as conn:
-            state = conn.execute("SELECT covered_from, fetched_at FROM adjusted_history WHERE ticker=?",
-                                 (ticker,)).fetchone()
-        if state is None:
-            covered_from = now.date() - FIRST_SPAN
-            rows = _fetch_range(ticker, covered_from, now.date())
-            if not rows:
-                return [], stale, status
-            _save(ticker, rows, covered_from, now.isoformat())
-        else:
-            covered_from = date.fromisoformat(state[0])
-            # 往回補之前一定先核對尾端，否則舊基準的庫存會接上新基準的區塊
-            if start < covered_from or now - datetime.fromisoformat(state[1]) > TAIL_TTL:
-                stale, status = _check_tail(ticker, covered_from, now)
+    return _retry(ticker, lambda: _load(ticker, max(start or HISTORY_START, HISTORY_START)))
 
-        if start < covered_from and (stale or status != "fresh"):
-            raise SourceError(f"{ticker} 歷史資料更新失敗，無法提供 {start} 起的完整區間")
-        while start < covered_from:
-            end = covered_from - timedelta(days=1)
-            covered_from = max(HISTORY_START, end - MAX_SPAN)
-            rows = _fetch_range(ticker, covered_from, end)
-            if not rows:
-                # shortcut: 整年停牌的股票會漏掉更早歷史，遇到實例再改成連續多個空區塊才停
-                covered_from = HISTORY_START
-            _save(ticker, rows, covered_from, now.isoformat())
-        return _rows(ticker), stale, status
+
+def _retry[T](ticker: str, work: Callable[[], T]) -> T:
+    """同程序用鎖串行；別的程序同時改了同一檔就從頭重做。"""
+    with _locks.setdefault(ticker, threading.Lock()):
+        for _ in range(CONFLICT_ATTEMPTS):
+            try:
+                return work()
+            except _Conflict:
+                logger.info("%s: 另一個程序剛更新過，重做一次", ticker)
+        raise SourceError(f"{ticker} 正在被其他程序更新，請稍後再試")
+
+
+def _load(ticker: str, start: date) -> tuple[list[dict], bool, str]:
+    now = market_db.now()
+    stale, status = False, "fresh"
+    state = _state(ticker)
+    if state is None:
+        covered_from = now.date() - FIRST_SPAN
+        rows = _fetch_range(ticker, covered_from, now.date())
+        if not rows:
+            return [], stale, status
+        state = _save(ticker, rows, covered_from, now.isoformat(), state)
+    else:
+        covered_from = date.fromisoformat(state[0])
+        # 往回補之前一定先核對尾端，否則舊基準的庫存會接上新基準的區塊
+        if start < covered_from or now - datetime.fromisoformat(state[1]) > TAIL_TTL:
+            stale, status, state = _check_tail(ticker, covered_from, now, state)
+
+    if start < covered_from and (stale or status != "fresh"):
+        raise SourceError(f"{ticker} 歷史資料更新失敗，無法提供 {start} 起的完整區間")
+    while start < covered_from:
+        end = covered_from - timedelta(days=1)
+        covered_from = max(HISTORY_START, end - MAX_SPAN)
+        rows = _fetch_range(ticker, covered_from, end)
+        if not rows:
+            # shortcut: 整年停牌的股票會漏掉更早歷史，遇到實例再改成連續多個空區塊才停
+            covered_from = HISTORY_START
+        state = _save(ticker, rows, covered_from, now.isoformat(), state)
+    return _rows(ticker), stale, status
 
 
 def refetch(ticker: str) -> int:
     """已涵蓋的區間整段重抓並替換；回傳用掉的請求數。重抓結果少了任何已存日期就不動。"""
-    with _locks.setdefault(ticker, threading.Lock()):
-        with closing(market_db.connect()) as conn:
-            state = conn.execute("SELECT covered_from FROM adjusted_history WHERE ticker=?", (ticker,)).fetchone()
-        if state is None:
-            raise SourceError("沒有已存的歷史")
-        now = market_db.now()
-        covered_from = date.fromisoformat(state[0])
-        full = _fetch_range(ticker, covered_from, now.date())
-        if not {r["time"] for r in _rows(ticker)} <= {r["time"] for r in full}:
-            raise SourceError("重抓結果缺少已存日期")
-        _save(ticker, full, covered_from, now.isoformat(), replace=True)
-        on_basis_change()
-        return (now.date() - covered_from).days // (MAX_SPAN.days + 1) + 1
+    return _retry(ticker, lambda: _refetch(ticker))
+
+
+def _refetch(ticker: str) -> int:
+    state = _state(ticker)
+    if state is None:
+        raise SourceError("沒有已存的歷史")
+    now = market_db.now()
+    covered_from = date.fromisoformat(state[0])
+    full = _fetch_range(ticker, covered_from, now.date())
+    if not {r["time"] for r in _rows(ticker)} <= {r["time"] for r in full}:
+        raise SourceError("重抓結果缺少已存日期")
+    _save(ticker, full, covered_from, now.isoformat(), state, replace=True)
+    on_basis_change()
+    return (now.date() - covered_from).days // (MAX_SPAN.days + 1) + 1
 
 
 def quoted_at(payload: dict) -> str | None:
