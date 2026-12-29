@@ -222,6 +222,8 @@ export interface MonthlyRevenue {
   month: string // YYYY-MM
   revenue: number | null // 新台幣元，顯示時才換算億元
   yoy: number | null // 年增率 %，去年同月缺值／為零時 null
+  // 首次公布的時間證據；announced_at 是公司重大訊息時間，沒有時公布於 absent_at 與 first_seen_at 之間
+  released: { announced_at: string | null; absent_at: string | null; first_seen_at: string } | null
 }
 
 export interface StockProfile {

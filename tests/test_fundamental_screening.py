@@ -156,6 +156,8 @@ def test_supplements_match_only_reviewed_company_year_and_revenue_has_six_calend
         raw["ticker"] = "6488"
         for row in raw["records"]:
             row["stock_id"] = "6488"
+    released = {"announced_at": None, "absent_at": None, "first_seen_at": "2026-10-11T02:00:00+08:00"}
+    data["monthly_revenue"]["release_dates"] = {"2026-09": released}
     result = evaluate_fundamental(data, industry="半導體業")
     score = result["rules"][3]["value"]
     assert score["known_signals"] == 9 and score["score"] is not None
@@ -166,6 +168,7 @@ def test_supplements_match_only_reviewed_company_year_and_revenue_has_six_calend
     assert annual["supplement"]["reviewed_on"] == "2026-10-16"
     monthly = result["monthly_revenue"]
     assert [row["month"] for row in monthly] == [f"2026-{m:02d}" for m in range(4, 10)]
+    assert monthly[0]["released"] is None and monthly[-1]["released"] == released
     assert monthly[0]["revenue"] is None and monthly[-1]["revenue"] == 120
     assert monthly[-1]["yoy"] == pytest.approx(20)
     # 新年度不可沿用舊年度補充值。

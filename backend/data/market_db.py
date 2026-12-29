@@ -80,6 +80,16 @@ CREATE TABLE IF NOT EXISTS announcements (
 );
 CREATE INDEX IF NOT EXISTS announcements_spoken_at ON announcements(spoken_at);
 
+-- 月營收；更正另存一列。absent_at＝前一次檢查時還沒有這個數字，NULL＝第一次抓就有，公布日未知
+CREATE TABLE IF NOT EXISTS monthly_revenue (
+    ticker        TEXT NOT NULL,
+    month         TEXT NOT NULL,
+    revenue       INTEGER NOT NULL,
+    absent_at     TEXT,
+    first_seen_at TEXT NOT NULL,
+    PRIMARY KEY(ticker, month, first_seen_at)
+);
+
 -- Fugle 還原日行情；同一 ticker 永遠只有單一還原基準（除權息時整檔替換）
 CREATE TABLE IF NOT EXISTS daily_prices_adjusted (
     ticker        TEXT NOT NULL,

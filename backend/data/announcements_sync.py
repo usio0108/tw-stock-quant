@@ -32,7 +32,7 @@ _CELL = re.compile(r"<td[^>]*>(.*?)</td>", re.S | re.I)
 _MARKET = re.compile(r"TYPEK\.value='(\w+)'")
 
 
-def _clean(text: str) -> str:
+def clean(text: str) -> str:
     """兩個來源的換行與罕用字寫法不同（⼈ 或 &#12040;），統一後標題才對得上。"""
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", text))).strip()
 
@@ -71,7 +71,7 @@ def parse_day(page: str, day: date) -> list[tuple[str, str, str]]:
         if market is None:
             continue
         seen += 1
-        ticker, _, spoken_on, clock, title = (_clean(cell) for cell in _CELL.findall(match[1])[:5])
+        ticker, _, spoken_on, clock, title = (clean(cell) for cell in _CELL.findall(match[1])[:5])
         if _roc(spoken_on) != day.isoformat():
             raise ValueError(f"回應日期 {spoken_on} 與請求的 {day} 不符")
         if market[1] in ("sii", "otc"):
@@ -87,7 +87,7 @@ def _details(rows: list[dict]) -> list[tuple]:
         row = {name.strip(): value for name, value in raw.items()}  # 上市的「主旨 」欄名多一個空白
         occurred = row["事實發生日"]
         result.append((row.get("公司代號") or row["SecuritiesCompanyCode"], _spoken_at(_roc(row["發言日期"]), row["發言時間"]),
-                       _clean(row["主旨"]), row["說明"].replace("\r\n", "\n").strip(), row["符合條款"] or None,
+                       clean(row["主旨"]), row["說明"].replace("\r\n", "\n").strip(), row["符合條款"] or None,
                        _roc(occurred) if occurred else None))
     return result
 
@@ -98,7 +98,7 @@ def _is_final(conn: sqlite3.Connection, day: date) -> bool:
                         (day.isoformat(), (day + timedelta(days=1)).isoformat(), day.isoformat())).fetchone() is not None
 
 
-def _run(conn: sqlite3.Connection, source: str, endpoint: str, work) -> int:
+def run_logged(conn: sqlite3.Connection, source: str, endpoint: str, work) -> int:
     """work(started) 寫入資料並回傳列數；資料與 fetch_log 同一個 transaction。"""
     started = now().isoformat()
     try:
@@ -143,7 +143,7 @@ def sync(conn: sqlite3.Connection, start: date, end: date, *, details: bool) -> 
             continue
         time.sleep(REQUEST_INTERVAL)
         try:
-            counts["titles"] += _run(conn, "mops_t05st01", f"{MOPS_URL}?date={day}", store_titles(day))
+            counts["titles"] += run_logged(conn, "mops_t05st01", f"{MOPS_URL}?date={day}", store_titles(day))
             counts["days"] += 1
             streak = 0
         except Exception as error:
@@ -154,7 +154,7 @@ def sync(conn: sqlite3.Connection, start: date, end: date, *, details: bool) -> 
                 break
     for url in DETAIL_URLS if details else ():
         try:
-            counts["details"] += _run(conn, "exchange_daily", url, store_details(url))
+            counts["details"] += run_logged(conn, "exchange_daily", url, store_details(url))
         except Exception as error:
             errors.append(f"{url}: {type(error).__name__}: {error}")
     return {"status": "error" if errors else "ok", **counts, "errors": errors}

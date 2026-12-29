@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import type { FundamentalAnalysis, FundamentalRule } from "@/lib/types"
+import type { FundamentalAnalysis, FundamentalRule, MonthlyRevenue } from "@/lib/types"
 import { formatDate, formatDateTime } from "@/lib/utils"
 
 const signalLabels: Record<string, string> = {
@@ -25,6 +25,14 @@ function verdict(rule: FundamentalRule | undefined): string {
   if (rule.status === "needs_review") return "數值待核對，暫不判定"
   if (rule.condition_met == null) return "資料不足，暫不判定"
   return rule.condition_met ? "研究條件符合門檻" : "研究條件未符合門檻"
+}
+
+function releaseDate(released: MonthlyRevenue["released"]): string {
+  if (released?.announced_at) return formatDate(released.announced_at.slice(0, 10))
+  if (!released?.absent_at) return "—"
+  const from = formatDate(released.absent_at.slice(0, 10))
+  const to = formatDate(released.first_seen_at.slice(0, 10))
+  return from === to ? to : `${from}～${to.slice(5)}`
 }
 
 export function FundamentalPanel({ ticker }: { ticker: string }) {
@@ -98,12 +106,13 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
     <div>
       <h4 className="text-sm text-zinc-200">近六個月營收 {latestMonth && <span className="text-xs text-zinc-400">· 截至 {formatDate(latestMonth)}</span>}</h4>
       <p className="my-2 text-xs text-zinc-400">{verdict(revenue)}；最近三個月的年增率均須大於 0%。</p>
-      {rows.length ? <Table><TableHeader><TableRow className="border-zinc-800"><TableHead>月份</TableHead><TableHead className="text-right">營收（億元）</TableHead><TableHead className="text-right">年增率</TableHead></TableRow></TableHeader>
+      {rows.length ? <Table><TableHeader><TableRow className="border-zinc-800"><TableHead>月份</TableHead><TableHead className="text-right">營收（億元）</TableHead><TableHead className="text-right">年增率</TableHead><TableHead className="text-right">公布日</TableHead></TableRow></TableHeader>
         <TableBody>{rows.map((row) => <TableRow key={row.month} className="border-zinc-800"><TableCell className="text-zinc-300">{formatDate(row.month)}</TableCell>
           <TableCell className="text-right tabular-nums">{row.revenue != null ? (row.revenue / 1e8).toLocaleString("zh-TW", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : "—"}</TableCell>
           <TableCell className={`text-right tabular-nums ${row.yoy == null ? "text-zinc-400" : row.yoy >= 0 ? "text-red-400" : "text-emerald-400"}`}>{row.yoy != null ? `${row.yoy >= 0 ? "+" : ""}${row.yoy.toFixed(2)}%` : "—"}</TableCell>
+          <TableCell className="text-right tabular-nums text-zinc-400">{releaseDate(row.released)}</TableCell>
         </TableRow>)}</TableBody></Table> : <p className="text-sm text-zinc-400">暫無可用月營收，未以示範資料替代。</p>}
-      <p className="mt-2 text-xs leading-relaxed text-zinc-400">年增率比較去年同月；去年同月缺值或為零時顯示 —。營收月份依實際所屬年月，並非資料入庫日期。</p>
+      <p className="mt-2 text-xs leading-relaxed text-zinc-400">年增率比較去年同月；去年同月缺值或為零時顯示 —。營收月份依實際所屬年月，並非資料入庫日期。公布日優先用公司重大訊息的日期，沒有的話顯示觀測站首次出現的區間；開始每日記錄之前的月份顯示 —。</p>
     </div>
     <details className="rounded-lg border border-zinc-800 px-4">
       <summary className="flex min-h-11 cursor-pointer items-center text-sm text-zinc-200">資料來源、期間與限制</summary>

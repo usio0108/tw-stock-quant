@@ -44,7 +44,7 @@ GET /stocks/6488/fundamentals?dataset=monthly_revenue&start_date=2024-01-01
 | `income_statement` | `TaiwanStockFinancialStatements` | 各期 EPS、淨利、營收與毛利等原始科目 |
 | `balance_sheet` | `TaiwanStockBalanceSheet` | 資產、負債、權益等原始科目 |
 | `cash_flow` | `TaiwanStockCashFlowsStatement` | 營業現金流、資本支出與股本交易等原始科目 |
-| `monthly_revenue` | `TaiwanStockMonthRevenue` | 月營收本值，保留年份、月份與 `create_time` |
+| `monthly_revenue` | `TaiwanStockMonthRevenue` | 月營收本值，保留年份、月份與 `create_time`；另附 `release_dates`（各月份首次公布的時間證據，讀 market.db） |
 | `dividends` | `TaiwanStockDividend` | 股利政策、除息與付款日期，不等同已領取股息 |
 
 成功回 `{ticker, source:"FinMind", dataset, start_date, end_date, fetched_at, records}`；

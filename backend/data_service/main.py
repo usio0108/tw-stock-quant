@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException
 
-from backend.data import announcements_sync
+from backend.data import announcements_sync, monthly_revenue_sync
 from backend.data.universe import yahoo_symbol
 from backend.data_service.sources import (
     adjusted,
@@ -74,7 +74,10 @@ def get_fundamentals(
     end_date = end_date or today
     if not start_date <= end_date <= today:
         raise HTTPException(422, "日期須符合 start_date ≤ end_date ≤ 台北今日")
-    return fundamental.fetch_fundamentals(ticker, dataset, start_date, end_date)
+    result = fundamental.fetch_fundamentals(ticker, dataset, start_date, end_date)
+    if dataset == "monthly_revenue":
+        result = {**result, "release_dates": monthly_revenue_sync.release_dates(ticker)}
+    return result
 
 
 @app.get("/stocks/{ticker}/dividends")

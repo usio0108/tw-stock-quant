@@ -201,6 +201,7 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
     conditions = [rule["condition_met"] for rule in rules]
     monthly = []
     if tables.get("monthly_revenue"):
+        released = data["monthly_revenue"].get("release_dates", {})
         end = latest("monthly_revenue")
         periods = [end]
         for _ in range(5):
@@ -214,7 +215,8 @@ def evaluate_fundamental(data: dict, *, industry: str) -> dict:
                 yoy = revenue_yoy(current_value, prior_value)
             except ValueError:
                 yoy = None
-            monthly.append({"month": period[:7], "revenue": current_value, "yoy": yoy})
+            monthly.append({"month": period[:7], "revenue": current_value, "yoy": yoy,
+                            "released": released.get(period[:7])})
     return {"ticker": next(iter(tickers)), "rule_version": "fundamental-v1-research",
             "scope": "fundamental_only", "status": "incomplete" if None in conditions else "calculated_unverified",
             "passed": None, "conditions_met": all(conditions) if None not in conditions else None,
