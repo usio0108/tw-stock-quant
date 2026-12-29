@@ -48,6 +48,11 @@ export function removeFromWatchlist(ticker: string) {
   return writeRaw(readRaw().filter((t) => t !== ticker))
 }
 
+export function addToWatchlist(ticker: string) {
+  const current = readRaw()
+  return current.includes(ticker) || writeRaw([...current, ticker])
+}
+
 export function toggleWatchlist(ticker: string) {
   const current = readRaw()
   if (current.includes(ticker)) {
@@ -55,6 +60,15 @@ export function toggleWatchlist(ticker: string) {
   } else {
     return writeRaw([...current, ticker])
   }
+}
+
+/** 從文字檔匯入，只新增不刪除；儲存失敗回 null */
+export function importWatchlist(text: string) {
+  const found = [...new Set(text.toUpperCase().split(/[\s,，、;]+/).filter((t) => /^\d{4,6}[A-Z]?\d?$/.test(t)))]
+  const current = readRaw()
+  const added = found.filter((t) => !current.includes(t))
+  if (added.length && !writeRaw([...current, ...added])) return null
+  return { found: found.length, added: added.length }
 }
 
 // 讓元件即時反映自選股變化（同分頁內加入/移除、跨分頁 storage 事件都會觸發重新渲染）

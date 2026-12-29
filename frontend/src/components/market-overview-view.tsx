@@ -4,15 +4,17 @@ import { useCallback, useEffect, useState } from "react"
 import { RotateCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Term } from "@/components/info-popover"
+import { LoadError } from "@/components/panel"
 import { StatCard } from "@/components/stat-card"
 import { UpdatedAt } from "@/components/updated-at"
+import { MarketContextCard } from "@/components/market-context"
 import { MarketIntradaySection } from "@/components/market/intraday-section"
-import { GlobalIndicesRow } from "@/components/market/global-indices-row"
-import { FuturesCard } from "@/components/market/futures-card"
+import { FuturesCards } from "@/components/market/futures-card"
 import { RankingsSection } from "@/components/market/rankings-section"
 import { MarketNewsSection } from "@/components/market/news-section"
 import type { BusinessCycleLight, MarketIndicesData, MarketOverviewData } from "@/lib/types"
-import { changeColor, formatTimeShort } from "@/lib/utils"
+import { changeColor, formatChange, formatDate, formatTimeShort } from "@/lib/utils"
 
 // 國發會官方景氣對策信號燈的 5 色分級，跟頁面其他地方的「紅漲綠跌」是不同的顏色系統
 // （紅燈＝過熱，不等於「漲」；綠燈＝穩定，不等於「跌」），所以用色點而不是文字顏色，
@@ -25,23 +27,15 @@ const LIGHT_DOT: Record<BusinessCycleLight, string> = {
   blue: "bg-blue-500",
 }
 
-function fmtChange(change: number, suffix = "") {
-  const sign = change > 0 ? "+" : ""
-  return `${sign}${change}${suffix}`
+function fmtChange(change: number) {
+  return `${change > 0 ? "+" : ""}${change}`
 }
-
-const BREADTH_ITEMS: Array<{ key: "up" | "down" | "flat" | "limit_up" | "limit_down"; label: string }> = [
-  { key: "up", label: "上漲家數" },
-  { key: "down", label: "下跌家數" },
-  { key: "flat", label: "平盤家數" },
-  { key: "limit_up", label: "漲停家數" },
-  { key: "limit_down", label: "跌停家數" },
-]
 
 export function MarketOverviewView() {
   const [data, setData] = useState<MarketOverviewData | null>(null)
   const [indices, setIndices] = useState<MarketIndicesData | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [manualKey, setManualKey] = useState(0) // 盤後資料只在手動重新整理時重讀
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [failed, setFailed] = useState<string[]>([])
@@ -88,193 +82,109 @@ export function MarketOverviewView() {
     }
   }, [fetchData])
 
+  const session = indices?.taiex?.quoted_at?.slice(0, 10)
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
-      {/* 標題列 */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-white">台股市場總覽</h1>
-          <p className="text-xs text-muted-foreground mt-1">指數是即時報價，其餘是盤後資料，各區塊標示自己的資料日期。</p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-zinc-700"
-          onClick={() => fetchData()}
-          disabled={loading}
-        >
+    <div className="mx-auto max-w-[80rem] space-y-3 px-4 py-4 md:px-6">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold text-white">市場總覽</h1>
+        <Button variant="outline" size="sm" className="border-zinc-700 max-md:h-11" onClick={() => { setManualKey((key) => key + 1); fetchData() }} disabled={loading}>
           <RotateCw size={14} className={loading ? "animate-spin" : ""} />
           重新整理
         </Button>
       </div>
 
       {failed.length > 0 && data && indices && (
-        <p role="status" className="text-xs text-amber-400">
+        <p role="status" className="text-[0.8125rem] text-amber-300">
           {failed.join("、")}更新失敗，顯示的是上次成功的資料{updatedAt && `（${formatTimeShort(updatedAt.toISOString())}）`}。
         </p>
       )}
 
       {error && !(data && indices) ? (
-        <div className="flex flex-col items-center justify-center gap-3 py-24 text-center px-6">
-          <p className="text-sm text-zinc-200">暫時無法載入市場資料</p>
-          <p className="text-xs text-muted-foreground">資料服務可能未啟動，可以按上方「重新整理」再試一次</p>
-        </div>
-      ) : (
-      <>
-      {/* 大盤分時走勢 */}
-      <div id="intraday"><MarketIntradaySection refreshKey={refreshKey} /></div>
-
-      {/* 五個指數/指標卡 */}
-      <div id="cards" className="grid scroll-mt-4 grid-cols-2 md:grid-cols-5 gap-3">
-        {loading || !data || !indices ? (
-          [...Array(5)].map((_, i) => <Skeleton key={i} className="h-24 bg-zinc-900" />)
-        ) : (
-          <>
-            <StatCard
-              label="加權指數"
-              value={indices.taiex ? indices.taiex.value.toLocaleString() : "—"}
-              sub={
-                indices.taiex
-                  ? `${fmtChange(indices.taiex.change)} (${fmtChange(indices.taiex.change_pct)}%)`
-                  : "暫時取不到資料"
-              }
-              valueClassName={
-                indices.taiex ? changeColor(indices.taiex.change) : "text-zinc-500"
-              }
-              updated={indices.taiex?.quoted_at ?? undefined}
-              hint="台股大盤的整體溫度計，反映上市公司平均表現"
-            />
-            <StatCard
-              label="櫃買指數"
-              value={indices.otc ? indices.otc.value.toLocaleString() : "—"}
-              sub={
-                indices.otc
-                  ? `${fmtChange(indices.otc.change)} (${fmtChange(indices.otc.change_pct)}%)`
-                  : "暫時取不到資料"
-              }
-              valueClassName={
-                indices.otc ? changeColor(indices.otc.change) : "text-zinc-500"
-              }
-              updated={indices.otc?.quoted_at ?? undefined}
-              hint="上櫃公司的大盤指數，公司規模通常較小、波動較大"
-            />
-            <StatCard
-              label="景氣燈號"
-              value={data.business_cycle?.label ?? "—"}
-              sub={data.business_cycle ? `${data.business_cycle.score} 分` : "暫時取不到資料"}
-              dot={data.business_cycle ? LIGHT_DOT[data.business_cycle.light] : undefined}
-              updated={data.business_cycle?.month}
-              hint="國發會每月公布，紅燈代表景氣過熱、綠燈穩定、藍燈低迷。這是獨立的燈號顏色，跟其他卡片的紅漲綠跌無關"
-            />
-            <StatCard
-              label="USD/TWD"
-              value={data.usdtwd?.value.toFixed(3) ?? "—"}
-              sub={data.usdtwd ? fmtChange(data.usdtwd.change) : "暫時取不到資料"}
-              valueClassName={changeColor(data.usdtwd?.change)}
-              updated={data.usdtwd?.date}
-              hint="台幣貶值（數字變大）時，外資較容易撤出台股"
-            />
-            <StatCard
-              label="美債 10Y"
-              value={data.us10y ? `${data.us10y.value.toFixed(3)}%` : "—"}
-              sub={data.us10y ? fmtChange(data.us10y.change, " 個百分點") : "暫時取不到資料"}
-              valueClassName={changeColor(data.us10y?.change)}
-              updated={data.us10y?.date}
-              hint="殖利率快速走升，會壓抑高本益比成長股的估值"
-            />
-          </>
-        )}
-      </div>
-
-      {/* 國際指數 */}
-      <div id="global" className="scroll-mt-4">
-        {loading || !indices ? <Skeleton className="h-20 bg-zinc-900" /> : <GlobalIndicesRow indices={indices.global} />}
-      </div>
-
-      {/* 三大法人 */}
-      <div id="institutional" className="scroll-mt-4">
-        <p className="text-sm text-zinc-400 mb-2">上市三大法人買賣超（億元）</p>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {loading || !data ? (
-            [...Array(3)].map((_, i) => <Skeleton key={i} className="h-24 bg-zinc-900" />)
-          ) : !data.institutional ? (
-            <p className="text-sm text-muted-foreground">暫時取不到三大法人資料。</p>
-          ) : (
-            <>
-              <StatCard
-                label="外資"
-                value={`${fmtChange(data.institutional.foreign)} 億`}
-                valueClassName={changeColor(data.institutional.foreign)}
-                updated={data.institutional.date}
-                hint="正數代表外國資金買進多於賣出；外資是三大法人中影響力最大的"
-              />
-              <StatCard
-                label="投信"
-                value={`${fmtChange(data.institutional.trust)} 億`}
-                valueClassName={changeColor(data.institutional.trust)}
-                updated={data.institutional.date}
-                hint="本土基金的買賣；月底作帳行情前常見投信買超"
-              />
-              <StatCard
-                label="自營商"
-                value={`${fmtChange(data.institutional.dealer)} 億`}
-                valueClassName={changeColor(data.institutional.dealer)}
-                updated={data.institutional.date}
-                hint="券商自有資金，含避險部位，波動較大、參考性較低"
-              />
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* 台指期貨 */}
-      <div id="futures" className="scroll-mt-4">
-        <p className="text-sm text-zinc-400 mb-2">台指期貨</p>
-        <FuturesCard />
-      </div>
-
-      {/* 市場廣度與成交量 */}
-      <div id="breadth" className="scroll-mt-4">
-        <div className="mb-2 flex items-baseline justify-between gap-2">
-          <p className="text-sm text-zinc-400">上市市場廣度與成交量</p>
-          {data?.breadth && <UpdatedAt value={data.breadth.date} />}
-        </div>
-        {loading || !data ? (
-          <Skeleton className="h-20 bg-zinc-900" />
-        ) : !data.breadth || !data.turnover ? (
-          <p className="text-sm text-muted-foreground">暫時取不到市場廣度資料。</p>
-        ) : (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-md p-4 flex flex-wrap justify-between gap-4">
-            <div className="text-center">
-              <p className="text-2xl font-semibold tabular-nums text-white">{data.turnover.value.toLocaleString()}</p>
-              <p className="text-xs text-muted-foreground mt-1">成交值（億元）</p>
-            </div>
-            <div className="text-center">
-              <p className="text-2xl font-semibold tabular-nums text-white">{data.turnover.volume}</p>
-              <p className="text-xs text-muted-foreground mt-1">成交量（億股）</p>
-            </div>
-            {BREADTH_ITEMS.map(({ key, label }) => (
-              <div key={key} className="text-center">
-                <p className="text-2xl font-semibold tabular-nums text-white">
-                  {data.breadth![key].toLocaleString()}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">{label}</p>
-              </div>
-            ))}
-          </div>
-        )}
-        <p className="text-xs text-muted-foreground mt-2">家數只算上市股票，漲停、跌停已包含在上漲、下跌家數內；成交值與成交量包含 ETF、權證等全部上市證券</p>
-      </div>
-
-      {/* 排行榜 */}
-      <div id="rankings" className="scroll-mt-4"><RankingsSection /></div>
-
-      {/* 新聞快訊 */}
-      <div id="news" className="scroll-mt-4"><MarketNewsSection /></div>
-
-      <p className="text-xs leading-relaxed text-muted-foreground">市場環境與操作強度：尚未判定。判斷規則還沒定義與驗證，這裡只呈現可核實的數據，不給操作建議。</p>
-      </>
+        <div className="surface"><LoadError what="市場資料（資料服務可能未啟動）" retry={() => fetchData()} /></div>
+      ) : !data || !indices ? <CardSkeletons count={4} className="grid-cols-2 min-[1200px]:grid-cols-4" /> : (
+        <section id="cards" aria-label="今日行情" className="grid scroll-mt-4 grid-cols-2 gap-3 min-[1200px]:grid-cols-4">
+          {([["加權指數", indices.taiex, "上市公司的整體溫度計"], ["櫃買指數", indices.otc, "上櫃公司，規模較小、波動較大"]] as const).map(([label, quote, hint]) => (
+            <StatCard key={label} size="lg" label={label} value={quote?.value.toLocaleString() ?? "—"} updated={quote?.quoted_at ?? undefined}
+              change={quote ? { text: formatChange(quote.change, quote.change_pct), value: quote.change } : undefined} hint={quote ? hint : "暫時取不到資料"} />
+          ))}
+          <StatCard size="lg" label={`成交值${staleDate(data.turnover?.date, session)}`} value={data.turnover ? Math.round(data.turnover.value).toLocaleString() : "—"} updated={data.turnover?.date}
+            sub={data.turnover ? `億元，共 ${data.turnover.volume} 億股` : undefined} hint={data.turnover ? "越大代表交易越熱絡，不代表會漲" : "暫時取不到資料"} help="上市全部證券的成交金額，包含 ETF 與權證。" />
+          {data.breadth ? <BreadthCard breadth={data.breadth} label={`漲跌家數${staleDate(data.breadth.date, session)}`} /> : <StatCard size="lg" label="漲跌家數" value="—" hint="暫時取不到資料" />}
+        </section>
       )}
+
+      <MarketContextCard refreshKey={manualKey} />
+
+      <div className="grid gap-3 min-[1200px]:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)]">
+        <MarketIntradaySection refreshKey={refreshKey} />
+        <div className="grid grid-cols-2 gap-3 md:max-[1200px]:grid-cols-1">
+          <section id="institutional" aria-label="三大法人上市買賣超" className="grid auto-rows-fr scroll-mt-4 gap-3 md:max-[1200px]:grid-cols-3">
+            {!data ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-2xl bg-zinc-900" />)
+              : !data.institutional ? <div className="surface"><LoadError what="三大法人資料" retry={() => fetchData()} /></div>
+              : ([["外資買賣超", data.institutional.foreign, "影響力最大的法人", "外國資金在上市股票的買進減賣出，正數代表買得比較多。"],
+                  ["投信買賣超", data.institutional.trust, "本土基金", "投信是本土基金公司。月底作帳行情前常見買超。"],
+                  ["自營商買賣超", data.institutional.dealer, "券商自有資金", "包含避險部位，波動較大、參考性較低。"]] as const).map(([label, value, hint, help]) => (
+                <StatCard key={label} label={label} value={`${fmtChange(value)} 億`} valueClassName={changeColor(value)} updated={data.institutional!.date} hint={hint} help={help} />
+              ))}
+          </section>
+          <section id="futures" aria-label="台指期貨" className="grid auto-rows-fr scroll-mt-4 gap-3 md:max-[1200px]:grid-cols-3"><FuturesCards refreshKey={manualKey} /></section>
+        </div>
+      </div>
+
+      {!data || !indices ? (!error && <CardSkeletons count={7} className="grid-cols-2 md:grid-cols-4 2xl:grid-cols-7" />) : (
+        <section id="global" aria-label="國際與總經" className="grid scroll-mt-4 grid-cols-2 gap-3 md:grid-cols-12">
+          <StatCard className="max-md:col-span-2 md:col-span-4" label="景氣燈號" value={data.business_cycle?.label ?? "—"} sub={data.business_cycle ? `${data.business_cycle.score} 分` : "暫時取不到"}
+            dot={data.business_cycle ? LIGHT_DOT[data.business_cycle.light] : undefined} updated={data.business_cycle?.month}
+            hint="紅燈是景氣過熱、綠燈穩定、藍燈低迷" help="國發會每月公布。這是獨立的燈號顏色，跟漲跌的紅綠無關。" />
+          <StatCard className="md:col-span-4" label="美元／台幣" value={data.usdtwd?.value.toFixed(3) ?? "—"} updated={data.usdtwd?.date}
+            change={data.usdtwd ? { text: fmtChange(data.usdtwd.change), value: data.usdtwd.change } : undefined} hint={data.usdtwd ? "變大是台幣貶值，外資較易撤出" : "暫時取不到資料"} />
+          <StatCard className="md:col-span-4" label="美債 10 年" value={data.us10y ? `${data.us10y.value.toFixed(3)}%` : "—"} updated={data.us10y?.date}
+            change={data.us10y ? { text: fmtChange(data.us10y.change), value: data.us10y.change } : undefined} hint={data.us10y ? "升太快會壓抑成長股的估值" : "暫時取不到資料"} />
+          {indices.global.map((index) => (
+            <StatCard key={index.name} className="md:col-span-3" label={index.name} value={index.value?.toLocaleString() ?? "—"} updated={index.quoted_at ?? undefined}
+              change={index.change_pct == null ? undefined : { text: `${index.change_pct > 0 ? "+" : ""}${index.change_pct.toFixed(2)}%`, value: index.change_pct }}
+              hint={!index.quoted_at ? "暫時取不到資料" : index.is_open ? "盤中" : `${index.quoted_at.slice(5, 10).replace("-", "/")} 收盤`} />
+          ))}
+        </section>
+      )}
+
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <RankingsSection refreshKey={manualKey} />
+        <MarketNewsSection refreshKey={manualKey} />
+      </div>
+    </div>
+  )
+}
+
+/** 資料不是最近一個交易日的才標日期，避免和即時指數混在一起看 */
+function staleDate(date?: string, session?: string) {
+  return date && session && date !== session ? `（${formatDate(date).slice(5)}）` : ""
+}
+
+function CardSkeletons({ count, className }: { count: number; className: string }) {
+  return <div className={`grid gap-3 ${className}`}>{Array.from({ length: count }, (_, i) => <Skeleton key={i} className="h-28 rounded-2xl bg-zinc-900" />)}</div>
+}
+
+function BreadthCard({ breadth, label }: { breadth: NonNullable<MarketOverviewData["breadth"]>; label: string }) {
+  const total = breadth.up + breadth.flat + breadth.down
+  return (
+    <div className="surface min-w-0 px-4 py-3.5">
+      <div className="flex items-center justify-between gap-1">
+        <Term help="上市股票的漲跌家數，漲停、跌停已包含在內。指數漲但下跌家數較多，代表只靠少數大型股撐著。">{label}</Term>
+        <UpdatedAt value={breadth.date} />
+      </div>
+      <p className="mt-1.5 flex items-baseline justify-between text-[1.75rem] font-semibold leading-9 tracking-[-0.025em] tabular-nums">
+        <span className="text-red-400"><span className="sr-only">上漲 </span>{breadth.up.toLocaleString()}</span>
+        <span className="text-emerald-400"><span className="sr-only">下跌 </span>{breadth.down.toLocaleString()}</span>
+      </p>
+      <div aria-hidden="true" className="mt-1.5 flex h-1.5 gap-0.5 *:rounded-full">
+        <span className="bg-red-400" style={{ width: `${(breadth.up / total) * 100}%` }} />
+        <span className="bg-zinc-500" style={{ width: `${(breadth.flat / total) * 100}%` }} />
+        <span className="flex-1 bg-emerald-400" />
+      </div>
+      <p className="mt-2 flex flex-wrap justify-between gap-x-2 text-[0.8125rem] tabular-nums text-zinc-400">
+        <span>漲停 {breadth.limit_up}</span><span>平盤 {breadth.flat}</span><span>跌停 {breadth.limit_down}</span>
+      </p>
     </div>
   )
 }

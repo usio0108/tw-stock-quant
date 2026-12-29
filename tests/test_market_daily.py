@@ -79,13 +79,17 @@ def test_institutional_total_mismatch_is_not_shown(web):
     assert main.get_market_overview()["institutional"] is None
 
 
-def test_business_cycle_uses_the_latest_month_with_a_light(web):
+@pytest.mark.parametrize(("latest", "expected"), [
+    ("202611,24,綠", {"month": "2026-11", "score": 24, "light": "green", "label": "綠燈"}),
+    ("202611,20,黃藍 ", {"month": "2026-11", "score": 20, "light": "yellow-blue", "label": "黃藍燈"}),
+    ("202611,20,新燈號", None)])  # 認不得時不沿用上個月
+def test_business_cycle_uses_the_latest_month_with_a_light(web, latest, expected):
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as file:
-        file.writestr("景氣指標與燈號.csv", "\ufeffDate,景氣對策信號綜合分數,景氣對策信號\n202610,40,紅\n202611,24,綠\n202612,-,-\n")
+        file.writestr("景氣指標與燈號.csv", "\ufeffDate,景氣對策信號綜合分數,景氣對策信號\n202610,40,紅\n" + latest + "\n202612,-,-\n")
     web["https://x/zip"] = archive.getvalue()
     web[market_daily.CYCLE_DATASET] = {"result": {"distribution": [{"resourceDownloadUrl": "https://x/zip"}]}}
-    assert main.get_market_overview()["business_cycle"] == {"month": "2026-11", "score": 24, "light": "green", "label": "綠燈"}
+    assert main.get_market_overview()["business_cycle"] == expected
 
 
 def test_rankings_use_common_stocks_with_a_comparable_price(web):

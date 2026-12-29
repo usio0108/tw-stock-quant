@@ -1,13 +1,15 @@
-import { Card, CardContent } from "@/components/ui/card"
+import type { ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
-import { cn } from "@/lib/utils"
-import { IndicatorHelp } from "@/components/indicator-help"
+import { Term } from "@/components/info-popover"
 import { UpdatedAt } from "@/components/updated-at"
+import { changeTone, cn } from "@/lib/utils"
 
 interface StatCardProps {
   label: string
   value: string
+  size?: "default" | "lg"
   sub?: string
+  change?: { text: string; value: number | null | undefined } // 漲跌標籤，依正負上色
   badge?: {
     text: string
     variant?: "default" | "secondary" | "destructive" | "outline"
@@ -16,37 +18,37 @@ interface StatCardProps {
   }
   valueClassName?: string
   hint?: string
-  help?: string
+  help?: string // 較長的說明，滑過或點按名稱時顯示
   updated?: string // 資料日期或時間，顯示在右上角
   // 用於非漲跌類的色階指標（例如景氣燈號），用小色點跟「紅漲綠跌」的文字配色做區隔，
   // 避免使用者誤把這個顏色當成漲跌方向。傳入 bg-* 的 Tailwind class。
   dot?: string
+  className?: string
+  children?: ReactNode
 }
 
-export function StatCard({ label, value, sub, badge, valueClassName, hint, help, updated, dot }: StatCardProps) {
+export function StatCard({ label, value, size = "default", sub, change, badge, valueClassName, hint, help, updated, dot, className, children }: StatCardProps) {
   return (
-    <Card className="bg-zinc-900 border-zinc-800 py-0">
-      <CardContent className="p-3">
-        <div className="flex flex-wrap items-center justify-between gap-x-1 mb-1">
-          {help ? <IndicatorHelp label={label}>{help}</IndicatorHelp> : <p className="whitespace-nowrap text-xs text-zinc-400">{label}</p>}
-          {updated && <UpdatedAt value={updated} compact />}
-        </div>
-        <div className="flex items-baseline gap-2 flex-wrap">
-          {dot && <span className={cn("inline-block w-2.5 h-2.5 rounded-full", dot)} />}
-          <span className={cn("text-xl font-semibold tabular-nums", valueClassName)}>
-            {value}
-          </span>
-          {sub && <span className="text-sm text-zinc-400 tabular-nums">{sub}</span>}
-          {badge && (
-            <Badge variant={badge.variant ?? "default"} className={cn("ml-auto text-xs", badge.className)}>
-              {badge.text}
-            </Badge>
-          )}
-        </div>
-        {hint && (
-          <p className="text-xs text-muted-foreground mt-2 leading-snug">{hint}</p>
+    <div className={cn("surface min-w-0 px-4 py-3.5", className)}>
+      <div className="flex items-center justify-between gap-1">
+        {help ? <Term help={help}>{label}</Term> : <p className="text-[0.8125rem] text-zinc-400">{label}</p>}
+        {updated && <UpdatedAt value={updated} />}
+      </div>
+      <div className={cn("mt-1.5 flex gap-x-2 gap-y-1", size === "lg" ? "flex-col items-start" : "flex-wrap items-center")}>
+        <span className={cn("font-semibold tabular-nums text-white", size === "lg" ? "text-[1.75rem] leading-9 tracking-[-0.025em]" : "text-xl leading-7 tracking-[-0.015em]", valueClassName)}>
+          {dot && <span className={cn("mr-2 inline-block size-2.5 rounded-full align-[0.08em]", dot)} />}
+          {value}
+        </span>
+        {change && <span className={cn("rounded-md px-1.5 py-0.5 text-[0.8125rem] font-medium tabular-nums", changeTone(change.value))}>{change.text}</span>}
+        {sub && <span className="text-[0.8125rem] tabular-nums text-zinc-400">{sub}</span>}
+        {badge && (
+          <Badge variant={badge.variant ?? "default"} className={cn("ml-auto text-xs", badge.className)}>
+            {badge.text}
+          </Badge>
         )}
-      </CardContent>
-    </Card>
+      </div>
+      {children}
+      {hint && <p className="mt-2 text-pretty text-[0.8125rem] leading-[1.55] text-zinc-400">{hint}</p>}
+    </div>
   )
 }

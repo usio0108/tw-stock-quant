@@ -23,12 +23,15 @@ export function TickerSearch({
   const listId = `${inputId}-results`
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<TickerSearchResult[]>([])
+  const [resultsFor, setResultsFor] = useState("") // 結果是哪個字查到的，還沒跟上輸入時不能選
+  const [message, setMessage] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [highlighted, setHighlighted] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const q = query.trim()
+    setMessage(null)
     if (!q) {
       setResults([])
       setOpen(false)
@@ -40,6 +43,7 @@ export function TickerSearch({
         .then((res) => (res.ok ? (res.json() as Promise<TickerSearchResult[]>) : []))
         .then((data) => {
           setResults(data)
+          setResultsFor(q)
           setOpen(data.length > 0)
           setHighlighted(0)
         })
@@ -65,9 +69,21 @@ export function TickerSearch({
     onSelect(ticker)
   }
 
-  function submitRaw() {
-    const t = query.trim().replace(/\.TW$/i, "")
-    if (t) pick(t)
+  // 還沒選建議就送出：代碼直接開，名稱先查出代碼
+  async function submitRaw() {
+    const q = query.trim().replace(/\.TWO?$/i, "")
+    if (!q) return
+    if (/^\d{4,6}[A-Z]?\d?$/i.test(q)) return pick(q.toUpperCase())
+    try {
+      const res = await fetch(`/api/stock/search?q=${encodeURIComponent(q)}`)
+      if (!res.ok) throw new Error()
+      const found: TickerSearchResult[] = await res.json()
+      const best = found.find((r) => r.name === q) ?? found[0]
+      if (best) pick(best.ticker)
+      else setMessage(`找不到「${q}」，請確認代碼或名稱`)
+    } catch {
+      setMessage("暫時無法搜尋，請稍後再試")
+    }
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -78,7 +94,8 @@ export function TickerSearch({
       e.preventDefault()
       setHighlighted((h) => Math.max(h - 1, 0))
     } else if (e.key === "Enter") {
-      if (open && results[highlighted]) pick(results[highlighted].ticker)
+      if (e.nativeEvent?.isComposing) return // 中文輸入法選字中的 Enter
+      if (open && resultsFor === query.trim() && results[highlighted]) pick(results[highlighted].ticker)
       else submitRaw()
     } else if (e.key === "Escape") {
       setOpen(false)
@@ -113,6 +130,7 @@ export function TickerSearch({
           <Search size={14} />
         </Button>
       </div>
+      {message && <p role="alert" className="mt-1.5 text-[0.8125rem] text-amber-300">{message}</p>}
       {open && (
         <div id={listId} role="listbox" aria-label="股票搜尋結果" className="absolute z-20 mt-1 w-full rounded-md border border-zinc-800 bg-zinc-900 shadow-lg overflow-hidden">
           {results.map((r, i) => (

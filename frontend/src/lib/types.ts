@@ -10,7 +10,7 @@ import type { Time } from "lightweight-charts"
 
 // ─── /api/market ──────────────────────────────────────────────────────────────
 // [真實] 每一項各自標資料日期，取不到的那一項為 null，不影響其他項。
-// 市場環境與操作強度的判斷規則還沒定義，留待策略階段，這裡不回任何結論。
+// 市場環境另由 /api/market/context 提供。
 
 export type MarketEnvironment = "多頭" | "盤整" | "空頭"
 
@@ -30,6 +30,25 @@ export interface MarketOverviewData {
   institutional: { date: string; foreign: number; trust: number; dealer: number } | null // 上市買賣超，億元
   breadth: { date: string; up: number; down: number; flat: number; limit_up: number; limit_down: number } | null // 上市股票家數，漲跌停已含在漲跌內
   turnover: { date: string; value: number; volume: number } | null // 上市全部證券：億元、億股
+}
+
+// ─── /api/market/context ────────────────────────────────────────────────────────
+// [真實] 每天凌晨計算；規則見 docs/reference/market-context.md
+
+export interface MarketRisk {
+  id: "foreign" | "usdtwd" | "us10y" | "breadth"
+  value: number | null // 元／%／百分點／比例（0–1）
+  active: boolean | null // null＝沒有資料
+}
+
+export interface MarketContext {
+  as_of: string | null // null＝還沒計算過
+  state: MarketEnvironment | null // null＝資料不齊，無法判定
+  since: string | null // 目前狀態從哪一天開始
+  pending: MarketEnvironment | null // 最近一天的條件和目前狀態不同，尚未滿 3 天
+  taiex: number | null
+  ma60: number | null
+  risks: MarketRisk[]
 }
 
 // ─── /api/market/indices ────────────────────────────────────────────────────────
@@ -62,7 +81,7 @@ export interface MarketIndicesData {
 // [真實] Fugle 日內 1 分 K，個股與大盤共用
 
 export interface IntradayPoint {
-  time: number // 假 UTC epoch（秒，台北壁鐘當 UTC）；格式化用 formatWallClockEpoch
+  time: number // 假 UTC epoch（秒，台北壁鐘當 UTC）
   price: number
   avg_price: number | null // 來源計算的累計成交均價；指數沒有均價，為 null
   volume: number // 個股：股；指數：成交金額（元）
@@ -418,11 +437,16 @@ export interface ChipSignal {
   id: string
   positive: boolean // true＝法人買進，false＝融資過熱等提醒
   label: string
+  days?: number // 連買天數；只有連買訊號有
+  share?: number | null // 連買期間合計買超占發行股數，0–1；沒有股數時 null
+  growth?: number // 融資 5 日增幅，0.1＝10%；只有融資大增訊號有
+  balance?: number // 目前融資餘額（張）
 }
 
 export interface ChipSignals {
   as_of: string | null // null＝還沒同步過
   stocks: Record<string, ChipSignal[]>
+  names: Record<string, string> // 有訊號的股票名稱
 }
 
 export interface ScreeningResult {

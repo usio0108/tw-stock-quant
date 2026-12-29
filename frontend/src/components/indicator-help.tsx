@@ -1,4 +1,3 @@
-import type { ReactNode } from "react"
 import { Info } from "lucide-react"
 
 export const INDICATOR_HELP = {
@@ -10,19 +9,6 @@ export const INDICATOR_HELP = {
   volume: "均量線是最近 5／10 根 K 棒的平均成交量，包含本根；用來觀察交易是否比平常活躍，數字單位與來源成交量一致。成交量不是成交金額。",
   ratio: "本頁量比＝本根成交量 ÷ 前 5 根平均成交量，不含本根。1.5 倍是多 50%，0.5 倍是一半；這與券商的盤中累計量比算法可能不同。尚未收完的 K 棒，不宜直接與完整 K 棒比較。",
   patterns: "晨星、錘子線、多頭吞噬等是偏多形狀；黃昏星、上吊線、空頭吞噬等是偏空形狀。本頁只列最近 5 根內的辨識結果；形狀本身不保證反轉，仍要配合前段趨勢與成交量。",
-}
-
-export function IndicatorHelp({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <details className="min-w-0 flex-1">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-xs text-zinc-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 [&::-webkit-details-marker]:hidden">
-        <span>{label}</span>
-        <Info size={15} aria-hidden="true" className="shrink-0" />
-        <span className="sr-only">指標說明</span>
-      </summary>
-      <p className="mb-3 text-xs leading-relaxed text-zinc-300">{children}</p>
-    </details>
-  )
 }
 
 export function IndicatorGuide() {

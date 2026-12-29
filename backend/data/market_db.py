@@ -184,6 +184,20 @@ CREATE TABLE IF NOT EXISTS big_holders (
     PRIMARY KEY(ticker, as_of)
 ) WITHOUT ROWID;
 
+-- 每日市場環境，每次整表重算；_20d 是 20 個交易日的合計或變化，above_ma60 是站上季線的股票比例
+CREATE TABLE IF NOT EXISTS market_context (
+    trade_date  TEXT PRIMARY KEY,
+    taiex       REAL NOT NULL,
+    ma60        REAL NOT NULL,
+    foreign_20d REAL,
+    usdtwd_20d  REAL,
+    us10y_20d   REAL,
+    above_ma60  REAL,
+    raw_state   TEXT,
+    state       TEXT,
+    computed_at TEXT NOT NULL
+);
+
 -- Fugle 還原日行情；同一 ticker 永遠只有單一還原基準（除權息時整檔替換）
 CREATE TABLE IF NOT EXISTS daily_prices_adjusted (
     ticker        TEXT NOT NULL,

@@ -1,14 +1,15 @@
-import { formatDate, formatDateTime, formatTimeShort } from "@/lib/utils"
+import { History } from "lucide-react"
+import { InfoPopover } from "@/components/info-popover"
+import { formatDate, formatDateTime } from "@/lib/utils"
 
-// 資料時間，固定放在卡片或區塊標題列的右側。來源只給日期時不補時間。
-// compact 給窄卡片用：有時間就省略年份，完整時間在滑鼠停留時顯示。
-export function UpdatedAt({ value, compact = false }: { value: string; compact?: boolean }) {
-  const hasTime = value.includes("T")
-  const full = hasTime ? formatDateTime(value) : formatDate(value)
+// 資料時間，固定放在卡片或區塊標題列的右側。只放圖示省版面，滑過或點按時顯示時間。
+// 不用「重新整理」的圖示，免得被當成按了會更新。來源只給日期時不補時間。
+export function UpdatedAt({ value }: { value: string }) {
+  const text = `更新時間 ${value.includes("T") ? formatDateTime(value) : formatDate(value)}`
   return (
-    <span title={`資料時間 ${full}`}
-      className={`shrink-0 whitespace-nowrap tabular-nums text-muted-foreground ${compact ? "text-[10px]" : "text-xs"}`}>
-      update: {compact && hasTime ? formatTimeShort(value) : full}
-    </span>
+    <InfoPopover label={text} trigger={<History size={14} aria-hidden="true" />}
+      className="-m-2 shrink-0 cursor-help p-2 text-zinc-400 hover:text-zinc-100 max-md:-m-3 max-md:p-3">
+      <span className="tabular-nums">{text}</span>
+    </InfoPopover>
   )
 }

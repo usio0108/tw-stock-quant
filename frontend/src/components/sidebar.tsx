@@ -2,7 +2,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ChevronLeft, ChevronRight, BarChart2, BookOpen, LineChart, ListFilter, Star } from "lucide-react"
+import { ChevronLeft, ChevronRight, BarChart2, BookOpen, LineChart, ListFilter, Settings, Star } from "lucide-react"
 
 const navItems = [
   { label: "市場總覽", href: "/market",     match: "/market",    icon: BarChart2 },
@@ -11,6 +11,7 @@ const navItems = [
   { label: "每週選股", href: "/screening",  match: "/screening", icon: ListFilter },
   { label: "資料參考書", href: "/docs",     match: "/docs",      icon: BookOpen },
 ]
+const settingsItem = { label: "設定", href: "/settings", match: "/settings", icon: Settings }
 
 export function Sidebar() {
   const pathname = usePathname()
@@ -19,6 +20,27 @@ export function Sidebar() {
   // md (tablet) is always forced to icon-only regardless of the manual toggle
   const labelClass = collapsed ? "hidden" : "hidden lg:inline"
   const asideWidth = collapsed ? "lg:w-14" : "lg:w-60"
+
+  function renderItem({ label, href, match, icon: Icon }: typeof settingsItem) {
+    const active = pathname.startsWith(match)
+    return (
+      <Link
+        key={href}
+        href={href}
+        title={label}
+        aria-label={label}
+        aria-current={active ? "page" : undefined}
+        className={`flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors ${
+          active
+            ? "bg-sidebar-accent text-sidebar-primary font-medium"
+            : "text-zinc-400 hover:text-white hover:bg-zinc-800"
+        }`}
+      >
+        <Icon size={16} className="shrink-0" />
+        <span className={labelClass}>{label}</span>
+      </Link>
+    )
+  }
 
   return (
     <>
@@ -34,7 +56,7 @@ export function Sidebar() {
               href="https://github.com/neilyonglu/tw-stock-quant"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[10px] text-muted-foreground hover:text-zinc-300 transition-colors"
+              className="text-[0.6875rem] text-muted-foreground hover:text-zinc-300 transition-colors"
             >
               GitHub
             </a>
@@ -50,39 +72,21 @@ export function Sidebar() {
 
         {/* Nav */}
         <nav className="flex-1 px-2 py-3 space-y-0.5">
-          {navItems.map(({ label, href, match, icon: Icon }) => {
-            const active = pathname.startsWith(match)
-            return (
-              <Link
-                key={href}
-                href={href}
-                title={label}
-                aria-label={label}
-                className={`flex items-center gap-2.5 px-2.5 py-2 min-h-11 rounded-md text-sm transition-colors ${
-                  active
-                    ? "bg-sidebar-accent text-sidebar-primary font-medium"
-                    : "text-zinc-400 hover:text-white hover:bg-zinc-800"
-                }`}
-              >
-                <Icon size={16} className="shrink-0" />
-                <span className={labelClass}>{label}</span>
-              </Link>
-            )
-          })}
+          {navItems.map(renderItem)}
         </nav>
-
+        <div className="border-t border-zinc-800 px-2 py-2">{renderItem(settingsItem)}</div>
       </aside>
 
       {/* Mobile bottom nav */}
       <nav className="md:hidden fixed inset-x-0 bottom-0 z-50 h-14 flex items-stretch bg-zinc-900 border-t border-zinc-800">
-        {navItems.map(({ label, href, match, icon: Icon }) => {
+        {[...navItems, settingsItem].map(({ label, href, match, icon: Icon }) => {
           const active = pathname.startsWith(match)
           return (
             <Link
               key={href}
               href={href}
               aria-label={label}
-              className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[11px] ${
+              className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[0.6875rem] ${
                 active ? "text-sidebar-primary" : "text-muted-foreground"
               }`}
             >

@@ -44,6 +44,21 @@ export const DATA_SECTIONS: DataSection[] = [
     summary: "指數與分時是即時報價；景氣、匯率、法人、市場廣度、期貨與排行榜是盤後資料，各自標示日期。",
     entries: [
       {
+        id: "market-context",
+        name: "中期環境（多頭／盤整／空頭）",
+        href: "/market#context",
+        meaning: "大盤現在的風險高不高。加權指數在季線上、風險不超過 1 項是多頭；在季線下、風險 2 項以上是空頭；其餘是盤整。",
+        source: "加權指數來自 Fugle，外資買賣超來自 FinMind，匯率與美債來自 Yahoo，站上季線的比例由全市場還原日 K 計算",
+        status: "真實",
+        unit: "外資為億元；匯率為 %；殖利率為百分點",
+        caveats: [
+          "這是風險提醒，不是漲跌預測。約 9 年試算中，多頭以外的時期跌起來大約深一倍，但之後的平均漲跌差距不大。",
+          "新狀態要連續 3 天才切換，急跌時會慢幾天反應；急跌後也可能在反彈時仍顯示空頭。",
+          "站上季線比例只有不到一年的資料，這一項還沒有長期驗證。",
+          "只供顯示，不會自動改變選股名單。景氣燈號沒有列入判斷。",
+        ],
+      },
+      {
         id: "market-taiex",
         name: "加權指數",
         href: "/market#cards",
@@ -52,7 +67,7 @@ export const DATA_SECTIONS: DataSection[] = [
         status: "真實",
         unit: "指數點；漲跌為點數與 %",
         caveats: [
-          "卡片右上角標示來源的報價時間；盤中是當下點位，收盤後才是官方收盤值。",
+          "右上角的時鐘圖示標示來源的報價時間；盤中是當下點位，收盤後才是官方收盤值。",
           "抓不到資料或開盤前還沒有點位時顯示「—」，不會用 0 取代。",
         ],
       },
@@ -64,7 +79,7 @@ export const DATA_SECTIONS: DataSection[] = [
         source: "Fugle 指數報價，代碼 IX0043；漲跌＝目前點位減前一交易日收盤",
         status: "真實",
         unit: "指數點",
-        caveats: ["卡片右上角標示來源的報價時間；抓不到資料或開盤前還沒有點位時顯示「—」。"],
+        caveats: ["右上角的時鐘圖示標示來源的報價時間；抓不到資料或開盤前還沒有點位時顯示「—」。"],
       },
       {
         id: "market-global",
@@ -97,20 +112,20 @@ export const DATA_SECTIONS: DataSection[] = [
       {
         id: "market-cycle",
         name: "景氣燈號",
-        href: "/market#cards",
+        href: "/market#global",
         meaning: "國發會每月公布的景氣對策信號：紅燈過熱、黃紅燈轉熱、綠燈穩定、黃藍燈轉弱、藍燈衰退。顏色是獨立色系，與「紅漲綠跌」無關。",
         source: "國發會景氣指標與燈號（政府資料開放平臺 #6099）",
         status: "真實",
         unit: "燈號與綜合分數（9–45 分）",
         caveats: [
-          "公布時間落後約一個月，卡片上標示的是資料所屬月份。",
+          "公布時間落後約一個月，畫面上標示的是資料所屬月份。",
           "國發會每月會回溯修正部分指標。",
         ],
       },
       {
         id: "market-usdtwd",
-        name: "USD/TWD",
-        href: "/market#cards",
+        name: "美元／台幣",
+        href: "/market#global",
         meaning: "一美元換多少新台幣。數字變大代表台幣貶值，外資較容易撤出；台積電等美元計價收入的公司則較受惠。",
         source: "yfinance USDTWD=X 日收盤，與前一筆相減",
         status: "真實",
@@ -122,8 +137,8 @@ export const DATA_SECTIONS: DataSection[] = [
       },
       {
         id: "market-us10y",
-        name: "美債 10Y",
-        href: "/market#cards",
+        name: "美債 10 年",
+        href: "/market#global",
         meaning: "美國 10 年期公債殖利率，代表資金成本。快速走升時，高本益比的成長股估值容易被壓縮。",
         source: "yfinance ^TNX 日收盤，與前一筆相減",
         status: "真實",
@@ -149,7 +164,7 @@ export const DATA_SECTIONS: DataSection[] = [
       {
         id: "market-breadth",
         name: "市場廣度與成交值／成交量",
-        href: "/market#breadth",
+        href: "/market#cards",
         meaning: "上漲、下跌、平盤、漲停、跌停各有幾家，以及今天全市場花了多少錢買賣。多數股票一起漲才是健康的行情；只有少數權值股在撐，常是行情末段的警訊。",
         source: "證交所每日收盤行情（MI_INDEX）的漲跌證券數與成交統計",
         status: "真實",
@@ -221,6 +236,41 @@ export const DATA_SECTIONS: DataSection[] = [
           "直接輸入已知 ETF 代碼仍可查詢，只是搜尋不會列出。",
           "twstock 快照可能過期，與官方清單有差異；查無代碼時直接回「查無」，不會猜市場別。",
         ],
+      },
+      {
+        id: "stock-home-recent",
+        name: "最近看過",
+        href: "/stock",
+        meaning: "你最近打開過的 8 檔股票，新的在前。",
+        source: "瀏覽器 localStorage（鍵名 stock-analysis:recent），不經過任何伺服器",
+        status: "真實",
+        unit: "—",
+        caveats: ["只存在這個瀏覽器，可以按「清除」刪掉。"],
+      },
+      {
+        id: "stock-home-lists",
+        name: "個股分析首頁的名單（成交值、漲跌幅、法人連買、今日選股）",
+        href: "/stock",
+        meaning: "找股票的起點，各列前五名。法人連買是外資連買 5 日以上或投信連買 3 日以上；今日選股是技術面和基本面都符合的股票。",
+        source: "排行同市場總覽的排行榜；法人連買與今日選股同每週選股頁",
+        status: "真實",
+        unit: "成交值為億元；漲跌幅為 %；占股本為 %",
+        caveats: [
+          "法人連買先比天數，天數相同再比連買期間合計買超占發行股數的比例；占比高的常是中小型股。",
+          "一方連買時，另一方可能正在賣，例如投信大買、外資同時大賣；指數型基金調整成分股也會造成連買。要看另一方，到個股頁的籌碼面。",
+          "目前只存近幾個交易日的資料，整段都在買時寫「以上」，實際可能更久。",
+          "只是找股票的起點，沒有回測驗證，不是買進建議。",
+        ],
+      },
+      {
+        id: "stock-home-margin",
+        name: "融資過熱",
+        href: "/stock",
+        meaning: "融資餘額 5 個交易日增加超過 10% 的股票，依增幅排序。借錢買股的人短時間變多，股價下跌時容易出現連鎖賣壓。",
+        source: "證交所與櫃買中心每日融資餘額，存 market.db",
+        status: "真實",
+        unit: "%",
+        caveats: ["這是提醒，不是推薦。名單只列融資餘額 500 張以上的股票，避免原本只有幾張、增幅被放大。"],
       },
       {
         id: "stock-header-price",
@@ -381,7 +431,7 @@ export const DATA_SECTIONS: DataSection[] = [
       {
         id: "stock-intraday",
         name: "分時走勢（個股）",
-        href: "/stock/2330",
+        href: "/stock/2330?tab=overview",
         meaning: "今天每分鐘的成交價（橘線是累計成交均價）。灰色虛線是平盤（當日參考價），價格在虛線上方代表今天上漲；除權息日的參考價會低於昨天收盤。",
         source: "Fugle 日內 1 分 K；累計均價由來源計算；平盤線是當日參考價",
         status: "真實",
@@ -394,7 +444,7 @@ export const DATA_SECTIONS: DataSection[] = [
       {
         id: "stock-orderbook",
         name: "五檔報價",
-        href: "/stock/2330",
+        href: "/stock/2330?tab=overview",
         meaning: "買賣雙方目前最靠近成交價的 5 檔掛單。紅色委買是想買的人掛的價與張數，綠色委賣是想賣的人掛的；長條越長代表掛單越多。",
         source: "Fugle 日內報價，與今日 K 棒同一份資料",
         status: "真實",
@@ -672,7 +722,7 @@ export const DATA_SECTIONS: DataSection[] = [
         source: "瀏覽器 localStorage（鍵名 stock-analysis:watchlist），不經過任何伺服器",
         status: "真實",
         unit: "—",
-        caveats: ["只存在這台電腦的這個瀏覽器，換裝置或清除瀏覽器資料就會消失；無法寫入時會顯示警告。"],
+        caveats: ["只存在這台電腦的這個瀏覽器，換裝置或清除瀏覽器資料就會消失，可以到設定頁下載備份；無法寫入時會顯示警告。"],
       },
       {
         id: "watchlist-price",
@@ -700,7 +750,7 @@ export const DATA_SECTIONS: DataSection[] = [
     id: "screening",
     title: "每週選股",
     route: "/screening",
-    summary: "上方的技術面掃描與基本面合格名單是真實結果；下方的評分、進場價、停損與配置仍是示範資料。",
+    summary: "候選名單（技術面、基本面、籌碼）是真實結果；最下方收合的評分、進場價、停損與配置仍是示範資料。",
     entries: [
       {
         id: "screening-technical",
@@ -712,7 +762,7 @@ export const DATA_SECTIONS: DataSection[] = [
         unit: "收盤為元；成交值為億元（收盤價 × 成交股數，近似值）；量比為倍",
         caveats: [
           "只看技術條件，沒有基本面與籌碼，也還沒有回測驗證，不是買進建議。",
-          "掛牌未滿 60 天、最近交易日沒有成交或行情沒更新到的股票無法評分，檔數會列在標題下方。",
+          "掛牌未滿 60 天、最近交易日沒有成交或行情沒更新到的股票無法評分，檔數寫在名單下方的「怎麼選出來的」。",
           "成交值太小的股票可能不容易買賣。",
         ],
       },
@@ -747,9 +797,9 @@ export const DATA_SECTIONS: DataSection[] = [
       },
       {
         id: "screening-meta",
-        name: "頁首資料時間與市場環境",
+        name: "示範資料的時間與市場環境",
         href: "/screening#sample",
-        meaning: "這份清單是什麼時候產生、當時判斷的大盤環境。",
+        meaning: "示範區塊附帶的固定時間與環境，畫面上已經不顯示。",
         source: "示範資料 mockScreeningData.updated_at／market_environment（固定值）",
         status: "示範資料",
         unit: "日期時間；多頭／盤整／空頭",
@@ -765,7 +815,7 @@ export const DATA_SECTIONS: DataSection[] = [
         unit: "分（0–100）",
         caveats: [
           "表格可排序與下載 CSV，但內容仍是示範資料。",
-          "這裡的分數和上方掃描使用的 technical-v1 規則無關。",
+          "這裡的分數和候選名單使用的 technical-v1 規則無關。",
         ],
       },
       {

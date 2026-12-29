@@ -1,69 +1,42 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { formatTimeShort } from "@/lib/utils"
+import { LoadError, Panel } from "@/components/panel"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { OrderBookData } from "@/lib/types"
+import { useApi } from "@/lib/use-api"
 
 export function OrderBook({ ticker, refreshKey }: { ticker: string; refreshKey: number }) {
-  const [data, setData] = useState<OrderBookData | null>(null)
-  const [error, setError] = useState(false)
-
-  useEffect(() => {
-    const ctrl = new AbortController()
-    setError(false)
-    fetch(`/api/stock/${ticker}/orderbook`, { signal: ctrl.signal })
-      .then(async (res) => {
-        const json = await res.json()
-        if (!res.ok || json.error) throw new Error("error")
-        setData(json)
-      })
-      .catch((e: unknown) => {
-        if (e instanceof Error && e.name === "AbortError") return
-        setError(true)
-      })
-    return () => ctrl.abort()
-  }, [ticker, refreshKey])
-
-  if (error) {
-    return <p className="text-xs text-muted-foreground">暫時無法取得五檔報價</p>
-  }
-  if (!data) {
-    return <Skeleton className="h-48 w-full bg-zinc-800" />
-  }
-  if (data.asks.length === 0 && data.bids.length === 0) {
-    return <p className="text-xs text-muted-foreground">非交易時段，目前沒有掛單</p>
-  }
-
-  const maxVol = Math.max(1, ...data.asks.map((l) => l.volume), ...data.bids.map((l) => l.volume))
+  const { data, failed, retry } = useApi<OrderBookData>(`/api/stock/${ticker}/orderbook`, refreshKey)
+  const empty = data && !data.asks.length && !data.bids.length
+  const maxVol = Math.max(1, ...(data ? [...data.asks, ...data.bids].map((level) => level.volume) : []))
 
   return (
-    <div className="text-xs space-y-0.5">
-      <p className="text-muted-foreground">
-        報價時間 {data.quoted_at ? formatTimeShort(data.quoted_at) : "—"}{data.is_close && "（已收盤，最後掛單）"}
-      </p>
-      {data.is_trial && <p className="text-amber-400">試撮中：價量是模擬撮合，尚未成交</p>}
-      {[...data.asks].reverse().map((lvl, i) => (
-        <Row key={`ask-${i}`} price={lvl.price} volume={lvl.volume} maxVol={maxVol} side="ask" />
-      ))}
-      <div className="border-t border-zinc-800 my-1" />
-      {data.bids.map((lvl, i) => (
-        <Row key={`bid-${i}`} price={lvl.price} volume={lvl.volume} maxVol={maxVol} side="bid" />
-      ))}
-    </div>
+    <Panel title="五檔報價" note={data?.is_close && !empty ? "已收盤，最後掛單" : undefined} updated={data?.quoted_at}>
+      {/* 舊掛單會誤導，更新失敗就不顯示 */}
+      {failed ? <LoadError what="五檔報價" retry={retry} />
+        : !data ? <Skeleton className="m-4 h-64 bg-zinc-800" />
+        : empty ? <p className="px-4 py-6 text-sm text-zinc-400">非交易時段，目前沒有掛單</p>
+        : (
+          <div className="space-y-1 px-4 pb-4 pt-2 text-sm">
+            {data.is_trial && <p className="text-[0.8125rem] text-amber-300">試撮中：價量是模擬撮合，尚未成交</p>}
+            <div className="flex justify-between text-[0.8125rem] text-zinc-400"><span>想賣的價格</span><span>張數</span></div>
+            {[...data.asks].reverse().map((level, i) => <Level key={`ask-${i}`} {...level} maxVol={maxVol} side="ask" />)}
+            <div className="flex justify-between border-t border-white/10 pt-2 text-[0.8125rem] text-zinc-400"><span>想買的價格</span><span>張數</span></div>
+            {data.bids.map((level, i) => <Level key={`bid-${i}`} {...level} maxVol={maxVol} side="bid" />)}
+          </div>
+        )}
+    </Panel>
   )
 }
 
 // 台股慣例紅漲綠跌：委買（買方掛單，撐住股價）用紅、委賣（賣方掛單，壓低股價）用綠
-function Row({ price, volume, maxVol, side }: { price: number | null; volume: number; maxVol: number; side: "ask" | "bid" }) {
-  const pct = Math.round((volume / maxVol) * 100)
-  const color = side === "bid" ? "text-red-400" : "text-emerald-400"
-  const barColor = side === "bid" ? "bg-red-400/15" : "bg-emerald-400/15"
+function Level({ price, volume, maxVol, side }: { price: number | null; volume: number; maxVol: number; side: "ask" | "bid" }) {
+  const bid = side === "bid"
   return (
-    <div className="relative flex items-center justify-between px-1.5 py-0.5 rounded-sm overflow-hidden">
-      <div className={`absolute inset-y-0 ${side === "bid" ? "right-0" : "left-0"} ${barColor}`} style={{ width: `${pct}%` }} />
-      <span className={`relative tabular-nums ${color}`}>{price?.toFixed(2) ?? "市價"}</span>
-      <span className="relative tabular-nums text-zinc-400">{volume}</span>
+    <div className="relative flex h-7 items-center justify-between overflow-hidden rounded-md px-2 tabular-nums">
+      <div className={`absolute inset-y-0 right-0 ${bid ? "bg-red-400/15" : "bg-emerald-400/15"}`} style={{ width: `${Math.round((volume / maxVol) * 100)}%` }} />
+      <span className={`relative font-medium ${bid ? "text-red-400" : "text-emerald-400"}`}>{price?.toFixed(2) ?? "市價"}</span>
+      <span className="relative text-zinc-200">{volume.toLocaleString()}</span>
     </div>
   )
 }

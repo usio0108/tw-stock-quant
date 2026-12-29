@@ -9,6 +9,7 @@ import {
   ColorType,
   CrosshairMode,
   LineStyle,
+  type AutoscaleInfo,
   type UTCTimestamp,
 } from "lightweight-charts"
 import type { IntradaySeries } from "@/lib/types"
@@ -39,14 +40,15 @@ export function IntradayChart({ data }: { data: IntradaySeries }) {
       autoSize: true,
       height: chartHeight,
       layout: {
-        background: { type: ColorType.Solid, color: "#09090B" },
+        background: { type: ColorType.Solid, color: "transparent" },
+        panes: { separatorColor: "#3f3f46" },
         textColor: "#a1a1aa",
         fontFamily: "Inter, sans-serif",
         fontSize: 11,
       },
       grid: {
-        vertLines: { color: "#27272a" },
-        horzLines: { color: "#27272a" },
+        vertLines: { color: "#ffffff0a" },
+        horzLines: { color: "#ffffff0f" },
       },
       crosshair: { mode: CrosshairMode.Magnet },
       timeScale: {
@@ -65,6 +67,13 @@ export function IntradayChart({ data }: { data: IntradaySeries }) {
       lineWidth: 2,
       priceLineVisible: false,
       lastValueVisible: true,
+      // 平盤線要一直看得到，才知道現在是漲是跌
+      autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+        const info = original()
+        if (!info?.priceRange || prevClose == null) return info
+        const { minValue, maxValue } = info.priceRange
+        return { ...info, priceRange: { minValue: Math.min(minValue, prevClose), maxValue: Math.max(maxValue, prevClose) } }
+      },
     }, 0)
     priceSeries.setData(data.points.map((p) => ({ time: p.time as UTCTimestamp, value: p.price })))
     if (prevClose != null) {
@@ -108,11 +117,10 @@ export function IntradayChart({ data }: { data: IntradaySeries }) {
     }
 
     const panes = chart.panes()
-    panes[0]?.setHeight(MAIN_H)
-    if (hasVolume) panes[1]?.setHeight(SUB_H)
+    panes.forEach((pane, i) => pane.setStretchFactor(i === 0 ? MAIN_H : SUB_H))
 
     // 縮到最小（最多資料）時，畫面兩側還是要有資料，不能拉出空白
-    const disposeZoomBound = boundChartZoom(chart, containerRef.current, data.points.length)
+    const disposeZoomBound = boundChartZoom(chart, containerRef.current, data.points.length, true)
 
     return () => {
       disposeZoomBound()

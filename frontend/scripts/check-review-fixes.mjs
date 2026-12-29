@@ -72,13 +72,13 @@ const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 for (const failure of [() => Promise.resolve({ ok: false }), () => Promise.reject(new Error("offline"))]) {
   let requests = 0
-  const h = harness("components/screening-view.tsx", { fetch: () => ++requests === 1 ? failure() : Promise.resolve({ ok: true, json: async () => ({ results: [], allocation: [], market_environment: "多頭", updated_at: "2026-10-21" }) }) })
-  h.render("ScreeningView")
+  const h = harness("components/screening-sample.tsx", { window: { location: { hash: "" } }, fetch: () => ++requests === 1 ? failure() : Promise.resolve({ ok: true, json: async () => ({ results: [], allocation: [], market_environment: "多頭", updated_at: "2026-10-21" }) }) })
+  h.render("ScreeningSample")
   await settle()
-  let tree = h.render("ScreeningView")
+  let tree = h.render("ScreeningSample")
   assert(nodes(tree).some((node) => node.props?.role === "alert"), "screening failure is visible")
   await nodes(tree).find((node) => node.props?.onClick && node.props?.disabled === false).props.onClick()
-  tree = h.render("ScreeningView")
+  tree = h.render("ScreeningSample")
   assert(!nodes(tree).some((node) => node.props?.role === "alert"), "screening retry recovers")
 }
 
@@ -108,8 +108,6 @@ assert.equal(store.toggleWatchlist("2330"), true, "readable corrupt storage can 
 assert.equal(store.useWatchlist().join(), "2330")
 
 for (const [file, name, payload] of [
-  ["components/stock/intraday-tab.tsx", "IntradayTab", { points: [{ time: 1, price: 2 }], prev_close: 1 }],
-  ["components/stock/order-book.tsx", "OrderBook", { asks: [{ price: 2, volume: 1 }], bids: [] }],
   ["components/market/intraday-section.tsx", "MarketIntradaySection", { points: [{ time: 1, price: 2 }], prev_close: 1 }],
 ]) {
   let requests = 0
@@ -121,6 +119,19 @@ for (const [file, name, payload] of [
   h.render(name, { ticker: "2330", refreshKey: 1 })
   await settle()
   assert.equal(requests, 2, `${name} follows parent refresh`)
+}
+
+{
+  let requests = 0, ok = true
+  const h = harness("lib/use-api.ts", { fetch: async () => { requests++; return { ok, json: async () => requests } } })
+  const read = async (key) => { h.render("useApi", ["/x", key]); await settle(); return h.render("useApi", ["/x", key]) }
+  h.exports.hook = h.exports.useApi
+  h.exports.useApi = ([url, key]) => h.exports.hook(url, key)
+  assert.equal((await read(0)).data, 1)
+  assert.equal((await read(1)).data, 2, "shared loader follows parent refresh")
+  ok = false
+  const stale = await read(2)
+  assert(stale.data === 2 && stale.failed, "failed refresh keeps old data and says so")
 }
 
 let selectedTicker
@@ -141,6 +152,21 @@ const activeOption = nodes(searchTree).find((node) => node.props?.id === input.p
 assert(activeOption.props["aria-selected"])
 input.props.onKeyDown({ key: "Enter" })
 assert.equal(selectedTicker, "2454", "keyboard selection agrees with announced active option")
+
+const typed = async (value, found) => {
+  const h = harness("components/ticker-search.tsx", { fetch: async () => ({ ok: true, json: async () => found }) })
+  const box = () => nodes(h.render("TickerSearch", searchProps)).find((node) => node.props?.role === "combobox")
+  selectedTicker = undefined
+  box().props.onChange({ target: { value } })
+  box().props.onKeyDown({ key: "Enter" }) // 建議清單還沒出現就按 Enter
+  await settle()
+  const alert = nodes(h.render("TickerSearch", searchProps)).find((node) => node.props?.role === "alert")
+  return [selectedTicker, alert?.props.children]
+}
+assert.deepEqual(await typed("00631l", []), ["00631L", undefined], "a code opens directly")
+assert.deepEqual(await typed("台積電", [{ ticker: "9999", name: "台積電二" }, { ticker: "2330", name: "台積電" }]), ["2330", undefined], "a name resolves to its code")
+const [none, note] = await typed("沒這家", [])
+assert(none === undefined && note.includes("找不到"), "an unknown name stays on the page")
 
 const charts = []
 function createChart() {
@@ -177,5 +203,56 @@ chartArea.onPointerDownCapture({ clientX: 0 })
 chartArea.onPointerMoveCapture({ clientX: 50, buttons: 1 })
 chartArea.onPointerMoveCapture({ clientX: 90, buttons: 1 })
 assert.equal(requested, 2, "zooming out and dragging at the left edge each load once")
-console.log("PASS: screening failure/retry, storage read/write failures, quote refresh, search label, chart range")
+const { readSettings } = harness("lib/settings.ts").exports
+const saved = { "setting-home": "watchlist", "setting-tab": "//evil.example", "setting-interval": "1wk" }
+assert.deepEqual({ ...readSettings((name) => saved[name]) }, { home: "watchlist", text: "standard", tab: "overview", interval: "1wk", turnover: "0" },
+  "saved settings apply; unknown or missing values fall back to defaults")
+
+const { parseCards, formatCards } = harness("lib/settings.ts").exports
+assert.equal(formatCards(parseCards()), "watchlist.volume.movers.streaks.picks.margin")
+assert.equal(formatCards(parseCards("picks.-volume.nope.picks")), "picks.-volume.watchlist.movers.streaks.margin", "bad or repeated cards are dropped, new ones appear last")
+
+let stored = '["2330"]'
+const lists = harness("lib/watchlist.ts", { window: { localStorage: { getItem: () => stored, setItem: (_key, value) => { stored = value } }, dispatchEvent() {} } }).exports
+assert.deepEqual({ ...lists.importWatchlist("\uFEFF2330 台積電\r\n0050,00631l、2887Z1\n0050\nhello") }, { found: 4, added: 3 })
+assert.equal(stored, '["2330","0050","00631L","2887Z1"]', "import adds new tickers and keeps existing ones")
+assert.equal(lists.addToWatchlist("2330"), true)
+assert.equal(JSON.parse(stored).length, 4, "adding a listed ticker neither duplicates nor removes it")
+assert.deepEqual({ ...lists.importWatchlist("no codes") }, { found: 0, added: 0 })
+
+const { buildCandidates, selectCandidates } = harness("lib/candidates.ts").exports
+const tech = (ticker, turnover, rsi) => ({ ticker, name: ticker, industry: "半導體業", turnover, rsi, close: 1, volume_ratio: 2, score: 90, patterns: [] })
+const fund = (ticker, roe) => ({ ticker, name: ticker, industry: "食品工業", roe, revenue_yoy: [1, 2, 3], f_score: [6, 8], period: "2026-09-30", revenue_month: "2026-11", technical: false })
+const merged = buildCandidates(
+  { passed: [tech("1101", 5e7, null), tech("2330", 9e9, 60), tech("2317", 2e9, 50)] },
+  { passed: [fund("2330", 30), fund("1210", 40)], statuses: { 1101: "failed" } },
+  { stocks: { 2330: [{ id: "a", positive: true, label: "" }], 2317: [{ id: "b", positive: false, label: "" }] } })
+const base = { view: "technical", query: "", industry: "", chipOnly: false, minTurnover: 0, sort: "turnover", desc: true }
+const pick = (change) => Array.from(selectCandidates(merged, { ...base, ...change }), (stock) => stock.ticker).join()
+assert.equal(pick({}), "2330,2317,1101")
+assert.equal(pick({ view: "both" }), "2330", "both needs technical and fundamental")
+assert.equal(pick({ view: "fundamental", sort: "roe", minTurnover: 1e8 }), "1210,2330", "turnover limit does not hide stocks without a quote")
+assert.equal(pick({ minTurnover: 1e8 }), "2330,2317")
+assert.equal(pick({ chipOnly: true }), "2330", "margin warnings are not institutional buying")
+assert.equal(pick({ sort: "rsi", desc: false }), "2317,2330,1101", "missing values stay last in either direction")
+assert.equal(pick({ query: "23", industry: "半導體業" }), "2330,2317")
+assert.equal(merged.find((stock) => stock.ticker === "1101").fundamental, "failed")
+
+const { institutionalStreaks, marginSurges } = harness("lib/stock-lists.ts").exports
+const buy = (id, days, share) => ({ id, positive: true, label: `${id === "trust_streak" ? "投信" : "外資"}連買 ${days} 日`, days, share })
+const surge = (growth, balance) => ({ id: "margin_surge", positive: false, label: "", growth, balance })
+const chips = { names: { 1: "一" }, stocks: {
+  1: [buy("foreign_streak", 5, 0.01), buy("trust_streak", 8, 0.002)], 2: [buy("foreign_streak", 8, 0.03)], 3: [buy("trust_streak", 8, null)],
+  4: [surge(0.2, 900)], 5: [surge(3, 40)], 6: [surge(0.5, 500)] } }
+assert.equal(Array.from(institutionalStreaks(chips), (s) => `${s.ticker}${s.signal.days}`).join(), "28,18,38", "longest streak first, then share of the company; one row per stock")
+assert.equal(Array.from(marginSurges(chips), (s) => s.ticker).join(), "6,4", "tiny margin balances are left out")
+
+let recentRaw = "broken"
+const recent = harness("lib/recent.ts", { window: { localStorage: { getItem: () => recentRaw, setItem: (_key, value) => { recentRaw = value }, removeItem() { recentRaw = null } } } }).exports
+assert.equal(recent.readRecent().length, 0, "corrupt history is ignored")
+for (let i = 0; i < 10; i++) recent.addRecent({ ticker: `${i}`, name: `${i}` })
+recent.addRecent({ ticker: "5", name: "5" })
+assert.equal(Array.from(recent.readRecent(), (s) => s.ticker).join(), "5,9,8,7,6,4,3,2", "newest first, no repeats, at most eight")
+
+console.log("PASS: stock lists, recent stocks, candidate list, settings, watchlist import, screening failure/retry, storage read/write failures, quote refresh, search label, chart range")
 

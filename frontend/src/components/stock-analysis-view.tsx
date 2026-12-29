@@ -7,18 +7,19 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { KlineChart } from "@/components/charts/kline-chart"
 import { StatCard } from "@/components/stat-card"
-import { SignalBadge } from "@/components/signal-badge"
-import { OrderBook } from "@/components/stock/order-book"
-import { IntradayTab } from "@/components/stock/intraday-tab"
+import { OverviewTab } from "@/components/stock/overview-tab"
+import { UpdatedAt } from "@/components/updated-at"
+import { Button } from "@/components/ui/button"
 import { ProfileTab } from "@/components/stock/profile-tab"
 import { ChipTab } from "@/components/stock/chip-tab"
 import { NewsTab } from "@/components/stock/news-tab"
 import { TickerSearch } from "@/components/ticker-search"
 import type { StockData } from "@/lib/types"
 import { SearchX, Star } from "lucide-react"
+import { addRecent } from "@/lib/recent"
 import { useWatchlist, toggleWatchlist } from "@/lib/watchlist"
-import { changeColor, formatChange, formatTimeShort } from "@/lib/utils"
-import { MACD_POSITION, buildIndicatorSignals, describeMacdCross, describeRsi, describeVolumeRatio, getIndicatorReadings } from "@/lib/indicator-summary"
+import { changeTone, formatChange, formatDate, formatTimeShort } from "@/lib/utils"
+import { MACD_POSITION, describeMacdCross, describeRsi, describeVolumeRatio, getIndicatorReadings } from "@/lib/indicator-summary"
 import { INDICATOR_HELP, IndicatorGuide } from "@/components/indicator-help"
 
 // ─── K 線週期 / 區間 ──────────────────────────────────────────────────────────
@@ -51,21 +52,28 @@ const INTERVALS = [
   { label: "月", value: "1mo", periods: MONTH_PERIODS, defaultPeriod: "10y" },
 ] as const
 
+type Interval = (typeof INTERVALS)[number]["value"]
+
+function defaultPeriod(value: Interval) {
+  const iv = INTERVALS.find((i) => i.value === value)!
+  return "periods" in iv ? iv.defaultPeriod : iv.fixedPeriod
+}
+
 // 日／週／月 K 往左看到底時，依序改要更長的區間
 const HISTORY_PERIODS = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"]
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-const TABS = ["intraday", "chart", "stats", "chip", "profile", "news"]
+const TABS = [["overview", "總覽"], ["chart", "K 線圖"], ["stats", "速查指標"], ["chip", "籌碼面"], ["profile", "基本面"], ["news", "新聞"]] as const
 
-export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialTicker: string; initialTab?: string }) {
+export function StockAnalysisView({ initialTicker, initialTab = "", initialInterval }: { initialTicker: string; initialTab?: string; initialInterval: Interval }) {
   const router = useRouter()
   const activeTicker = initialTicker
   const [refreshKey, setRefreshKey] = useState(0)
   const [saveError, setSaveError] = useState(false)
-  const [interval, setIntervalValue] = useState<(typeof INTERVALS)[number]["value"]>("1d")
-  const [period, setPeriod] = useState("6mo")
-  const [loadedPeriod, setLoadedPeriod] = useState("6mo") // 往左載入後會比選的區間長
+  const [interval, setIntervalValue] = useState(initialInterval)
+  const [period, setPeriod] = useState<string>(defaultPeriod(initialInterval))
+  const [loadedPeriod, setLoadedPeriod] = useState(period) // 往左載入後會比選的區間長
   const [olderState, setOlderState] = useState<"idle" | "loading" | "failed">("idle")
   const loadingOlderRef = useRef(false)
   const [data, setData] = useState<StockData | null>(null)
@@ -77,6 +85,13 @@ export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialT
   const abortRef = useRef<AbortController | null>(null)
   const watchlist = useWatchlist()
   const inWatchlist = watchlist.includes(activeTicker)
+
+  const [tab, setTab] = useState<string>(TABS.some(([value]) => value === initialTab) ? initialTab : "overview")
+  // 分頁記在網址：重新整理、分享連結、換股票都留在同一個分頁
+  function openTab(next: string) {
+    setTab(next)
+    window.history.replaceState(null, "", `?tab=${next}`)
+  }
 
   const activeInterval = INTERVALS.find((iv) => iv.value === interval)!
   // 分鐘線資料跟中台五檔/分時快取同週期（30 秒 TTL），日/週/月線跟中台 K 線快取同週期（60 秒 TTL）
@@ -109,10 +124,11 @@ export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialT
         if (silent && !json.stale_adjust) throw new Error("refresh failed")
         setStaleAdjust(json.stale_adjust === true)
         setData(null)
-        setError(json.error ?? "Unknown error")
+        setError(json.error ?? "暫時無法載入這檔股票")
         return false
       }
       setData(json)
+      if (!silent) addRecent({ ticker, name: json.name ?? ticker })
       setError(null)
       setStaleAdjust(false)
       setRefreshFailed(false)
@@ -121,7 +137,7 @@ export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialT
     } catch (e: unknown) {
       if (e instanceof Error && e.name === "AbortError") return null
       if (silent) setRefreshFailed(true)
-      else setError(e instanceof Error ? e.message : "Failed to load data")
+      else setError("暫時無法載入這檔股票，資料服務可能未啟動")
       return false
     } finally {
       if (!silent) setLoading(false)
@@ -165,7 +181,7 @@ export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialT
     const iv = INTERVALS.find((i) => i.value === value)
     if (!iv) return
     setIntervalValue(iv.value)
-    setPeriod("periods" in iv ? iv.defaultPeriod : iv.fixedPeriod)
+    setPeriod(defaultPeriod(iv.value))
   }
 
   const latest = data?.latest
@@ -174,192 +190,99 @@ export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialT
     : interval === "1mo" ? "1 個月" : `${parseInt(interval)} 分鐘`
 
   return (
-    <div className="flex flex-col md:flex-row md:h-screen md:overflow-hidden">
-      {/* ── 左側控制欄（手機版排在主圖區下方）── */}
-      <aside className="order-2 md:order-1 md:w-56 md:shrink-0 border-t md:border-t-0 md:border-r border-zinc-800 flex flex-col bg-zinc-950 md:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="p-4 space-y-4">
-          {/* 搜尋 */}
-          <div>
-            <label htmlFor="ticker-input" className="text-xs text-muted-foreground mb-2 block">股票代碼</label>
-            <TickerSearch id="ticker-input" onSelect={(t) => router.push(`/stock/${encodeURIComponent(t)}`)} placeholder="2330 或名稱關鍵字" />
-          </div>
-
-          {/* K 線週期 */}
-          <div>
-            <p className="text-xs text-muted-foreground mb-2">K 線週期</p>
-            <ToggleGroup
-              value={[interval]}
-              onValueChange={(vals) => { if (vals.length > 0) handleIntervalChange(vals[0]) }}
-              className="grid grid-cols-4 gap-1"
-            >
-              {INTERVALS.map(({ label, value }) => (
-                <ToggleGroupItem
-                  key={value}
-                  value={value}
-                  className="text-xs h-11 aria-pressed:bg-zinc-700 aria-pressed:text-white border border-zinc-800"
-                >
-                  {label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
-
-          {/* 時間區間（僅日/週/月可選；分鐘線固定區間） */}
-          {"periods" in activeInterval ? (
-            <div>
-              <p className="text-xs text-muted-foreground mb-2">時間區間</p>
-              <ToggleGroup
-                value={[period]}
-                onValueChange={(vals) => { if (vals.length > 0) setPeriod(vals[0]) }}
-                className="grid grid-cols-3 gap-1"
-              >
-                {activeInterval.periods.map(({ label, value }) => (
-                  <ToggleGroupItem
-                    key={value}
-                    value={value}
-                    className="text-xs h-11 aria-pressed:bg-zinc-700 aria-pressed:text-white border border-zinc-800"
-                  >
-                    {label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-muted-foreground leading-snug">{activeInterval.hint}</p>
+    <div className="mx-auto max-w-[80rem] space-y-3 px-4 py-4 md:px-6">
+      {/* ── 股價與搜尋 ── */}
+      <div className="flex flex-col-reverse gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h1 className="truncate text-xl font-semibold text-white">
+              {data?.name && data.name !== activeTicker && <span className="mr-2">{data.name}</span>}
+              <span className={data?.name ? "font-normal text-zinc-400" : ""}>{activeTicker}</span>
+            </h1>
+            {!error && (
               <button
-                onClick={() => setPeriod(period === "1d" ? activeInterval.fixedPeriod : "1d")}
-                aria-pressed={period === "1d"}
-                className="shrink-0 text-xs h-11 px-3 rounded-md border border-zinc-800 aria-pressed:bg-zinc-700 aria-pressed:text-white text-zinc-400 hover:text-white transition-colors"
+                onClick={() => setSaveError(!toggleWatchlist(activeTicker))}
+                aria-label={inWatchlist ? "移出自選股" : "加入自選股"}
+                aria-pressed={inWatchlist}
+                className="-my-2 flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:text-amber-400"
               >
-                今日
+                <Star size={18} className={inWatchlist ? "fill-amber-400 text-amber-400" : ""} />
               </button>
-            </div>
-          )}
-
-          {/* 技術訊號 */}
-          {data && (
-            <div>
-              <p className="text-xs text-muted-foreground mb-2">技術訊號</p>
-              <div className="space-y-0.5">
-                {buildIndicatorSignals(data).map((s, i) => (
-                  <SignalBadge key={i} level={s.level} label={s.label} desc={s.desc} />
-                ))}
-              </div>
-              {data.patterns.length === 0 && (
-                <p className="text-xs text-muted-foreground mt-2 leading-snug">
-                  最近 5 根 K 棒沒有出現晨星、錘子線、吞噬等型態，所以這裡只有均線／MACD／RSI／量能訊號。
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* 五檔報價 */}
-          {latest && (
-            <div>
-              <p className="text-xs text-muted-foreground mb-2">五檔報價</p>
-              <OrderBook key={activeTicker} ticker={activeTicker} refreshKey={refreshKey} />
-            </div>
-          )}
-
-          {loading && (
-            <div className="space-y-2 pt-1">
-              {[...Array(3)].map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full bg-zinc-800" />
-              ))}
-            </div>
-          )}
-        </div>
-      </aside>
-
-      {/* ── 主圖區 ── */}
-      <main className="order-1 md:order-2 flex-1 md:overflow-y-auto">
-        {/* 標題列 */}
-        <div className="px-6 py-4 border-b border-zinc-800 flex items-baseline gap-3">
-          <h1 className="text-lg font-semibold text-white">
-            {activeTicker}
-            {data?.name && <span className="text-zinc-400 font-normal ml-1.5">{data.name}</span>}
-          </h1>
-          {!error && (
-            <button
-              onClick={() => setSaveError(!toggleWatchlist(activeTicker))}
-              aria-label={inWatchlist ? "移出自選股" : "加入自選股"}
-              aria-pressed={inWatchlist}
-              className="flex items-center justify-center h-11 w-11 -mx-2.5 rounded-md text-zinc-400 hover:text-amber-400 transition-colors"
-            >
-              <Star size={18} className={inWatchlist ? "fill-amber-400 text-amber-400" : ""} />
-            </button>
-          )}
-          {saveError && <p role="alert" className="text-xs text-amber-400">無法儲存自選股，請檢查瀏覽器儲存空間或權限。</p>}
-          {loading && <Skeleton className="h-6 w-32 bg-zinc-800" />}
-          {!loading && latest && (
-            <>
-              <span className="text-2xl font-bold tabular-nums text-white">
-                {latest.price.toLocaleString()}
-              </span>
-              <span className={`text-sm tabular-nums font-medium ${changeColor(latest.change)}`}>
-                {formatChange(latest.change, latest.change_pct)}
-              </span>
-              <span className="text-xs text-muted-foreground tabular-nums ml-auto">
-                {latest.no_price_limit ? "無漲跌幅限制" : (
-                  <>漲停 <span className="text-red-400">{latest.limit_up ?? "—"}</span>　跌停 <span className="text-emerald-400">{latest.limit_down ?? "—"}</span></>
-                )}
-                {latest.limit_date && `（${latest.limit_date.slice(5)}）`}
-              </span>
-            </>
-          )}
-          {!error && data?.source_status === "cache_only" ? (
-            <span role="status" className="text-xs text-amber-400">
-              行情來源暫無回應，顯示本機庫存（資料至 {String(data.candles.at(-1)?.time ?? "—")}）
-            </span>
-          ) : !error && data && lastUpdated && (
-            <span role={refreshFailed ? "status" : undefined}
-              className={`text-xs tabular-nums ${refreshFailed ? "text-amber-400" : "text-muted-foreground"}`}>
-              {refreshFailed ? "更新失敗，顯示上次成功的資料：" : "更新於 "}{formatTimeShort(lastUpdated.toISOString())}
-            </span>
-          )}
-        </div>
-
-        {error ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-24 text-center px-6">
-            <SearchX size={32} className="text-zinc-600" />
-            <p role="alert" className="text-sm text-zinc-200">{error}</p>
-            <p className="text-xs text-muted-foreground">{staleAdjust ? "已隱藏舊價格與指標，資料恢復後會自動更新。" : "可以到左側重新輸入股票代碼再試一次"}</p>
+            )}
           </div>
-        ) : (
-        <div className="p-4">
-          <p className="mb-3 text-xs leading-relaxed text-zinc-400" aria-live="polite">
-            目前：{activeInterval.label} K，每根代表 {barUnit}。指標期數以 K 棒計算，SMA20 就是 20 根，不一定是 20 日。
-            {"periods" in activeInterval && " 在 K 線圖最左邊繼續往左看（拖曳或滾輪縮小），會載入更早的資料。"}
-            {data && ` 本次顯示 ${data.candles.length} 根；資料不足或無有效數值時顯示「—」。`}
-            {latest?.bar_change != null && ` 最後一根比前一根 ${formatChange(latest.bar_change, latest.bar_change_pct)}。`}
-          </p>
-          <Tabs defaultValue={TABS.includes(initialTab) ? initialTab : "intraday"}>
-            <div className="overflow-x-auto mb-3">
-              <TabsList className="bg-zinc-900 border border-zinc-800 w-max">
-                <TabsTrigger value="intraday">分時</TabsTrigger>
-                <TabsTrigger value="chart">K 線圖</TabsTrigger>
-                <TabsTrigger value="stats">速查指標</TabsTrigger>
-                <TabsTrigger value="chip">籌碼面</TabsTrigger>
-                <TabsTrigger value="profile">基本面</TabsTrigger>
-                <TabsTrigger value="news">新聞</TabsTrigger>
+          {loading && <Skeleton className="mt-1 h-10 w-64 bg-zinc-900" />}
+          {!loading && latest && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-[2rem] font-semibold leading-10 tracking-[-0.025em] tabular-nums text-white">{latest.price.toLocaleString()}</span>
+              <span className={`rounded-md px-2 py-0.5 text-sm font-medium tabular-nums ${changeTone(latest.change)}`}>{formatChange(latest.change, latest.change_pct)}</span>
+              <span className="flex items-center gap-2 text-[0.8125rem] tabular-nums text-zinc-400">
+                {latest.no_price_limit ? "無漲跌幅限制" : (
+                  <span>漲停 <span className="text-red-400">{latest.limit_up ?? "—"}</span>　跌停 <span className="text-emerald-400">{latest.limit_down ?? "—"}</span>{latest.limit_date && `（${formatDate(latest.limit_date).slice(5)}）`}</span>
+                )}
+                {lastUpdated && data?.source_status !== "cache_only" && <UpdatedAt value={lastUpdated.toISOString()} />}
+              </span>
+            </div>
+          )}
+        </div>
+        <div className="w-full md:w-72">
+          <TickerSearch onSelect={(t) => router.push(`/stock/${encodeURIComponent(t)}?tab=${tab}`)} placeholder="換一檔：代碼或名稱" />
+        </div>
+      </div>
+      {saveError && <p role="alert" className="text-sm text-amber-300">無法儲存自選股，請檢查瀏覽器儲存空間或權限。</p>}
+      {!error && data?.source_status === "cache_only"
+        ? <p role="status" className="text-sm text-amber-300">行情來源暫無回應，顯示本機庫存（資料至 {String(data.candles.at(-1)?.time ?? "—")}）</p>
+        : !error && data && refreshFailed && lastUpdated && <p role="status" className="text-sm text-amber-300">更新失敗，顯示上次成功的資料：{formatTimeShort(lastUpdated.toISOString())}</p>}
+
+      {error ? (
+        <div className="surface flex flex-col items-center gap-3 px-6 py-20 text-center">
+          <SearchX size={32} aria-hidden="true" className="text-zinc-500" />
+          <p role="alert" className="text-sm text-zinc-200">{error}</p>
+          <p className="text-[0.8125rem] text-zinc-400">{staleAdjust ? "已隱藏舊價格與指標，資料恢復後會自動更新。" : "可以用上方的搜尋換一檔，或再試一次。"}</p>
+          <Button variant="outline" className="h-11 border-zinc-700 px-4" onClick={() => fetchData(activeTicker, period, interval)}>重試</Button>
+        </div>
+      ) : (
+          <Tabs value={tab} onValueChange={(value) => openTab(String(value))} className="gap-3">
+            <div className="overflow-x-auto [scrollbar-width:none]">
+              <TabsList className="h-10! w-max bg-zinc-900 max-md:h-12!">
+                {TABS.map(([value, label]) => <TabsTrigger key={value} value={value} className="px-3">{label}</TabsTrigger>)}
               </TabsList>
             </div>
 
-            {/* 分時走勢 */}
-            <TabsContent value="intraday">
-              <IntradayTab key={activeTicker} ticker={activeTicker} refreshKey={refreshKey} />
+            <TabsContent value="overview">
+              <OverviewTab ticker={activeTicker} refreshKey={refreshKey} data={data} intervalLabel={`${activeInterval.label} K`} openTab={openTab} />
             </TabsContent>
 
+            {/* 週期在這裡切換；速查指標與總覽的技術訊號沿用，並標明是哪種 K */}
+            {tab === "chart" && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <Segments label="K 線週期" value={interval} options={INTERVALS} onChange={handleIntervalChange} />
+                  {"periods" in activeInterval ? <Segments label="時間區間" value={period} options={activeInterval.periods} onChange={setPeriod} /> : (
+                    <span className="flex items-center gap-2 text-[0.8125rem] text-zinc-400">
+                      <button type="button" onClick={() => setPeriod(period === "1d" ? activeInterval.fixedPeriod : "1d")} aria-pressed={period === "1d"}
+                        className="h-9 rounded-lg border border-zinc-700 px-3 text-sm text-zinc-300 hover:text-white aria-pressed:bg-zinc-700 aria-pressed:text-white max-md:h-11">只看今日</button>
+                      {activeInterval.hint}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[0.8125rem] leading-relaxed text-zinc-400" aria-live="polite">
+                  每根 K 棒代表 {barUnit}，SMA20 就是最近 20 根的平均。
+                  {data && `目前 ${data.candles.length} 根。`}
+                  {"periods" in activeInterval && "往左拖曳或縮小，會載入更早的資料。"}
+                  {latest?.bar_change != null && `最後一根比前一根 ${formatChange(latest.bar_change, latest.bar_change_pct)}。`}
+                </p>
+              </div>
+            )}
+
             {/* 圖表 */}
-            <TabsContent value="chart" className="space-y-1.5">
-              <IndicatorGuide />
+            <TabsContent value="chart" className="space-y-3">
+              <div className="surface p-3">
               {loading && (
                 <div className="space-y-1.5">
-                  <Skeleton className="h-125 w-full bg-zinc-900" />
-                  <Skeleton className="h-30 w-full bg-zinc-900" />
-                  <Skeleton className="h-30 w-full bg-zinc-900" />
-                  <Skeleton className="h-30 w-full bg-zinc-900" />
+                  <Skeleton className="h-125 w-full bg-zinc-800" />
+                  <Skeleton className="h-30 w-full bg-zinc-800" />
+                  <Skeleton className="h-30 w-full bg-zinc-800" />
+                  <Skeleton className="h-30 w-full bg-zinc-800" />
                 </div>
               )}
               {!loading && data && (
@@ -379,21 +302,22 @@ export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialT
                   olderStatus={olderState === "loading" ? "載入更早的資料…" : olderState === "failed" ? "更早的資料載入失敗，再往左拖一次重試" : undefined}
                 />
               )}
+              </div>
+              <IndicatorGuide />
             </TabsContent>
 
             {/* 速查 StatCard */}
             <TabsContent value="stats">
-              <p className="mb-3 text-xs leading-relaxed text-zinc-400">點指標名稱旁的 ⓘ 查看說明；最新 K 棒可能尚未收完，成交量需等收完後再比較。</p>
+              <p className="mb-3 text-[0.8125rem] leading-relaxed text-zinc-400">依{activeInterval.label} K 計算，要換週期請到 K 線圖。滑過或點按有虛線的名稱可看說明；最新 K 棒可能尚未收完，成交量需等收完後再比較。</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {loading ? (
-                  [...Array(10)].map((_, i) => <Skeleton key={i} className="h-24 bg-zinc-900" />)
+                  [...Array(10)].map((_, i) => <Skeleton key={i} className="h-28 rounded-2xl bg-zinc-900" />)
                 ) : latest && readings ? (
                   <>
                     <StatCard
                       label="現價 / 今日漲跌"
                       value={latest.price.toLocaleString()}
-                      sub={formatChange(latest.change, latest.change_pct)}
-                      valueClassName={changeColor(latest.change)}
+                      change={{ text: formatChange(latest.change, latest.change_pct), value: latest.change }}
                       hint="多數台股一天最多漲跌 10%，無法保證以目標價成交"
                     />
                     <StatCard
@@ -446,9 +370,18 @@ export function StockAnalysisView({ initialTicker, initialTab = "" }: { initialT
               <NewsTab ticker={activeTicker} />
             </TabsContent>
           </Tabs>
-        </div>
-        )}
-      </main>
+      )}
     </div>
+  )
+}
+
+function Segments({ label, value, options, onChange }: { label: string; value: string; options: readonly { label: string; value: string }[]; onChange: (value: string) => void }) {
+  return (
+    <ToggleGroup aria-label={label} value={[value]} onValueChange={(values) => { if (values.length) onChange(values[0]) }} className="gap-0.5 rounded-lg bg-zinc-900 p-[3px]">
+      {options.map((option) => (
+        <ToggleGroupItem key={option.value} value={option.value}
+          className="h-8 min-w-10 rounded-md px-2.5 text-sm text-zinc-400 aria-pressed:bg-zinc-700 aria-pressed:text-white max-md:h-11">{option.label}</ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   )
 }

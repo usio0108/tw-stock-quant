@@ -1,38 +1,18 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadError, Panel } from "@/components/panel"
 import { NewsList } from "@/components/news-list"
+import { Skeleton } from "@/components/ui/skeleton"
 import type { NewsItem } from "@/lib/types"
+import { useApi } from "@/lib/use-api"
 
-export function MarketNewsSection() {
-  const [items, setItems] = useState<NewsItem[] | null>(null)
-  const [error, setError] = useState(false)
-
-  useEffect(() => {
-    fetch("/api/market/news")
-      .then(async (res) => {
-        const json = await res.json()
-        if (!res.ok) throw new Error()
-        setItems(json.items)
-      })
-      .catch(() => setError(true))
-  }, [])
-
+export function MarketNewsSection({ refreshKey }: { refreshKey: number }) {
+  const { data, failed, retry } = useApi<{ items: NewsItem[] }>("/api/market/news", refreshKey)
   return (
-    <div>
-      <p className="text-sm text-zinc-400 mb-2">財經快訊 <span className="text-xs">· 中央通訊社</span></p>
-      <div className="bg-zinc-900 border border-zinc-800 rounded-md px-4">
-        {error ? (
-          <div className="py-6 text-center text-sm text-muted-foreground">暫時無法載入新聞（資料服務可能未啟動）</div>
-        ) : !items ? (
-          <div className="py-2 space-y-2">
-            {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-14 bg-zinc-800" />)}
-          </div>
-        ) : (
-          <NewsList items={items} />
-        )}
+    <Panel id="news" title="財經快訊" note="中央通訊社">
+      <div className="max-h-120 overflow-y-auto px-4">
+        {data ? <NewsList items={data.items} /> : failed ? <LoadError what="新聞" retry={retry} /> : <Skeleton className="my-4 h-64 bg-zinc-800" />}
       </div>
-    </div>
+    </Panel>
   )
 }
