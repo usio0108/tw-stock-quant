@@ -23,7 +23,7 @@ def serve(tmp_path, monkeypatch):
                 raise result
             return result
         monkeypatch.setattr(uploads, "_fetch", fetch)
-        uploads._refresh.cache_clear()
+        uploads.refresh.cache_clear()
         return uploads.upload_dates("2330", [Q3])
     return serve
 
@@ -48,5 +48,6 @@ def test_reupload_keeps_the_first_time_and_failure_uses_saved_data(serve):
 
 def test_nothing_filed_or_wrong_page_gives_no_date(serve):
     assert serve("查無所需資料") == {}
-    assert serve("<html>查詢過於頻繁</html>") == {}
+    assert serve("<html>查詢過量，請稍後再查詢!</html>") == {}
+    assert serve("<html>改版</html>") == {}
     assert serve(page(("IFRSs合併財報", "AI1", "115/11/13 13:47:09"), ticker="2317")) == {}

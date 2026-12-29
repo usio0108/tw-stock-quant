@@ -14,6 +14,7 @@ from backend.data import market_db
 
 MARKET_SUFFIXES = {"上市": ".TW", "上櫃": ".TWO"}
 _DB_MARKETS = {"TWSE": "上市", "TPEx": "上櫃"}  # market.db 的市場代碼 → 對外沿用的中文名
+COMMON_STOCK = ("股票", "創新板")  # 創新板也是普通股，只是掛牌門檻較低
 _warned = False
 
 
@@ -57,8 +58,8 @@ def yahoo_symbol(ticker: str) -> str:
 
 
 def stock_universe() -> list[dict[str, str]]:
-    """只含一般股票；排除 ETF、權證、特別股與不支援的市場，按代碼排序。"""
-    rows = _query("SELECT ticker, name, market FROM securities WHERE active=1 AND sec_type='股票' ORDER BY ticker")
+    """只含普通股（含創新板）；排除 ETF、權證、特別股與不支援的市場，按代碼排序。"""
+    rows = _query(f"SELECT ticker, name, market FROM securities WHERE active=1 AND sec_type IN {COMMON_STOCK} ORDER BY ticker")
     if rows is not None:
         return [{"ticker": t, "name": n, "market": _DB_MARKETS[m], "symbol": t + MARKET_SUFFIXES[_DB_MARKETS[m]]}
                 for t, n, m in rows]

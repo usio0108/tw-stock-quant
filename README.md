@@ -128,7 +128,7 @@ The stock universe and market suffix resolver share one list: the official TWSE 
 lists (listed and OTC) synced daily by the `securities-sync` service into the permanent
 SQLite file `data/market.db`, falling back to the installed `twstock.codes` snapshot
 when that table is empty. Candles, intraday data, profiles and SQLite keys use `.TW` for TWSE and
-`.TWO` for TPEX. Search and the universe include ordinary shares only; known ETFs
+`.TWO` for TPEX. Search and the universe include ordinary shares only (Innovation Board included); known ETFs
 remain available through direct requests. Unknown or unsupported market codes
 return 404 instead of guessing an exchange. New listings appear after the next sync.
 

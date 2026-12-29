@@ -42,6 +42,6 @@ def _no_official_statement_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fundamental, "annual_cash_flow", lambda ticker, today: None)
     monkeypatch.setattr(official_statements, "_fetch", lambda url: [])
     monkeypatch.setattr(report_uploads, "_fetch", lambda ticker, year: "查無所需資料")
-    report_uploads._refresh.cache_clear()
+    report_uploads.refresh.cache_clear()
     official_statements._table.cache_clear()
     official_statements._revenue_table.cache_clear()

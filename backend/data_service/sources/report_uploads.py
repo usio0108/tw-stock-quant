@@ -22,6 +22,10 @@ _FILENAME = re.compile(r"(\d{4})0([1-4])_(\w+?)_\w+\.pdf")
 _QUARTER_END = {"1": "03-31", "2": "06-30", "3": "09-30", "4": "12-31"}
 
 
+class QuotaExceeded(ValueError):
+    """證交所限制短時間內的查詢次數，等一下就會恢復。"""
+
+
 def _fetch(ticker: str, year: int) -> str:
     request = urllib.request.Request(URL.format(ticker, year - 1911), headers={"User-Agent": "tw-stock-quant data-service"})
     with urllib.request.urlopen(request, timeout=10) as resp:
@@ -42,13 +46,15 @@ def parse(page: str, ticker: str) -> list[tuple[str, str, str, str | None, str]]
         year, month, date = day.split("/")
         uploaded_at = datetime.fromisoformat(f"{int(year) + 1911}-{month}-{date}T{clock}+08:00").isoformat()
         rows.append((f"{name[1]}-{_QUARTER_END[name[2]]}", cells[5], cells[7], cells[6] or None, uploaded_at))
+    if "查詢過量" in page:
+        raise QuotaExceeded("證交所回應查詢過量")
     if not rows and "查無" not in page:
-        raise ValueError("文件清單沒有任何財報（可能查詢太頻繁或改版）")
+        raise ValueError("文件清單沒有任何財報（可能改版）")
     return rows
 
 
 @ttl_cache(seconds=21600)
-def _refresh(ticker: str, year: int) -> None:
+def refresh(ticker: str, year: int) -> None:
     rows = parse(_fetch(ticker, year), ticker)
     if rows:
         fetched_at = market_db.now().isoformat()
@@ -61,7 +67,7 @@ def upload_dates(ticker: str, periods: list[str]) -> dict[str, dict]:
     """期別 → 中文財報最早的上傳時間，與重編版的最後上傳時間；有合併財報就用合併，沒有才用個別。"""
     for year in sorted({int(period[:4]) for period in periods}):
         try:
-            _refresh(ticker, year)
+            refresh(ticker, year)
         except Exception as error:  # 上傳時間是附註，取不到不影響財報本身
             logger.warning("%s: %s 年財報上傳時間取得失敗：%s", ticker, year, error)
     if not market_db.DB_PATH.exists():

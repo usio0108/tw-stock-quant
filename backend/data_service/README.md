@@ -86,7 +86,7 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 成功回傳欄位與 endpoints 不變；未知、帶後綴或不支援市場的代碼回 404 + `{"detail":"..."}`，
 不再把未知代碼猜成上市或上櫃。新掛牌若不在本機表內，需先更新代碼表。
 
-搜尋與 `backend.data.universe.stock_universe()` 共用一般股票清單，排除 ETF／權證／特別股及興櫃。
+搜尋與 `backend.data.universe.stock_universe()` 共用普通股清單（含創新板），排除 ETF／權證／特別股及興櫃。
 已知 ETF 等仍可經裸代碼直接查詢，僅不進入一般股票搜尋與選股清單。
 清單函式回 `ticker`、`name`、`market`、`symbol`，按代碼排序；沒有另增 HTTP endpoint。
 在根目錄執行 `uv run python -m backend.data.universe` 可離線印出上市／上櫃數量，這是安裝快照而非即時掛牌名單。

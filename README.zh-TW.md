@@ -119,7 +119,7 @@ SSH tunnel 或 HTTPS reverse proxy。SQLite 存於 `stock-data` volume，`down -
 
 股票清單與市場代碼共用同一份清單：證交所 ISIN 上市／上櫃清單由 `securities-sync` 服務每日同步到
 永久 SQLite 檔 `data/market.db`，該表沒資料時才退回已安裝的 `twstock.codes` 快照。K 線、分時、基本面與 SQLite
-快取鍵依市場選擇上市 `.TW`、上櫃 `.TWO`。搜尋與選股清單只含一般股票，已知 ETF
+快取鍵依市場選擇上市 `.TW`、上櫃 `.TWO`。搜尋與選股清單只含普通股（含創新板），已知 ETF
 仍可直接查詢；查無代碼或市場不支援時回 404，不猜後綴。新掛牌在下一次同步後出現。
 
 同一服務接著把兩個市場最近 14 天的官方未還原日行情存進 `daily_prices_raw` 表，

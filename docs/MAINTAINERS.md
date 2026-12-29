@@ -116,6 +116,16 @@ docker compose exec -T securities-sync python -m backend.data.daily_prices_sync 
 
 月營收用 `python -m backend.data.monthly_revenue_sync --from YYYY-MM`，一個月份約 15 秒。回補只有數值，沒有公布日。
 
+財報上傳時間平常看個股時才抓。要補全市場，用 `python -m backend.data.report_uploads_sync 2026`（報告年度），一家查一次，約 2 至 3 小時，中斷後重跑會略過已完成的公司。
+
+檢查有沒有漏抓：
+
+```bash
+docker compose exec -T securities-sync python -m backend.data.completeness
+```
+
+每個月份與季度、每個市場印一行，`missing` 是缺的公司。每月 10 日前營收還沒公布完，有缺是正常的。財報沒回補過全市場時，幾乎都會列為缺。
+
 中斷後重跑同一指令即可，已定案的日期會略過。輸出 `status` 為 `error` 時看 `errors` 與 `fetch_log`；某市場連續失敗 3 次會停止請求，稍後再重跑。
 
 不要使用 `down -v`，它會刪除正式 SQLite volume。
