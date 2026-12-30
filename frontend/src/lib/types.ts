@@ -483,12 +483,12 @@ export interface AdminTask {
   finished_at: string | null
   failing: number // 最近仍在失敗的頁數
   data_date: string | null // YYYY-MM-DD 或 YYYY-MM
-  has_log: boolean
+  days: { date: string; pages: number; failed: number }[] // 最近 14 天，舊到新；掃描類沒有逐次紀錄，是空的
 }
 
 export interface AdminStatus {
   tasks: AdminTask[]
   logs: { id: number; label: string; endpoint: string; started_at: string; status: "ok" | "empty" | "error"; row_count: number | null; error: string | null }[]
-  revenue_history: { done: number; total: number } | null
+  backfill: { done: number; total: number; per_hour: number } | null // 月營收歷史回補
   database_bytes: number
 }

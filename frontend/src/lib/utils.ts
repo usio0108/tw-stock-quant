@@ -14,6 +14,7 @@ export function formatDateTime(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
+    timeZone: "Asia/Taipei", // 在 server 上轉換時，容器時區是 UTC
   })
 }
 
@@ -25,6 +26,7 @@ export function formatTimeShort(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
+    timeZone: "Asia/Taipei",
   })
 }
 
