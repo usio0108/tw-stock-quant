@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 20
     env:
       COMPOSE_PROJECT_NAME: stock-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      MCP_TOKEN: ci-only-token
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -39,11 +40,26 @@ jobs:
           docker compose up -d --no-build --wait --wait-timeout 120
           docker compose exec -T frontend python - <<'PY'
           import json
+          import urllib.error
           import urllib.request
           with urllib.request.urlopen('http://127.0.0.1:3000/', timeout=10) as response:
               assert response.status == 200
           with urllib.request.urlopen('http://127.0.0.1:3000/api/stock/search?q=2330', timeout=10) as response:
               assert any(row['ticker'] == '2330' for row in json.load(response))
+
+          def mcp(token):
+              body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).encode()
+              return urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:3000/mcp', body, {
+                  'Authorization': f'Bearer {token}', 'Content-Type': 'application/json',
+                  'Accept': 'application/json, text/event-stream'}), timeout=10)
+          with mcp('ci-only-token') as response:
+              assert len(json.load(response)['result']['tools']) == 6
+          try:
+              mcp('wrong')
+          except urllib.error.HTTPError as error:
+              assert error.code == 401
+          else:
+              raise AssertionError('MCP accepted a wrong token')
           PY
       - name: Show failure logs
         if: failure()

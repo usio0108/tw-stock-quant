@@ -46,6 +46,24 @@ docker compose -p tw-stock-quant up -d --build --wait
 
 合併到 `main` 並通過測試後，會自動部署到 server。部署與歷史資料回補見 [維護文件](docs/MAINTAINERS.md)。
 
+## 接上自己的 AI agent
+
+網站提供唯讀的 MCP 接口 `/mcp`，可以在 Claude Code 或 Codex 裡直接問「台積電最近籌碼如何」「今天選股名單有哪些」。AI 用的是你自己的帳號。
+
+1. 用 `openssl rand -hex 32` 產生一組金鑰，填到 `.env` 的 `MCP_TOKEN`，再重新啟動網站。
+2. 在自己的電腦設定同一組金鑰：`export MCP_TOKEN=你的金鑰`。
+3. 加入接口，網址換成你平常打開網站的網址：
+
+```bash
+# Claude Code
+claude mcp add --scope user --transport http tw-stock http://localhost:3000/mcp --header "Authorization: Bearer $MCP_TOKEN"
+
+# Codex（每次使用時都要有 MCP_TOKEN 環境變數）
+codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MCP_TOKEN
+```
+
+可以查：搜尋股票、股價與技術指標、基本面、籌碼、選股名單、大盤。agent 查到的資料會送到它使用的 AI 服務。每個人請架自己的網站、用自己的資料金鑰，不要把 `MCP_TOKEN` 給別人，因為 Fugle 與 FinMind 禁止轉散布。
+
 ## 怎麼運作
 
 | 部分 | 位置 | 做什麼 |

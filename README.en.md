@@ -42,6 +42,17 @@ docker compose -p tw-stock-quant up -d --build --wait
 
 **Do not run `docker compose down -v`. It deletes all stored history.**
 
+## Connect your own AI agent
+
+The website has a read-only MCP endpoint at `/mcp`. Set `MCP_TOKEN` in `.env` (create one with `openssl rand -hex 32`), restart the website, and set the same variable on your computer. Then add the endpoint:
+
+```bash
+claude mcp add --scope user --transport http tw-stock http://localhost:3000/mcp --header "Authorization: Bearer $MCP_TOKEN"
+codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MCP_TOKEN
+```
+
+Your agent sends the data it reads to its AI provider. Do not share the token, because Fugle and FinMind do not allow redistribution.
+
 ## Structure
 
 | Part | Location | Purpose |
