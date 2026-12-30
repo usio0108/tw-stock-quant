@@ -47,13 +47,15 @@ jobs:
           with urllib.request.urlopen('http://127.0.0.1:3000/api/stock/search?q=2330', timeout=10) as response:
               assert any(row['ticker'] == '2330' for row in json.load(response))
 
-          def mcp(token):
-              body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).encode()
+          def mcp(token, method='tools/list', **params):
+              body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}).encode()
               return urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:3000/mcp', body, {
                   'Authorization': f'Bearer {token}', 'Content-Type': 'application/json',
                   'Accept': 'application/json, text/event-stream'}), timeout=10)
           with mcp('ci-only-token') as response:
-              assert len(json.load(response)['result']['tools']) == 9
+              assert len(json.load(response)['result']['tools']) == 11
+          with mcp('ci-only-token', 'tools/call', name='get_strategy', arguments={}) as response:
+              assert json.load(response)['result']['content'][0]['text'].startswith('# ')
           try:
               mcp('wrong')
           except urllib.error.HTTPError as error:
