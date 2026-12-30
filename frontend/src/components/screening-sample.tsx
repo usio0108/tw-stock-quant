@@ -110,7 +110,6 @@ export function ScreeningSample() {
 
   useEffect(() => {
     fetchData()
-    if (window.location.hash === "#sample") setOpen(true) // 參考書的連結
   }, [fetchData])
 
   const toggleSort = (key: SortKey) => {

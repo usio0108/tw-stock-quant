@@ -13,6 +13,8 @@ export const INDICATOR_HELP = {
 
 export function IndicatorGuide() {
   const topics = [
+    ["K 線", "每根記錄一段時間的開盤、最高、最低、收盤。收盤高於開盤是紅 K，和美股的顏色相反。日、週、月 K 是還原價：除權息後，過去的價格會整段調整，所以和當時的實際成交價不同；最早到 2008 年。分鐘線沒有還原，跨過除權息日會跳空，那段的指標會失真。"],
+    ["成交量柱", "每根期間成交的股數，1 張是 1,000 股，顏色跟著該根 K 棒。分鐘線不含零股、盤後與鉅額交易，加總會少於日 K。"],
     ["SMA／EMA 均線", INDICATOR_HELP.sma + " EMA 則讓近期價格有較高權重，對變化反應較快。"],
     ["RSI(14)", INDICATOR_HELP.rsi],
     ["KD(9,3,3)", INDICATOR_HELP.kd],

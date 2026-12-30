@@ -5,6 +5,7 @@ import { RotateCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Term } from "@/components/info-popover"
+import { HELP } from "@/lib/help"
 import { LoadError } from "@/components/panel"
 import { StatCard } from "@/components/stat-card"
 import { UpdatedAt } from "@/components/updated-at"
@@ -107,9 +108,9 @@ export function MarketOverviewView() {
         <div className="surface"><LoadError what="市場資料（資料服務可能未啟動）" retry={() => fetchData()} /></div>
       ) : !data || !indices ? <CardSkeletons count={4} className="grid-cols-2 min-[1200px]:grid-cols-4" /> : (
         <section id="cards" aria-label="今日行情" className="grid scroll-mt-4 grid-cols-2 gap-3 min-[1200px]:grid-cols-4">
-          {([["加權指數", indices.taiex, "上市公司的整體溫度計"], ["櫃買指數", indices.otc, "上櫃公司，規模較小、波動較大"]] as const).map(([label, quote, hint]) => (
+          {([["加權指數", indices.taiex, "上市公司的整體溫度計", HELP.taiex], ["櫃買指數", indices.otc, "上櫃公司，規模較小、波動較大", HELP.otc]] as const).map(([label, quote, hint, help]) => (
             <StatCard key={label} size="lg" label={label} value={quote?.value.toLocaleString() ?? "—"} updated={quote?.quoted_at ?? undefined}
-              change={quote ? { text: formatChange(quote.change, quote.change_pct), value: quote.change } : undefined} hint={quote ? hint : "暫時取不到資料"} />
+              change={quote ? { text: formatChange(quote.change, quote.change_pct), value: quote.change } : undefined} hint={quote ? hint : "暫時取不到資料"} help={help} />
           ))}
           <StatCard size="lg" label={`成交值${staleDate(data.turnover?.date, session)}`} value={data.turnover ? Math.round(data.turnover.value).toLocaleString() : "—"} updated={data.turnover?.date}
             sub={data.turnover ? `億元，共 ${data.turnover.volume} 億股` : undefined} hint={data.turnover ? "越大代表交易越熱絡，不代表會漲" : "暫時取不到資料"} help="上市全部證券的成交金額，包含 ETF 與權證。" />
@@ -125,7 +126,7 @@ export function MarketOverviewView() {
           <section id="institutional" aria-label="三大法人上市買賣超" className="grid auto-rows-fr scroll-mt-4 gap-3 md:max-[1200px]:grid-cols-3">
             {!data ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-2xl bg-zinc-900" />)
               : !data.institutional ? <div className="surface"><LoadError what="三大法人資料" retry={() => fetchData()} /></div>
-              : ([["外資買賣超", data.institutional.foreign, "影響力最大的法人", "外國資金在上市股票的買進減賣出，正數代表買得比較多。"],
+              : ([["外資買賣超", data.institutional.foreign, "影響力最大的法人", "外國資金在上市股票的買進減賣出，正數代表買得比較多。只含上市，不含外資自營商。"],
                   ["投信買賣超", data.institutional.trust, "本土基金", "投信是本土基金公司。月底作帳行情前常見買超。"],
                   ["自營商買賣超", data.institutional.dealer, "券商自有資金", "包含避險部位，波動較大、參考性較低。"]] as const).map(([label, value, hint, help]) => (
                 <StatCard key={label} label={label} value={`${fmtChange(value)} 億`} valueClassName={changeColor(value)} updated={data.institutional!.date} hint={hint} help={help} />
@@ -139,15 +140,15 @@ export function MarketOverviewView() {
         <section id="global" aria-label="國際與總經" className="grid scroll-mt-4 grid-cols-2 gap-3 md:grid-cols-12">
           <StatCard className="max-md:col-span-2 md:col-span-4" label="景氣燈號" value={data.business_cycle?.label ?? "—"} sub={data.business_cycle ? `${data.business_cycle.score} 分` : "暫時取不到"}
             dot={data.business_cycle ? LIGHT_DOT[data.business_cycle.light] : undefined} updated={data.business_cycle?.month}
-            hint="紅燈是景氣過熱、綠燈穩定、藍燈低迷" help="國發會每月公布。這是獨立的燈號顏色，跟漲跌的紅綠無關。" />
+            hint="紅燈是景氣過熱、綠燈穩定、藍燈低迷" help="國發會每月公布，約晚一個月，之後可能回頭修正。滿分 45 分，越高越熱。這是獨立的燈號顏色，跟漲跌的紅綠無關。" />
           <StatCard className="md:col-span-4" label="美元／台幣" value={data.usdtwd?.value.toFixed(3) ?? "—"} updated={data.usdtwd?.date}
-            change={data.usdtwd ? { text: fmtChange(data.usdtwd.change), value: data.usdtwd.change } : undefined} hint={data.usdtwd ? "變大是台幣貶值，外資較易撤出" : "暫時取不到資料"} />
+            change={data.usdtwd ? { text: fmtChange(data.usdtwd.change), value: data.usdtwd.change } : undefined} hint={data.usdtwd ? "變大是台幣貶值，外資較易撤出" : "暫時取不到資料"} help={HELP.usdtwd} />
           <StatCard className="md:col-span-4" label="美債 10 年" value={data.us10y ? `${data.us10y.value.toFixed(3)}%` : "—"} updated={data.us10y?.date}
-            change={data.us10y ? { text: fmtChange(data.us10y.change), value: data.us10y.change } : undefined} hint={data.us10y ? "升太快會壓抑成長股的估值" : "暫時取不到資料"} />
+            change={data.us10y ? { text: fmtChange(data.us10y.change), value: data.us10y.change } : undefined} hint={data.us10y ? "升太快會壓抑成長股的估值" : "暫時取不到資料"} help={HELP.us10y} />
           {indices.global.map((index) => (
             <StatCard key={index.name} className="md:col-span-3" label={index.name} value={index.value?.toLocaleString() ?? "—"} updated={index.quoted_at ?? undefined}
               change={index.change_pct == null ? undefined : { text: `${index.change_pct > 0 ? "+" : ""}${index.change_pct.toFixed(2)}%`, value: index.change_pct }}
-              hint={!index.quoted_at ? "暫時取不到資料" : index.is_open ? "盤中" : `${index.quoted_at.slice(5, 10).replace("-", "/")} 收盤`} />
+              hint={!index.quoted_at ? "暫時取不到資料" : index.is_open ? "盤中" : `${index.quoted_at.slice(5, 10).replace("-", "/")} 收盤`} help={HELP.global} />
           ))}
         </section>
       )}

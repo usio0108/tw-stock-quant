@@ -7,6 +7,7 @@ import { LoadError, Panel } from "@/components/panel"
 import { TickerSearch } from "@/components/ticker-search"
 import { Skeleton } from "@/components/ui/skeleton"
 import { buildCandidates, selectCandidates } from "@/lib/candidates"
+import { HELP } from "@/lib/help"
 import { clearRecent, readRecent, type RecentStock } from "@/lib/recent"
 import type { HomeCard } from "@/lib/settings"
 import { institutionalStreaks, marginSurges } from "@/lib/stock-lists"
@@ -52,30 +53,30 @@ export function StockHomeView({ cards }: { cards: HomeCard[] }) {
         rows={watchlist.slice(0, TOP).map((ticker) => <WatchRow key={ticker} ticker={ticker} />)} />
     ),
     volume: (
-      <ListCard title="成交值排行" note={markets} updated={rankings.data?.date} source={rankings} more={["看排行榜", "/market#rankings"]}
+      <ListCard title="成交值排行" help={HELP.volumeLeaders} note={markets} updated={rankings.data?.date} source={rankings} more={["看排行榜", "/market#rankings"]}
         rows={ranked(rankings.data?.volume_leaders)} />
     ),
     movers: (
-      <ListCard title={falling ? "跌幅排行" : "漲幅排行"} note={markets} updated={rankings.data?.date} source={rankings} more={["看排行榜", "/market#rankings"]}
+      <ListCard title={falling ? "跌幅排行" : "漲幅排行"} help={HELP.movers} note={markets} updated={rankings.data?.date} source={rankings} more={["看排行榜", "/market#rankings"]}
         action={<button type="button" onClick={() => setFalling(!falling)} className="h-9 rounded-lg border border-zinc-700 px-3 text-[0.8125rem] text-zinc-200 hover:bg-zinc-800 max-md:h-11">改看{falling ? "漲幅" : "跌幅"}</button>}
         rows={ranked(falling ? rankings.data?.losers : rankings.data?.gainers, true)} />
     ),
     streaks: (
-      <ListCard title="法人連買" note="外資或投信" updated={chip.data?.as_of} source={chip} empty={chip.data?.as_of ? "目前沒有連續買超的股票。" : NOT_READY}
+      <ListCard title="法人連買" help={HELP.streaks} note="外資或投信" updated={chip.data?.as_of} source={chip} empty={chip.data?.as_of ? "目前沒有連續買超的股票。" : NOT_READY}
         footnote="過去五年只比平均好 0.1–0.3%，不夠付成本"
         rows={chip.data && institutionalStreaks(chip.data).slice(0, TOP).map(({ ticker, name, signal }) => (
           <StockRow key={ticker} ticker={ticker} name={name} className="text-red-400" sub={signal.share != null ? `占股本 ${(signal.share * 100).toFixed(2)}%` : undefined}>{signal.label}</StockRow>
         ))} />
     ),
     picks: (
-      <ListCard title="今日選股" note={picks ? `兩面都符合 ${picks.length} 檔` : undefined} updated={technical.data?.as_of} source={scans} more={["看選股", "/screening"]}
+      <ListCard title="今日選股" help={HELP.picks} note={picks ? `兩面都符合 ${picks.length} 檔` : undefined} updated={technical.data?.as_of} source={scans} more={["看選股", "/screening"]}
         empty={scanned ? "最近一次掃描，沒有技術面和基本面都符合的股票。" : NOT_READY}
         rows={picks?.slice(0, TOP).map((stock) => (
           <StockRow key={stock.ticker} ticker={stock.ticker} name={stock.name} sub={`ROE ${stock.fund!.roe.toFixed(1)}%`}>{stock.tech!.close.toLocaleString()} 元</StockRow>
         ))} />
     ),
     margin: (
-      <ListCard title="融資大增" note="5 日增逾 10%"
+      <ListCard title="融資大增" help={HELP.marginSurge} note="5 日增逾 10%"
         updated={chip.data?.as_of} source={chip} empty={chip.data?.as_of ? "目前沒有融資大增的股票。" : NOT_READY} footnote="只是觀察：過去五年，這些股票之後沒有比較差"
         rows={chip.data && marginSurges(chip.data).slice(0, TOP).map(({ ticker, name, signal }) => (
           <StockRow key={ticker} ticker={ticker} name={name}>{signal.label}</StockRow>
@@ -109,12 +110,12 @@ export function StockHomeView({ cards }: { cards: HomeCard[] }) {
   )
 }
 
-function ListCard({ title, note, updated, source, rows, empty = "目前沒有資料。", footnote, more, action }: {
-  title: ReactNode; note?: string | null; updated?: string | null; source?: { data: unknown; failed: boolean; retry: () => void }
+function ListCard({ title, help, note, updated, source, rows, empty = "目前沒有資料。", footnote, more, action }: {
+  title: ReactNode; help?: string; note?: string | null; updated?: string | null; source?: { data: unknown; failed: boolean; retry: () => void }
   rows: ReactNode[] | null | undefined; empty?: string; footnote?: string; more?: [string, string]; action?: ReactNode
 }) {
   return (
-    <Panel title={title} note={note} updated={updated} className="flex flex-col">
+    <Panel title={title} help={help} note={note} updated={updated} className="flex flex-col">
       <div className="flex-1 px-2 pt-1">
         {rows?.length ? rows
           : source && !source.data ? (source.failed ? <LoadError what="這份名單" retry={source.retry} /> : <Skeleton className="m-2 h-48 bg-zinc-800" />)

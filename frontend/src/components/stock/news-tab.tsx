@@ -1,12 +1,14 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { Term } from "@/components/info-popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { NewsList } from "@/components/news-list"
 import { AnnouncementList } from "@/components/stock/announcement-list"
 import type { NewsItem } from "@/lib/types"
+import { HELP } from "@/lib/help"
 
-const heading = <h3 className="font-medium text-zinc-100">媒體新聞 <span className="text-xs font-normal text-zinc-400">最近 3 天，由程式彙整，可能混入只順帶提到這家公司的文章</span></h3>
+const heading = <h3 className="font-medium text-zinc-100"><Term help={HELP.stockNews} className="text-base text-zinc-100">媒體新聞</Term> <span className="text-xs font-normal text-zinc-400">最近 3 天</span></h3>
 
 export function NewsTab({ ticker }: { ticker: string }) {
   return <div className="space-y-3"><AnnouncementList ticker={ticker} /><MediaNews ticker={ticker} /></div>

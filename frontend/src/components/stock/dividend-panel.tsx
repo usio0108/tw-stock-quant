@@ -1,9 +1,11 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { Term } from "@/components/info-popover"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { DividendHistory, DividendRecord } from "@/lib/types"
+import { HELP } from "@/lib/help"
 import { formatDate } from "@/lib/utils"
 
 const FIRST = 8 // 季配息的公司五年有 20 筆，先列最近的
@@ -37,7 +39,7 @@ export function DividendPanel({ ticker }: { ticker: string }) {
 
   return (
     <section aria-labelledby="dividend-heading" className="surface p-4">
-      <h3 id="dividend-heading" className="font-medium text-zinc-100">股利紀錄（近五年）</h3>
+      <h3 id="dividend-heading" className="font-medium text-zinc-100"><Term help={HELP.dividends} className="text-base text-zinc-100">股利紀錄（近五年）</Term></h3>
       <p className="my-2 text-[0.8125rem] leading-relaxed text-zinc-400">
         除息日前一個交易日收盤仍持有才領得到。除息當天股價會先扣掉股利，領股利不等於多賺。
       </p>

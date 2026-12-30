@@ -69,7 +69,8 @@ export function MarketContextCard({ refreshKey = 0 }: { refreshKey?: number }) {
             在季線上、風險不超過 1 項是多頭；在季線下、風險 2 項以上是空頭；其餘是盤整。
             {data.since && `目前狀態從 ${formatDate(data.since)} 開始。`}
             {data.pending && `最近一天的條件是「${data.pending}」，連續 3 天才會切換。`}
-            這是風險提醒，不是漲跌預測，也不會自動改變選股名單。
+            這是風險提醒，不是漲跌預測：約 9 年試算中，多頭以外的時期跌起來約深一倍，但之後的平均漲跌差不多。站上季線的比例只有不到一年資料，還沒長期驗證。
+            它不會自動改變選股名單。
           </p>
         </div>
       </details>

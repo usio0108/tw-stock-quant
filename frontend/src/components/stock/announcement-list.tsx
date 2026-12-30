@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { Term } from "@/components/info-popover"
 import type { AnnouncementHistory } from "@/lib/types"
+import { HELP } from "@/lib/help"
 import { formatDate, formatTimeShort } from "@/lib/utils"
 
 export function AnnouncementList({ ticker }: { ticker: string }) {
@@ -24,7 +26,7 @@ export function AnnouncementList({ ticker }: { ticker: string }) {
 
   return (
     <section aria-labelledby="announcement-heading" className="surface p-4">
-      <h3 id="announcement-heading" className="font-medium text-zinc-100">公司重大訊息</h3>
+      <h3 id="announcement-heading" className="font-medium text-zinc-100"><Term help={HELP.announcements} className="text-base text-zinc-100">公司重大訊息</Term></h3>
       <p className="my-2 text-xs leading-relaxed text-zinc-400">
         公司依規定自行公告的內容，每天凌晨同步一次，所以看不到今天剛發布的。
         {data?.covered_from && `資料自 ${formatDate(data.covered_from)} 起，最多列 50 則。`}

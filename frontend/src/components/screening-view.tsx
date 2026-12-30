@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Search } from "lucide-react"
+import { Term } from "@/components/info-popover"
 import { MarketContextCard } from "@/components/market-context"
 import { LoadError, Panel } from "@/components/panel"
 import { ScreeningSample } from "@/components/screening-sample"
@@ -10,6 +11,7 @@ import { Select } from "@/components/select"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { buildCandidates, inView, selectCandidates, type Candidate, type CandidateFilter, type CandidateView, type SortKey } from "@/lib/candidates"
+import { HELP } from "@/lib/help"
 import { SETTINGS } from "@/lib/settings"
 import type { ChipSignals, FundamentalScan, FundamentalScanStatus, TechnicalScan } from "@/lib/types"
 import { useApi } from "@/lib/use-api"
@@ -46,11 +48,6 @@ export function ScreeningView({ minTurnover }: { minTurnover: number }) {
   const update = (change: Partial<CandidateFilter>) => setFilter((old) => ({ ...old, ...change }))
   const show = (view: CandidateView) => update({ view, industry: "", sort: VIEWS.find((v) => v.id === view)!.sort, desc: true })
 
-  useEffect(() => {
-    if (window.location.hash === "#fundamental") show("fundamental") // 參考書的連結
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
   const stocks = useMemo(() => buildCandidates(technical.data, fundamental.data, chip.data), [technical.data, fundamental.data, chip.data])
   const inCurrent = stocks.filter((stock) => inView(stock, filter.view))
   const rows = selectCandidates(stocks, filter)
@@ -85,7 +82,7 @@ export function ScreeningView({ minTurnover }: { minTurnover: number }) {
 
       <MarketContextCard />
 
-      <Panel id="fundamental" title={VIEWS.find((v) => v.id === view)!.title} note={!waiting && !neverScanned && `顯示 ${rows.length}／${inCurrent.length} 檔`} updated={updated}>
+      <Panel title={VIEWS.find((v) => v.id === view)!.title} note={!waiting && !neverScanned && `顯示 ${rows.length}／${inCurrent.length} 檔`} updated={updated}>
         <div className="flex flex-wrap items-center gap-2 px-4 py-2">
           <div className="relative w-full md:w-52">
             <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
@@ -107,6 +104,7 @@ export function ScreeningView({ minTurnover }: { minTurnover: number }) {
             <input type="checkbox" checked={filter.chipOnly} onChange={(event) => update({ chipOnly: event.target.checked })} className="size-4 accent-primary" />
             只看法人在買
           </label>
+          <Term help={HELP.chipTags}>籌碼標籤怎麼看</Term>
           {chip.failed && !chip.data && <span role="status" className="text-[0.8125rem] text-amber-300">籌碼資料暫時取不到</span>}
         </div>
 
@@ -223,7 +221,7 @@ function Rules({ technical, fundamental }: { technical: TechnicalScan | null; fu
       <div className="max-w-[75ch] space-y-2 px-4 pb-4 text-[0.8125rem] leading-relaxed text-zinc-400">
         <p><strong className="font-medium text-zinc-200">技術面四項：</strong>收盤 &gt; SMA20 &gt; SMA60；MACD 大於 0 或剛金叉；RSI 在 40–70 或 KD 剛金叉；成交量超過前 5 日均量 1.5 倍。
           {technical?.as_of && `共掃描 ${technical.total.toLocaleString()} 檔${unscored > 0 ? `，${unscored} 檔無法評分（掛牌未滿 60 天、沒有成交或資料未更新）` : ""}。`}</p>
-        <p><strong className="font-medium text-zinc-200">基本面四項：</strong>最近四季都賺錢；近四季 ROE 超過 12%；最近三個月營收都比去年同月成長；年度 F-score 至少 6 分（滿分 9）。
+        <p><strong className="font-medium text-zinc-200">基本面四項：</strong>最近四季都賺錢；近四季 ROE 超過 12%；最近三個月營收都比去年同月成長；年度 F-score 至少 6 分（滿分 9）。分數寫成 6–8 這種範圍，是有幾項沒查，但最低分已經過關。
           {fundamental?.scanned_at && `共掃描 ${(passed + failed + unknown).toLocaleString()} 檔，${unknown} 檔無法判定。`}金融業不適用 F-score，不會出現在名單裡，不代表體質不好。</p>
         <p>這些名單只是找股票的起點。用過去五年資料驗證，技術面符合的股票之後一個月內沒有明顯贏過其他股票；基本面還沒驗證。成交值太小的股票可能不容易買賣。基本面名單沒有當日行情，所以不能用成交值篩選。</p>
       </div>

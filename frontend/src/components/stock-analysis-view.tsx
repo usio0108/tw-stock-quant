@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react"
 import { useRouter } from "next/navigation"
+import { Term } from "@/components/info-popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -15,6 +16,7 @@ import { ChipTab } from "@/components/stock/chip-tab"
 import { NewsTab } from "@/components/stock/news-tab"
 import { TickerSearch } from "@/components/ticker-search"
 import type { StockData } from "@/lib/types"
+import { HELP } from "@/lib/help"
 import { SearchX, Star } from "lucide-react"
 import { addRecent } from "@/lib/recent"
 import { useWatchlist, toggleWatchlist } from "@/lib/watchlist"
@@ -217,7 +219,7 @@ export function StockAnalysisView({ initialTicker, initialTab = "", initialInter
               <span className={`rounded-md px-2 py-0.5 text-sm font-medium tabular-nums ${changeTone(latest.change)}`}>{formatChange(latest.change, latest.change_pct)}</span>
               <span className="flex items-center gap-2 text-[0.8125rem] tabular-nums text-zinc-400">
                 {latest.no_price_limit ? "無漲跌幅限制" : (
-                  <span>漲停 <span className="text-red-400">{latest.limit_up ?? "—"}</span>　跌停 <span className="text-emerald-400">{latest.limit_down ?? "—"}</span>{latest.limit_date && `（${formatDate(latest.limit_date).slice(5)}）`}</span>
+                  <Term help={HELP.priceLimit}>漲停 <span className="text-red-400">{latest.limit_up ?? "—"}</span>　跌停 <span className="text-emerald-400">{latest.limit_down ?? "—"}</span>{latest.limit_date && `（${formatDate(latest.limit_date).slice(5)}）`}</Term>
                 )}
                 {lastUpdated && data?.source_status !== "cache_only" && <UpdatedAt value={lastUpdated.toISOString()} />}
               </span>
@@ -319,6 +321,7 @@ export function StockAnalysisView({ initialTicker, initialTab = "", initialInter
                       value={latest.price.toLocaleString()}
                       change={{ text: formatChange(latest.change, latest.change_pct), value: latest.change }}
                       hint="多數台股一天最多漲跌 10%，無法保證以目標價成交"
+                      help={HELP.price}
                     />
                     <StatCard
                       label="RSI (14)"
