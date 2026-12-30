@@ -94,6 +94,10 @@ class Engine:
             lot, odd = quotes.live(rules.BENCHMARK, "lot"), quotes.live(rules.BENCHMARK, "odd")
             if lot and odd:
                 strategy.benchmark(self.conn, account_id, account, (lot, odd), now)
+        if row["kind"] == "rule" and ready == set(account.positions) - set(account.frozen):
+            with closing(market_db.connect()) as market:
+                market.row_factory = sqlite3.Row
+                strategy.rule(self.conn, market, account_id, db.load_account(self.conn, account_id, now), quotes, now)
         for order in self.conn.execute("SELECT id, ticker, board FROM orders WHERE account_id=? AND status='pending' ORDER BY id",
                                        (account_id,)).fetchall():
             if order["ticker"] in account.positions and order["ticker"] not in ready:

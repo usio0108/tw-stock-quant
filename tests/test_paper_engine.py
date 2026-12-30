@@ -54,7 +54,7 @@ def run(engine, market, *clocks, day=30):
 
 def holding(conn, market, plan=STOP, dividends=()):
     """29 日用 100 元買進 2330，回傳 (引擎, 帳戶)。"""
-    account = db.open_account(conn, "rule", "rule", plan, at("08:00", 29))
+    account = db.open_account(conn, "rule", "rule", plan, at("08:00", 29), initial_cents=10_000_000)
     db.submit_decision(conn, account, "k", "計畫", [buy(0.2)], {"2330": stock(10000)}, at("08:30", 29))
     engine = Engine(conn, market.fetch, lambda ticker: list(dividends))
     run(engine, market, "09:01", day=29)
@@ -67,7 +67,7 @@ def state(conn, account, day=30):
 
 
 def test_benchmark_buys_0050_by_itself_and_then_only_holds(conn, market):
-    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29))
+    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29), initial_cents=10_000_000)
     engine = Engine(conn, market.fetch)
     run(engine, market, "09:01", "09:05")
     assert state(conn, account).positions == {}  # 委託剛送出，要等下一個報價
@@ -78,7 +78,7 @@ def test_benchmark_buys_0050_by_itself_and_then_only_holds(conn, market):
 
 
 def test_a_restart_continues_without_buying_twice(conn, market):
-    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29))
+    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29), initial_cents=10_000_000)
     run(Engine(conn, market.fetch), market, "09:05")
     for clock in ("09:06", "09:06", "09:07"):
         run(Engine(conn, market.fetch), market, clock)
@@ -87,7 +87,7 @@ def test_a_restart_continues_without_buying_twice(conn, market):
 
 @pytest.mark.parametrize("extra", [{"trial": True}, {"halted": True}, {"closed": True}, {"date": "2026-12-29"}, {"ask": None}])
 def test_nothing_trades_on_unusable_quotes(conn, market, extra):
-    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29))
+    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29), initial_cents=10_000_000)
     market.extra = extra
     run(Engine(conn, market.fetch), market, "09:05", "09:06", "09:07")
     assert state(conn, account).positions == {}
@@ -155,7 +155,7 @@ def test_an_unexplained_reference_price_freezes_before_any_trade(conn, market):
 
 
 def test_unfilled_orders_expire_at_the_close(conn, market):
-    account = db.open_account(conn, "a", "agent", Strategy("v1", "買", "賣"), at("08:00"))
+    account = db.open_account(conn, "a", "agent", Strategy("v1", "買", "賣"), at("08:00"), initial_cents=10_000_000)
     db.submit_decision(conn, account, "k", "計畫", [buy(0.2, limit=9500)], {"2330": stock(10000)}, at("08:30"))
     engine = Engine(conn, market.fetch)
     run(engine, market, "09:01", "13:24")
@@ -165,7 +165,7 @@ def test_unfilled_orders_expire_at_the_close(conn, market):
 
 
 def test_source_errors_are_reported_and_retried(conn, market):
-    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29))
+    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29), initial_cents=10_000_000)
     engine = Engine(conn, market.fetch)
     market.fails = True
     assert "429" in run(engine, market, "09:05")[0]
@@ -177,14 +177,14 @@ def test_source_errors_are_reported_and_retried(conn, market):
 def test_no_requests_outside_trading_hours_or_without_accounts(conn, market):
     engine = Engine(conn, market.fetch)
     run(engine, market, "10:00")
-    db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29))
+    db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29), initial_cents=10_000_000)
     run(engine, market, "08:59", "13:25")
     engine.tick(at("10:00", 27))  # 週日
     assert market.asked == []
 
 
 def test_page_warns_when_the_engine_is_silent_during_trading(conn, monkeypatch):
-    db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("08:00", 29))
+    db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("08:00", 29), initial_cents=10_000_000)
     monkeypatch.setattr(market_db, "now", lambda: at("10:00"))
     assert "沒有在執行" in report._engine_alert(conn)
     db.beat(conn, at("09:59"), None)

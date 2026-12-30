@@ -146,7 +146,7 @@ def test_an_ordinary_dividend_does_not_freeze(env):
 def test_admin_report_without_accounts_creates_no_database(env, tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "none.db")
     report = main.get_admin_paper()
-    assert report["accounts"] == [] and report["rules"]["initial_cents"] == 10_000_000
+    assert report["accounts"] == [] and report["rules"]["initial_cents"] == 100_000_000
     assert not db.DB_PATH.exists()
 
 
@@ -169,7 +169,7 @@ def test_admin_report_figures(env):
 
 def test_curve_starts_at_the_first_purchase_and_stop_is_optional(env):
     conn, market = env
-    account = db.open_account(conn, "a", "agent", Strategy("v1", "買", "賣"), at("08:00", 28))
+    account = db.open_account(conn, "a", "agent", Strategy("v1", "買", "賣"), at("08:00", 28), initial_cents=10_000_000)
     for day in (28, 29, 30):
         prices(market, day, 10000)
     [order] = db.submit_decision(conn, account, "k", "計畫", [buy(0.2)], MARKET, at("08:30", 29))["order_ids"]

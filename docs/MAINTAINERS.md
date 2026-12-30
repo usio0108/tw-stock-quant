@@ -115,10 +115,11 @@ docker compose exec -T securities-sync sh -c "python -m backend.data.adjusted_pr
 
 ## 模擬交易
 
-`paper-engine` 服務在交易時間每分鐘撮合，還沒開戶時不做任何事。規則與進度見 [模擬交易計畫](reference/paper-trading.md)。目前只能開「只買 0050」帳戶；開戶後，下一個交易時間會自己買進：
+`paper-engine` 服務在交易時間每分鐘撮合，還沒開戶時不做任何事。規則與進度見 [模擬交易計畫](reference/paper-trading.md)。目前能開「只買 0050」（`benchmark`）與「投資策略」（`rule`）；開戶後，下一個交易時間會自己買賣：
 
 ```bash
 docker compose -p tw-stock-quant exec -T paper-engine python -m backend.paper.accounts open benchmark
+docker compose -p tw-stock-quant exec -T paper-engine python -m backend.paper.accounts open rule
 docker compose -p tw-stock-quant exec -T paper-engine python -m backend.paper.accounts retire benchmark   # 停用，紀錄保留
 docker compose -p tw-stock-quant logs --tail 20 paper-engine
 ```
