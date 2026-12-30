@@ -1,12 +1,12 @@
 "use client"
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { ArrowUp, Check, ChevronDown, Copy, RotateCcw, Sparkles, Square, SquarePen, X } from "lucide-react"
 import Markdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { BRIDGE_URL, MAX_CHARS, TOOL_LABELS, readEvents, type ChatMessage } from "@/lib/chat"
+import { openSettings } from "@/lib/settings-dialog"
 import { cn } from "@/lib/utils"
 
 interface Turn extends ChatMessage { tools?: string[]; error?: string }
@@ -77,7 +77,7 @@ export function ChatPanel({ via, ready }: { via: "api" | "cli"; ready: boolean }
     } catch (error) {
       if (!controller.signal.aborted) {
         const offline = error instanceof TypeError // fetch 連不上時丟的
-        update((turn) => ({ ...turn, error: offline && via === "cli" ? "連不到本機 CLI。請先在電腦上執行轉接程式，指令在設定頁。" : offline ? "連線中斷，請再試一次。" : (error as Error).message }))
+        update((turn) => ({ ...turn, error: offline && via === "cli" ? "連不到本機 CLI。請先在電腦上執行轉接程式，指令在設定裡。" : offline ? "連線中斷，請再試一次。" : (error as Error).message }))
       }
     } finally {
       setBusy(false)
@@ -143,7 +143,7 @@ export function ChatPanel({ via, ready }: { via: "api" | "cli"; ready: boolean }
       </div>
 
       <div className="px-3 pb-3">
-        {!ready && <p className="mb-2 px-2 text-sm text-amber-300">AI 還沒設定好，請到<Link href="/settings#ai" onClick={() => setOpen(false)} className="text-sky-400 hover:underline">設定</Link>。</p>}
+        {!ready && <p className="mb-2 px-2 text-sm text-amber-300">AI 還沒設定好，請到<button type="button" onClick={() => openSettings("ai")} className="text-sky-400 hover:underline">設定</button>。</p>}
         <form onSubmit={(event) => { event.preventDefault(); ask(draft) }} className="flex items-end gap-2 rounded-3xl border border-white/10 bg-zinc-800/80 p-1.5 pl-4 transition-colors focus-within:border-white/25">
           <textarea ref={input} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} disabled={!ready} rows={1} maxLength={MAX_CHARS}
             aria-label="輸入問題" placeholder="問股票、名單或策略"

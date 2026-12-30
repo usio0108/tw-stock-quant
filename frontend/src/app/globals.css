@@ -155,7 +155,7 @@
     @apply font-sans;
     scrollbar-color: var(--color-zinc-700) transparent;
   }
-  /* 設定頁的「文字大小：大」。字級請用 rem，寫 px 不會跟著放大 */
+  /* 設定的「文字大小：大」。字級請用 rem，寫 px 不會跟著放大 */
   html.text-large {
     font-size: 112.5%;
   }

@@ -6,15 +6,17 @@ import { Select } from "@/components/select"
 import { AiConnection, CliSetup, type AiStatus } from "@/components/ai-settings"
 import { Button } from "@/components/ui/button"
 import { ArrowDown, ArrowUp } from "lucide-react"
+import type { ProviderId } from "@/lib/ai-providers"
+import type { SettingsTab } from "@/lib/settings-dialog"
 import { DEFAULT_SETTINGS, HOME_CARDS, SETTINGS, SETTING_KEYS, formatCards, parseCards, saveSetting, type CardChoice, type SettingKey, type Settings } from "@/lib/settings"
 import { importWatchlist, useWatchlist } from "@/lib/watchlist"
 
 const BUTTON = "h-9 border-zinc-700 px-3.5 max-md:h-11"
 
-function Group({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-4">
-      <h2 className="mb-2 px-1 text-[0.8125rem] font-medium text-zinc-400">{title}</h2>
+    <section>
+      {title && <h3 className="mb-2 px-1 text-[0.8125rem] font-medium text-zinc-400">{title}</h3>}
       <div className="surface divide-y divide-white/6">{children}</div>
     </section>
   )
@@ -36,7 +38,9 @@ function SettingRow({ label, labelFor, help, children }: { label: string; labelF
 
 const DEFAULT_CARDS = formatCards(parseCards())
 
-export function SettingsView({ initial, initialCards, ai }: { initial: Settings; initialCards: CardChoice[]; ai: AiStatus }) {
+export function SettingsView({ tab, initial, initialCards, ai }: {
+  tab: SettingsTab; initial: Settings; initialCards: CardChoice[]; ai: Record<ProviderId, AiStatus>
+}) {
   const router = useRouter()
   const [settings, setSettings] = useState(initial)
   const [cards, setCards] = useState(initialCards)
@@ -67,28 +71,30 @@ export function SettingsView({ initial, initialCards, ai }: { initial: Settings;
   )
 
   return (
-    <div className="mx-auto max-w-2xl space-y-7 px-4 py-6 md:px-6 md:py-10">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">設定</h1>
-        <p className="mt-1 text-sm text-zinc-400">變更會自動儲存，只套用在這個瀏覽器。</p>
-        {saveFailed && <p role="alert" className="mt-2 text-sm text-amber-300">無法儲存設定，請檢查瀏覽器是否封鎖 cookie。</p>}
-      </div>
-      <Group title="一般">{select("home")}{select("text")}</Group>
-      <Group title="個股分析">{select("tab")}{select("interval")}</Group>
-      <HomeCards cards={cards} onChange={applyCards} />
-      <Group title="選股">{select("turnover")}</Group>
-      <Group id="ai" title="AI 聊天">
-        {select("ai")}
-        {settings.ai === "api" && <>{select("provider")}<AiConnection key={settings.provider} provider={settings.provider} status={ai} /></>}
-        {settings.ai === "cli" && <CliSetup />}
-      </Group>
-      <WatchlistBackup />
-      <Group title="重設">
-        <SettingRow label="還原預設值" help="上面的選項全部恢復原狀，不影響自選股與 API key。">
-          <Button variant="outline" className={BUTTON} onClick={() => { if (applyCards(parseCards())) apply(DEFAULT_SETTINGS) }}
-            disabled={formatCards(cards) === DEFAULT_CARDS && SETTING_KEYS.every((key) => settings[key] === DEFAULT_SETTINGS[key])}>還原</Button>
-        </SettingRow>
-      </Group>
+    <div className="space-y-7">
+      {saveFailed && <p role="alert" className="text-sm text-amber-300">無法儲存設定，請檢查瀏覽器是否封鎖 cookie。</p>}
+      {tab === "general" && <>
+        <Group>{select("home")}{select("text")}</Group>
+        <Group title="重設">
+          <SettingRow label="還原預設值" help="所有選項恢復原狀，不影響自選股與 API key。">
+            <Button variant="outline" className={BUTTON} onClick={() => { if (applyCards(parseCards())) apply(DEFAULT_SETTINGS) }}
+              disabled={formatCards(cards) === DEFAULT_CARDS && SETTING_KEYS.every((key) => settings[key] === DEFAULT_SETTINGS[key])}>還原</Button>
+          </SettingRow>
+        </Group>
+      </>}
+      {tab === "stock" && <>
+        <Group title="個股分析">{select("tab")}{select("interval")}</Group>
+        <Group title="選股">{select("turnover")}</Group>
+        <HomeCards cards={cards} onChange={applyCards} />
+      </>}
+      {tab === "ai" && (
+        <Group>
+          {select("ai")}
+          {settings.ai === "api" && <>{select("provider")}<AiConnection key={settings.provider} provider={settings.provider} status={ai[settings.provider]} /></>}
+          {settings.ai === "cli" && <CliSetup />}
+        </Group>
+      )}
+      {tab === "watchlist" && <WatchlistBackup />}
     </div>
   )
 }
@@ -142,7 +148,7 @@ function WatchlistBackup() {
 
   return (
     <div>
-      <Group title="自選股備份">
+      <Group>
         <SettingRow label="下載清單" help={`目前 ${tickers.length} 檔。清除瀏覽資料會讓自選股消失，建議偶爾備份。`}>
           <Button variant="outline" className={BUTTON} onClick={download} disabled={!tickers.length}>下載</Button>
         </SettingRow>

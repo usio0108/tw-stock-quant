@@ -10,6 +10,7 @@ import { buildCandidates, selectCandidates } from "@/lib/candidates"
 import { HELP } from "@/lib/help"
 import { clearRecent, readRecent, type RecentStock } from "@/lib/recent"
 import type { HomeCard } from "@/lib/settings"
+import { openSettings } from "@/lib/settings-dialog"
 import { institutionalStreaks, marginSurges } from "@/lib/stock-lists"
 import type { ChipSignals, FundamentalScan, MarketRankings, RankedItem, StockData, TechnicalScan } from "@/lib/types"
 import { useApi } from "@/lib/use-api"
@@ -103,7 +104,7 @@ export function StockHomeView({ cards }: { cards: HomeCard[] }) {
       </div>
 
       {cards.length === 0
-        ? <p className="surface px-4 py-10 text-center text-sm text-zinc-300">卡片都隱藏了，可以到<Link href="/settings" className="text-sky-400 hover:underline">設定</Link>打開。</p>
+        ? <p className="surface px-4 py-10 text-center text-sm text-zinc-300">卡片都隱藏了，可以到<button type="button" onClick={() => openSettings("stock")} className="text-sky-400 hover:underline">設定</button>打開。</p>
         : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{cards.map((id) => <Fragment key={id}>{content[id]}</Fragment>)}</div>}
       <p className="px-1 text-[0.8125rem] text-zinc-400">這些名單只是找股票的起點，不是買進建議。</p>
     </div>

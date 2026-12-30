@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { TickerSearch } from "@/components/ticker-search"
 import { UpdatedAt } from "@/components/updated-at"
 import { addToWatchlist, useWatchlist, removeFromWatchlist } from "@/lib/watchlist"
+import { openSettings } from "@/lib/settings-dialog"
 import { changeTone, formatChange, formatTimeShort } from "@/lib/utils"
 import { NEUTRAL } from "@/lib/chart-colors"
 import type { StockData, IntradaySeries } from "@/lib/types"
@@ -181,7 +182,7 @@ export function WatchlistView() {
           })}
         </ul>
       )}
-      {tickers.length > 0 && <p className="px-1 text-[0.8125rem] text-zinc-400">走勢是今天的分時，虛線是平盤。清單只存在這個瀏覽器，可以到<Link href="/settings" className="text-sky-400 hover:underline">設定</Link>備份。</p>}
+      {tickers.length > 0 && <p className="px-1 text-[0.8125rem] text-zinc-400">走勢是今天的分時，虛線是平盤。清單只存在這個瀏覽器，可以到<button type="button" onClick={() => openSettings("watchlist")} className="text-sky-400 hover:underline">設定</button>備份。</p>}
     </div>
   )
 }

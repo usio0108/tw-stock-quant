@@ -1,12 +1,12 @@
 "use client"
 
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react"
-import { connectAi, disconnectAi, setAiModel } from "@/app/settings/actions"
+import { connectAi, disconnectAi, setAiModel } from "@/lib/ai-actions"
 import { Select } from "@/components/select"
 import { Button } from "@/components/ui/button"
 import { PROVIDERS, isLocal, type AiModel, type ProviderId } from "@/lib/ai-providers"
 
-export interface AiStatus { keyHint: string | null; model: string | null; ready: boolean }
+export interface AiStatus { keyHint: string | null; ready: boolean }
 
 const BUTTON = "h-9 border-zinc-700 px-3.5 max-md:h-11"
 const LINK = "text-sky-400 hover:underline"
