@@ -137,6 +137,7 @@ tw-stock-quant/
 | `adjusted_history`（ticker, covered_from, fetched_at） | 每檔已抓到多早、上次核對尾端的時間（10 分鐘內不重查） |
 | `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日補最近 14 天；歷史可用 `--from` 回補標題 |
 | `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at, prior_year_revenue） | 上市櫃月營收、官方表列的去年當月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最近 3 個月 |
+| `revenue_history`（ticker, month, revenue, fetched_at） | FinMind 的月營收歷史，只供訊號驗證，由 `backend/data/revenue_history.py` 手動補；和官方數字的 `monthly_revenue` 分開 |
 | `report_uploads`（ticker, period, kind, filename, note, uploaded_at, fetched_at） | 財報電子檔上傳時間，看個股時抓（`sources/report_uploads.py`），全市場用 `backend/data/report_uploads_sync.py` 手動回補；缺漏用 `backend/data/completeness.py` 查 |
 | `technical_scan`（ticker, as_of, status, passed, score, close_cents, volume_shares, rules, reason, scanned_at） | 最近一次全市場技術掃描，每次整表替換；`backend/screening/scan.py` 寫入，`/screening/technical` 讀取 |
 | `financial_summaries`（ticker, period, 損益與現金流累計、期末餘額, fetched_at） | 觀測站每季財報彙總，一頁含整個市場；`backend/data/financials_sync.py` 每日更新申報期內的季度 |

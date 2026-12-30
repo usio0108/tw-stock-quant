@@ -47,6 +47,7 @@ def test_raw_data_dates_values_token_and_cache(dataset, monkeypatch):
 
 @pytest.mark.parametrize(("payload", "status"), [
     ({"status": 429, "msg": "secret"}, 503),
+    ({"status": 402, "msg": "secret"}, 503),
     ({"status": 401, "msg": "secret"}, 502),
     ({"status": 200, "data": []}, 404),
     ({"status": 200, "data": None}, 502),

@@ -93,6 +93,15 @@ CREATE TABLE IF NOT EXISTS monthly_revenue (
     PRIMARY KEY(ticker, month, first_seen_at)
 );
 
+-- FinMind 的月營收歷史，供訊號驗證；沒有公布時間，官方數字在 monthly_revenue
+CREATE TABLE IF NOT EXISTS revenue_history (
+    ticker     TEXT NOT NULL,
+    month      TEXT NOT NULL,
+    revenue    INTEGER NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY(ticker, month)
+) WITHOUT ROWID;
+
 -- 財報電子檔上傳時間；同檔名重傳會多一列（官方頁面只留最新時間）
 CREATE TABLE IF NOT EXISTS report_uploads (
     ticker      TEXT NOT NULL,

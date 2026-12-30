@@ -132,6 +132,30 @@ def test_technical_signals_need_enough_history_and_skip_days_without_trades():
     assert not states["known"]["A"].iloc[:59].any() and states["known"]["A"].iloc[60:].all()
     assert not states["known"]["B"].iloc[150:153].any() and not states["known"]["C"].any()
     buying = data["close"] * 0 + 1
-    events = study.signals({**data, "foreign_net": buying, "trust_net": buying, "margin_balance": buying})
+    events = study.signals({**data, "foreign_net": buying, "trust_net": buying, "margin_balance": buying,
+                            "revenue": pd.DataFrame(index=[], columns=["A"], dtype=float)})
+    assert not events["revenue_high"].any().any()
     assert set(events) == set(study.SIGNALS)
     assert events["technical"]["A"].any() and (events["technical_chip"] <= events["technical"]).all().all()
+
+
+def test_revenue_counts_from_the_first_trading_day_after_the_deadline():
+    months = pd.period_range("2024-01", "2026-04", freq="M").astype(str)
+    revenue = pd.DataFrame(100.0, index=months, columns=["A", "B", "C"])
+    revenue.loc["2026-01":"2026-03", "A"] = [105, 120, 125]  # 3 月營收讓連續年增滿 3 個月
+    revenue.loc["2026-03", "B"] = 111
+    revenue.loc["2025-03", "C"] = np.nan  # 沒有去年同月，不能判斷
+    revenue.loc["2026-03", "C"] = 500
+    days = pd.bdate_range("2026-01-05", "2026-05-20").strftime("%Y-%m-%d")
+    days = days.drop(["2026-04-10"])  # 期限遇休市，順延到 04-13
+    chip = pd.DataFrame(0.0, index=days, columns=["A", "B", "C"])
+    events = study.signals({"foreign_net": chip, "trust_net": chip, "margin_balance": chip, "revenue": revenue})
+
+    def found(name, ticker):
+        return list(days[events[name][ticker]])
+
+    assert found("revenue_3m", "A") == ["2026-04-13"] and found("revenue_3m", "B") == []
+    assert found("revenue_strong", "A") == ["2026-03-10"] and found("revenue_strong", "B") == ["2026-04-13"]
+    assert found("revenue_strong", "C") == []
+    assert found("revenue_high", "A") == ["2026-02-10"]  # 之後連續創高，不重複計
+    assert found("revenue_high", "B") == ["2026-04-13"]

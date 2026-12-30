@@ -27,10 +27,11 @@ DATASETS = {
     "monthly_revenue": "TaiwanStockMonthRevenue",
     "dividends": "TaiwanStockDividend",
 }
+LIMIT_CODES = (402, 429)  # FinMind 額度用完回 402
 
 
-@ttl_cache(seconds=1800)
-def fetch_fundamentals(ticker: str, dataset: Dataset, start_date: date, end_date: date) -> dict:
+def fetch_records(ticker: str, dataset: Dataset, start_date: date, end_date: date) -> list[dict]:
+    """向 FinMind 取一檔一類的原始列並檢查格式；失敗丟 HTTPException，額度用完是 503。"""
     params = urlencode({"dataset": DATASETS[dataset], "data_id": ticker,
                         "start_date": start_date.isoformat(), "end_date": end_date.isoformat()})
     headers = {"User-Agent": "tw-stock-quant"}
@@ -41,7 +42,7 @@ def fetch_fundamentals(ticker: str, dataset: Dataset, start_date: date, end_date
         with urlopen(request, timeout=30) as response:
             payload = json.load(response)
     except HTTPError as error:
-        status = 503 if error.code == 429 else 502
+        status = 503 if error.code in LIMIT_CODES else 502
         raise HTTPException(status, "FinMind 暫時無法提供資料（限額、授權或上游錯誤）") from None
     except TimeoutError:
         raise HTTPException(504, "FinMind 請求逾時") from None
@@ -55,7 +56,7 @@ def fetch_fundamentals(ticker: str, dataset: Dataset, start_date: date, end_date
     if not isinstance(payload, dict):
         raise HTTPException(502, "FinMind 回傳格式異常")
     if payload.get("status") != 200:
-        status = 503 if payload.get("status") == 429 else 502
+        status = 503 if payload.get("status") in LIMIT_CODES else 502
         # 不轉傳上游訊息，避免憑證或內部網址隨錯誤流出。
         raise HTTPException(status, "FinMind 暫時無法提供資料（限額、授權或上游錯誤）")
     rows = payload.get("data")
@@ -86,6 +87,12 @@ def fetch_fundamentals(ticker: str, dataset: Dataset, start_date: date, end_date
         raise HTTPException(502, "FinMind 資料欄位或數值異常") from None
     if not rows:
         raise HTTPException(404, "指定股票與期間沒有這類基本面資料")
+    return rows
+
+
+@ttl_cache(seconds=1800)
+def fetch_fundamentals(ticker: str, dataset: Dataset, start_date: date, end_date: date) -> dict:
+    rows = fetch_records(ticker, dataset, start_date, end_date)
     official = {}
     if dataset != "dividends":
         try:

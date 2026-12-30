@@ -30,6 +30,7 @@ services:
     working_dir: /app
     command: ["sh", "-c", "while true; do python -m backend.data.securities_sync; python -m backend.data.daily_prices_sync; python -m backend.data.announcements_sync; python -m backend.data.monthly_revenue_sync; python -m backend.data.chip_sync; python -m backend.data.financials_sync; python -m backend.screening.fundamental_scan; python -m backend.data.adjusted_prices_sync; python -m backend.screening.scan; python -m backend.screening.market_context; sleep $$(( (64800 - $$(date +%s) % 86400 + 86400) % 86400 )); done"]
     environment:
+      FINMIND_TOKEN: ${FINMIND_TOKEN:-}
       FUGLE_API_KEY: ${FUGLE_API_KEY:-}
     volumes:
       - stock-data:/app/data
