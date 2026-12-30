@@ -30,7 +30,7 @@ from backend.data_service.sources import (
 )
 from backend.indicators.fundamental import next_quarter
 from backend.screening import chip as chip_screening
-from backend.screening import fundamental_scan, market_context, scan
+from backend.screening import fundamental_scan, market_context, scan, stock_check
 
 app = FastAPI(title="tw-stock-quant data service")
 
@@ -192,6 +192,12 @@ def get_fundamental_scan():
 @ttl_cache(seconds=600)  # 每次要讀 60 天全市場資料；一天只更新一次
 def get_chip_signals():
     return chip_screening.latest()
+
+
+@app.get("/screening/stocks/{ticker}")
+def get_stock_check(ticker: str):
+    _stock_symbol(ticker)
+    return stock_check.check(ticker, get_chip_signals())
 
 
 @app.get("/admin/status")

@@ -78,7 +78,7 @@ claude mcp add --scope user --transport http tw-stock http://localhost:3000/mcp 
 codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MCP_TOKEN
 ```
 
-可以查：搜尋股票、股價與技術指標、基本面、籌碼、股利、重大訊息與新聞、選股名單、大盤、排行榜。agent 查到的資料會送到它使用的 AI 服務。每個人請架自己的網站、用自己的資料金鑰，不要把 `MCP_TOKEN` 給別人，因為 Fugle 與 FinMind 禁止轉散布。
+可以查：搜尋股票、股價與技術指標、基本面、籌碼、股利、重大訊息與新聞、選股名單、大盤、排行榜，也能問「台積電為什麼沒進名單」「技術面規則過去有沒有用」。agent 查到的資料會送到它使用的 AI 服務。每個人請架自己的網站、用自己的資料金鑰，不要把 `MCP_TOKEN` 給別人，因為 Fugle 與 FinMind 禁止轉散布。
 
 ## 怎麼運作
 

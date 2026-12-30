@@ -35,6 +35,7 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | GET | `/screening/technical` | 最近一次全市場技術掃描，讀 market.db；`as_of: null` 代表還沒掃描過 | 不快取 |
 | GET | `/screening/fundamental` | 最近一次全市場基本面掃描：合格名單與每檔狀態；`scanned_at: null` 代表還沒掃描過 | 不快取 |
 | GET | `/screening/chip` | 最近交易日有籌碼訊號的股票；`as_of: null` 代表還沒同步過 | 不快取 |
+| GET | `/screening/stocks/{ticker}` | 一檔股票對每條選股規則的結果與數字，取自最近一次掃描；`passed: null` 代表無法判定 | 不快取 |
 | GET | `/stocks/{ticker}/chip` | 近 5 日法人、融資融券、千張大戶 | 30 分鐘 |
 | GET | `/stocks/{ticker}/news` | 最近 3 天媒體新聞 | 30 分鐘 |
 

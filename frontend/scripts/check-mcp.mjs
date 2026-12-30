@@ -12,7 +12,7 @@ for (const authorization of [undefined, "Bearer wrong", `Bearer ${process.env.MC
 const client = new Client({ name: "check", version: "1" })
 await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { authorization: `Bearer ${process.env.MCP_TOKEN}` } } }))
 const { tools } = await client.listTools()
-assert.equal(tools.length, 9)
+assert.equal(tools.length, 11)
 assert(tools.every((tool) => tool.annotations?.readOnlyHint))
 
 const call = async (name, args = {}) => {
@@ -38,5 +38,12 @@ assert(dividends.records.length > 0)
 assert(news.announcements && news.news)
 assert(rankings.gainers.length > 0)
 assert((await call("get_stock_news", { ticker: "9999" })).error)
+const rules = await call("check_stock_rules", { ticker: "2330" })
+assert(rules.technical.rules.length === 4 && rules.fundamental.rules.length === 4)
+assert((await call("check_stock_rules", { ticker: "9999" })).error)
+for (const topic of ["overview", "validation", "technical", "fundamental", "market"]) {
+  const doc = await client.callTool({ name: "get_strategy", arguments: { topic } })
+  assert(!doc.isError && doc.content[0].text.startsWith("# "), topic)
+}
 await client.close()
-console.log("PASS: 金鑰、9 個唯讀工具")
+console.log("PASS: 金鑰、11 個唯讀工具")
