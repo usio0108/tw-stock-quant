@@ -17,32 +17,48 @@
 
 左下角的「管理」要輸入密碼，裡面有同步狀態、抓取紀錄，以及說明每個數字意思與來源的「資料參考書」。密碼設在 `.env` 的 `ADMIN_PASSWORD`。目前進度見 [todo.md](todo.md)。
 
-## 在自己的電腦執行
+## 安裝
 
-需要 Git、[uv](https://docs.astral.sh/uv/)、Python 3.12 以上、Node.js 22。
+這個專案只提供程式與選股策略，不提供資料。每個人在自己的電腦執行，用自己的金鑰抓資料。
+
+需要 Git 與 [Docker](https://docs.docker.com/get-docker/)。
 
 ```bash
 git clone https://github.com/usio0108/tw-stock-quant.git
 cd tw-stock-quant
-uv sync
-npm --prefix frontend ci
+cp .env.example .env
 ```
 
-把 `.env.example` 複製成 `.env`，填入 `FUGLE_API_KEY`（[免費申請](https://developer.fugle.tw)）。沒有填的話，看不到個股 K 線。
-
-```bash
-./scripts/dev.sh
-```
-
-打開 http://localhost:3000 。按 Ctrl+C 結束。
-
-也可以用 Docker：
+打開 `.env`，刪掉 `FUGLE_API_KEY` 前面的 `#` 並填入金鑰（[免費申請](https://developer.fugle.tw)）。沒有填的話，看不到個股 K 線，也沒有技術面名單。接著啟動：
 
 ```bash
 docker compose -p tw-stock-quant up -d --build --wait
 ```
 
+打開 http://localhost:3000 。第一次啟動會自動開始抓全市場資料，電腦要保持開機：
+
+| 內容 | 什麼時候能用 |
+|---|---|
+| 市場總覽、個股分析、自選股 | 馬上 |
+| 籌碼名單 | 約 10 分鐘 |
+| 技術面名單、中期環境 | 約 1 小時 |
+| 基本面名單 | 全新安裝目前是空的：公開來源只給最新一季財報，補歷史的功能還沒做（見 [todo.md](todo.md)） |
+
+之後每天凌晨 02:00 自動更新。進度可以看管理頁，或執行 `docker compose -p tw-stock-quant logs --tail 20 securities-sync`。
+
 資料存在 Docker 的 `stock-data` volume。**不要執行 `docker compose down -v`，它會刪掉全部歷史資料。**
+
+### 開發
+
+要改程式時才需要。另外安裝 [uv](https://docs.astral.sh/uv/)、Python 3.12 以上、Node.js 22：
+
+```bash
+uv sync
+npm --prefix frontend ci
+./scripts/dev.sh
+```
+
+這只啟動網站與中台，不會每日同步，所以選股名單是空的。按 Ctrl+C 結束。
 
 合併到 `main` 並通過測試後，會自動部署到 server。部署與歷史資料回補見 [維護文件](docs/MAINTAINERS.md)。
 

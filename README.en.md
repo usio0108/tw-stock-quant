@@ -15,32 +15,29 @@ A personal website for viewing and screening Taiwan stocks (TWSE and TPEx). It s
 | Not built | Combined score, portfolio allocation, Telegram notifications |
 | Teammate | Strategy backtesting |
 
-## Run it locally
+## Install
 
-You need Git, [uv](https://docs.astral.sh/uv/), Python 3.12 or later, and Node.js 22.
+This project provides the code and the screening strategy, not the data. Each person runs it on their own computer and fetches data with their own keys.
+
+You need Git and [Docker](https://docs.docker.com/get-docker/).
 
 ```bash
 git clone https://github.com/usio0108/tw-stock-quant.git
 cd tw-stock-quant
-uv sync
-npm --prefix frontend ci
+cp .env.example .env
 ```
 
-Copy `.env.example` to `.env` and set `FUGLE_API_KEY` ([free sign-up](https://developer.fugle.tw)). Stock charts do not work without it.
-
-```bash
-./scripts/dev.sh
-```
-
-Open http://localhost:3000. Press Ctrl+C to stop.
-
-You can also use Docker:
+In `.env`, uncomment `FUGLE_API_KEY` and set your key ([free sign-up](https://developer.fugle.tw)). Stock charts and the technical list do not work without it. Then start it:
 
 ```bash
 docker compose -p tw-stock-quant up -d --build --wait
 ```
 
+Open http://localhost:3000. The market and stock pages work at once. The first sync takes about one hour to fill the technical list, and then runs every day at 02:00 Taipei time. On a new install the fundamental list is empty, because the public source only has the latest quarter and the history import is not built yet.
+
 **Do not run `docker compose down -v`. It deletes all stored history.**
+
+For development, install [uv](https://docs.astral.sh/uv/), Python 3.12 or later, and Node.js 22, then run `uv sync`, `npm --prefix frontend ci`, and `./scripts/dev.sh`. This does not run the daily sync.
 
 ## Connect your own AI agent
 

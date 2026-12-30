@@ -4,6 +4,7 @@
 
 ## 接下來
 
+- [ ] **全新安裝補得齊基本面歷史**：定位是每個人自己架設、自己抓資料，但 OpenAPI 只有最新一季財報與最新一月營收，基本面掃描要 5 季財報、近兩年年報與三個月營收，所以新安裝的名單是空的。做法比照 `backend/data/revenue_history.py`，用 FinMind 逐檔補，並在空資料庫實測
 - [ ] **驗證月營收成長**：程式完成；在 server 補月營收歷史後執行 `backend.events.study`（指令見 [維護文件](docs/MAINTAINERS.md#補歷史資料與驗證)），結果記進 [訊號驗證](docs/reference/event-study.md)
 - [ ] **每日同步改用官方 OpenAPI，剩下的部分**（月營收、財報、重大訊息已換，2026-12-30）：
   - 可以換：日行情（`STOCK_DAY_ALL`、`tpex_mainboard_quotes`）、融資融券（`MI_MARGN` 沒有日期欄、`tpex_mainboard_margin_balance`）、上櫃法人（`tpex_3insti_daily_trading`）。只有最近一天，停機錯過要另外補
