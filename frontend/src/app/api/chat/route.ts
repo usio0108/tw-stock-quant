@@ -2,7 +2,9 @@ import Anthropic from "@anthropic-ai/sdk"
 import { mcpTools, type MCPClientLike } from "@anthropic-ai/sdk/helpers/beta/mcp"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
-import { getAiKey } from "@/lib/ai-key"
+import { getAiConfig, type AiConfig } from "@/lib/ai-config"
+import { askOther, otherErrorMessage } from "@/lib/ai-other"
+import { isLocal } from "@/lib/ai-providers"
 import { parseChatRequest, type ChatEvent } from "@/lib/chat"
 import { createMcpServer } from "@/lib/mcp-server"
 import { getSettings } from "@/lib/server-settings"
@@ -26,9 +28,34 @@ function errorMessage(error: unknown): string {
   return "回答時發生錯誤，請再試一次。"
 }
 
+/** Claude 用官方 SDK */
+async function* askClaude({ key, model }: AiConfig, { client, system, messages, maxRounds, signal }: Parameters<typeof askOther>[1]): AsyncGenerator<ChatEvent> {
+  const { tools } = await client.listTools()
+  const runner = new Anthropic({ apiKey: key! }).beta.messages.toolRunner({
+    model: model!, max_tokens: 16_000, stream: true, max_iterations: maxRounds, system,
+    cache_control: { type: "ephemeral" },
+    // 被安全機制誤擋時自動換模型重答；只有這幾個模型支援
+    ...(/^claude-(opus|sonnet)-5-[56]$/.test(model!) && { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const }),
+    tools: mcpTools(tools, client as MCPClientLike),
+    messages: messages.map(({ role, text }) => ({ role, content: text })),
+  }, { signal })
+  let stop: string | null = null
+  for await (const round of runner) {
+    for await (const event of round) {
+      if (event.type === "content_block_start" && event.content_block.type === "tool_use") yield { type: "tool", name: event.content_block.name }
+      else if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield { type: "text", text: event.delta.text }
+    }
+    stop = (await round.finalMessage()).stop_reason
+  }
+  if (stop === "refusal") yield { type: "error", message: "Claude 拒絕回答這個問題，換個問法試試。" }
+  else if (stop !== "end_turn") yield { type: "error", message: "回答太長或查了太多輪，先停在這裡。可以把問題拆小一點再問。" }
+}
+
 export async function POST(request: Request) {
-  const [key, { ai, model }, body] = [await getAiKey(), await getSettings(), parseChatRequest(await request.json().catch(() => null))]
-  if (ai !== "api" || !key) return Response.json({ error: "還沒有設定 API key" }, { status: 401 })
+  const { ai, provider } = await getSettings()
+  const config = await getAiConfig(provider)
+  const body = parseChatRequest(await request.json().catch(() => null))
+  if (ai !== "api" || !config.model || !(config.key || isLocal(provider))) return Response.json({ error: "AI 還沒設定好，請到設定頁" }, { status: 401 })
   if (!body) return Response.json({ error: "問題格式不正確" }, { status: 400 })
 
   const encoder = new TextEncoder()
@@ -42,33 +69,14 @@ export async function POST(request: Request) {
         const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
         await createMcpServer().connect(serverSide)
         await client.connect(clientSide)
-        const { tools } = await client.listTools()
-        const messages = body.messages.map(({ role, text }) => ({ role, content: text }))
-        messages[messages.length - 1].content += `\n\n（使用者正在看的頁面：${body.page}）`
-        const runner = new Anthropic({ apiKey: key }).beta.messages.toolRunner({
-          model, max_tokens: 16_000, stream: true, max_iterations: MAX_ROUNDS,
-          output_config: { effort: "medium" },
-          cache_control: { type: "ephemeral" },
-          // 被安全機制誤擋時自動換模型重答；Haiku 沒有這個功能
-          ...(model !== "claude-haiku-5-5" && { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const }),
-          system: `${STYLE}\n\n${client.getInstructions()}`,
-          tools: mcpTools(tools, client as MCPClientLike),
-          messages,
-        }, { signal })
-        let stop: string | null = null
-        for await (const round of runner) {
-          for await (const event of round) {
-            if (event.type === "content_block_start" && event.content_block.type === "tool_use") send({ type: "tool", name: event.content_block.name })
-            else if (event.type === "content_block_delta" && event.delta.type === "text_delta") send({ type: "text", text: event.delta.text })
-          }
-          stop = (await round.finalMessage()).stop_reason
-        }
-        if (stop === "refusal") send({ type: "error", message: "Claude 拒絕回答這個問題，換個問法試試。" })
-        else if (stop !== "end_turn") send({ type: "error", message: "回答太長或查了太多輪，先停在這裡。可以把問題拆小一點再問。" })
+        const messages = body.messages.map((message) => ({ ...message }))
+        messages[messages.length - 1].text += `\n\n（使用者正在看的頁面：${body.page}）`
+        const ask = provider === "claude" ? askClaude : askOther
+        for await (const event of ask(config, { client, system: `${STYLE}\n\n${client.getInstructions()}`, messages, maxRounds: MAX_ROUNDS, signal })) send(event)
       } catch (error) {
         if (!signal.aborted) {
-          console.error("[chat]", error instanceof Error ? error.message : error)
-          send({ type: "error", message: errorMessage(error) })
+          console.error(`[chat] ${provider}`, error instanceof Error ? error.message : error)
+          send({ type: "error", message: provider === "claude" ? errorMessage(error) : otherErrorMessage(error, provider) })
         }
       } finally {
         await client.close().catch(() => {})

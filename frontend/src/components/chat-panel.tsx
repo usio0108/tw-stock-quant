@@ -27,7 +27,7 @@ function loadTurns(): Turn[] {
   try { return JSON.parse(sessionStorage.getItem(STORE) ?? "[]") } catch { return [] }
 }
 
-export function ChatPanel({ provider, ready }: { provider: "api" | "cli"; ready: boolean }) {
+export function ChatPanel({ via, ready }: { via: "api" | "cli"; ready: boolean }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([])
@@ -63,7 +63,7 @@ export function ChatPanel({ provider, ready }: { provider: "api" | "cli"; ready:
     setTurns([...before, { role: "user", text: question }, { role: "assistant", text: "", tools: [] }])
     const controller = (abort.current = new AbortController())
     try {
-      const response = await fetch(provider === "api" ? "/api/chat" : BRIDGE_URL, {
+      const response = await fetch(via === "api" ? "/api/chat" : BRIDGE_URL, {
         method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: history.map(({ role, text }) => ({ role, text })), page: pathname }),
       })
@@ -77,7 +77,7 @@ export function ChatPanel({ provider, ready }: { provider: "api" | "cli"; ready:
     } catch (error) {
       if (!controller.signal.aborted) {
         const offline = error instanceof TypeError // fetch 連不上時丟的
-        update((turn) => ({ ...turn, error: offline && provider === "cli" ? "連不到本機 CLI。請先在電腦上執行轉接程式，指令在設定頁。" : offline ? "連線中斷，請再試一次。" : (error as Error).message }))
+        update((turn) => ({ ...turn, error: offline && via === "cli" ? "連不到本機 CLI。請先在電腦上執行轉接程式，指令在設定頁。" : offline ? "連線中斷，請再試一次。" : (error as Error).message }))
       }
     } finally {
       setBusy(false)
@@ -143,7 +143,7 @@ export function ChatPanel({ provider, ready }: { provider: "api" | "cli"; ready:
       </div>
 
       <div className="px-3 pb-3">
-        {!ready && <p className="mb-2 px-2 text-sm text-amber-300">還沒填 API key，請到<Link href="/settings#ai" onClick={() => setOpen(false)} className="text-sky-400 hover:underline">設定</Link>。</p>}
+        {!ready && <p className="mb-2 px-2 text-sm text-amber-300">AI 還沒設定好，請到<Link href="/settings#ai" onClick={() => setOpen(false)} className="text-sky-400 hover:underline">設定</Link>。</p>}
         <form onSubmit={(event) => { event.preventDefault(); ask(draft) }} className="flex items-end gap-2 rounded-3xl border border-white/10 bg-zinc-800/80 p-1.5 pl-4 transition-colors focus-within:border-white/25">
           <textarea ref={input} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} disabled={!ready} rows={1} maxLength={MAX_CHARS}
             aria-label="輸入問題" placeholder="問股票、名單或策略"

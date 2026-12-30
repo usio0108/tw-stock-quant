@@ -1,9 +1,9 @@
 "use client"
 
-import { useState, useSyncExternalStore, useTransition, type ChangeEvent, type ReactNode } from "react"
+import { useState, type ChangeEvent, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { Select } from "@/components/select"
-import { removeAiKey, saveAiKey } from "@/app/settings/actions"
+import { AiConnection, CliSetup, type AiStatus } from "@/components/ai-settings"
 import { Button } from "@/components/ui/button"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { DEFAULT_SETTINGS, HOME_CARDS, SETTINGS, SETTING_KEYS, formatCards, parseCards, saveSetting, type CardChoice, type SettingKey, type Settings } from "@/lib/settings"
@@ -36,7 +36,7 @@ function SettingRow({ label, labelFor, help, children }: { label: string; labelF
 
 const DEFAULT_CARDS = formatCards(parseCards())
 
-export function SettingsView({ initial, initialCards, aiKeyHint }: { initial: Settings; initialCards: CardChoice[]; aiKeyHint: string | null }) {
+export function SettingsView({ initial, initialCards, ai }: { initial: Settings; initialCards: CardChoice[]; ai: AiStatus }) {
   const router = useRouter()
   const [settings, setSettings] = useState(initial)
   const [cards, setCards] = useState(initialCards)
@@ -59,7 +59,7 @@ export function SettingsView({ initial, initialCards, aiKeyHint }: { initial: Se
 
   const select = (key: SettingKey) => (
     <SettingRow label={SETTINGS[key].label} labelFor={`setting-${key}`} help={SETTINGS[key].help}>
-      <Select id={`setting-${key}`} aria-describedby={`setting-${key}-help`} value={settings[key]} className="w-32"
+      <Select id={`setting-${key}`} aria-describedby={`setting-${key}-help`} value={settings[key]} className={key === "provider" || key === "ai" ? "w-44 max-md:w-36" : "w-32"}
         onChange={(event) => apply({ ...settings, [key]: event.target.value })}>
         {SETTINGS[key].options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </Select>
@@ -79,7 +79,7 @@ export function SettingsView({ initial, initialCards, aiKeyHint }: { initial: Se
       <Group title="選股">{select("turnover")}</Group>
       <Group id="ai" title="AI 聊天">
         {select("ai")}
-        {settings.ai === "api" && <>{select("model")}<AiKey hint={aiKeyHint} /></>}
+        {settings.ai === "api" && <>{select("provider")}<AiConnection key={settings.provider} provider={settings.provider} status={ai} /></>}
         {settings.ai === "cli" && <CliSetup />}
       </Group>
       <WatchlistBackup />
@@ -89,42 +89,6 @@ export function SettingsView({ initial, initialCards, aiKeyHint }: { initial: Se
             disabled={formatCards(cards) === DEFAULT_CARDS && SETTING_KEYS.every((key) => settings[key] === DEFAULT_SETTINGS[key])}>還原</Button>
         </SettingRow>
       </Group>
-    </div>
-  )
-}
-
-function AiKey({ hint }: { hint: string | null }) {
-  const [error, setError] = useState<string | null>(null)
-  const [pending, start] = useTransition()
-
-  return (
-    <form action={(form) => start(async () => setError(await saveAiKey(String(form.get("key") ?? ""))))} className="space-y-2 px-4 py-3">
-      <label htmlFor="ai-key" className="text-sm font-medium text-zinc-100">Claude API key</label>
-      <p id="ai-key-help" className="text-pretty text-[0.8125rem] leading-normal text-zinc-400">
-        到 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">Claude Console</a> 建立，按用量付費，和 Claude 訂閱分開計算。只存在這個瀏覽器，網頁程式讀不到。用 http:// 從別台電腦連進來時沒有加密，不要在外面的網路使用。
-      </p>
-      {hint && <p className="text-[0.8125rem] text-zinc-200">已設定，末四碼 <span className="tabular-nums">{hint}</span></p>}
-      <div className="flex gap-2">
-        <input id="ai-key" name="key" type="password" required autoComplete="off" spellCheck={false} aria-describedby="ai-key-help" placeholder={hint ? "貼上新的 key 來更換" : "sk-ant-…"}
-          className="h-9 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11" />
-        <Button type="submit" variant="outline" className={BUTTON} disabled={pending}>儲存</Button>
-        {hint && <Button type="button" variant="outline" className={BUTTON} disabled={pending} onClick={() => start(removeAiKey)}>刪除</Button>}
-      </div>
-      {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
-    </form>
-  )
-}
-
-const noSubscribe = () => () => {}
-
-function CliSetup() {
-  const origin = useSyncExternalStore(noSubscribe, () => window.location.origin, () => "http://localhost:3000")
-  return (
-    <div className="space-y-2 px-4 py-3 text-[0.8125rem] leading-normal text-zinc-400">
-      <p className="text-sm font-medium text-zinc-100">在你的電腦執行轉接程式</p>
-      <p className="text-pretty">使用你電腦上已登入的 Claude Code 或 Codex，用量算在那個帳號。先在專案的 .env 填好 MCP_TOKEN，再到專案資料夾執行，視窗要保持開著：</p>
-      <pre className="overflow-x-auto rounded-lg bg-black/40 px-3 py-2.5 text-zinc-200"><code>node scripts/agent-bridge.mjs claude {origin}</code></pre>
-      <p className="text-pretty">用 Codex 就把 claude 換成 codex。瀏覽器如果詢問能不能連到這台裝置，請選允許。手機不能用這個方式。</p>
     </div>
   )
 }

@@ -8,9 +8,13 @@
     "start": "next start"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.150",
+    "@ai-sdk/openai": "^4.0.145",
+    "@ai-sdk/openai-compatible": "^3.0.112",
     "@anthropic-ai/sdk": "^1.25.0",
     "@base-ui/react": "^1.6.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "ai": "^7.1.23",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lightweight-charts": "^5.2.0",
