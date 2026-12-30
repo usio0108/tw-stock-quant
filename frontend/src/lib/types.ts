@@ -473,3 +473,22 @@ export interface ScreeningData {
   results: ScreeningResult[]
   allocation: PortfolioAllocationItem[]
 }
+
+// [真實] 管理頁：同步任務狀態與最近 100 筆抓取紀錄
+
+export interface AdminTask {
+  id: string
+  label: string
+  state: "ok" | "error" | "stale" | "never"
+  finished_at: string | null
+  failing: number // 最近仍在失敗的頁數
+  data_date: string | null // YYYY-MM-DD 或 YYYY-MM
+  has_log: boolean
+}
+
+export interface AdminStatus {
+  tasks: AdminTask[]
+  logs: { id: number; label: string; endpoint: string; started_at: string; status: "ok" | "empty" | "error"; row_count: number | null; error: string | null }[]
+  revenue_history: { done: number; total: number } | null
+  database_bytes: number
+}

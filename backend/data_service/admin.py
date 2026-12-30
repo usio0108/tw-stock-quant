@@ -1,0 +1,79 @@
+"""管理頁資料：每個同步任務的狀態、資料日期與最近的抓取紀錄。只讀 market.db。"""
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timedelta
+
+from backend.data import market_db
+from backend.data.universe import stock_universe
+
+LOG_LIMIT = 100
+STALE_AFTER = timedelta(hours=30)  # 每天同步一次，留幾小時緩衝
+
+# 任務: (名稱, fetch_log 的來源, 資料日期的 SQL)
+FETCHES = {
+    "securities": ("股票清單", ("twse_isin",), "SELECT MAX(last_seen_on) FROM securities"),
+    "prices": ("官方日行情", ("twse_mi_index", "tpex_daily_quotes"), "SELECT MAX(trade_date) FROM daily_prices_raw"),
+    "announcements": ("重大訊息", ("exchange_daily",), "SELECT substr(MAX(spoken_at), 1, 10) FROM announcements"),
+    "revenue": ("月營收", ("monthly_revenue",), "SELECT MAX(month) FROM monthly_revenue"),
+    "chip": ("法人與融資融券", ("twse_t86", "tpex_insti", "twse_margin", "tpex_margin"), "SELECT MAX(trade_date) FROM chip_daily"),
+    "holders": ("千張大戶與股數", ("tdcc_holders", "issued_shares"), "SELECT MAX(as_of) FROM big_holders"),
+    "financials": ("每季財報", ("financials",), "SELECT MAX(period) FROM financial_summaries"),
+}
+# 任務: (名稱, 完成時間的 SQL, 資料日期的 SQL)；這些不寫 fetch_log，用結果的時間判斷
+COMPUTED = {
+    "fundamental_scan": ("基本面掃描", "SELECT MAX(scanned_at) FROM fundamental_scan", "SELECT MAX(period) FROM fundamental_scan"),
+    "adjusted": ("還原日 K", "SELECT MAX(fetched_at) FROM adjusted_history", "SELECT MAX(trade_date) FROM daily_prices_adjusted WHERE ticker='2330'"),
+    "technical_scan": ("技術面掃描", "SELECT MAX(scanned_at) FROM technical_scan", "SELECT MAX(as_of) FROM technical_scan"),
+    "market_context": ("市場環境", "SELECT MAX(computed_at) FROM market_context", "SELECT MAX(trade_date) FROM market_context"),
+}
+
+
+def _state(finished: str | None, failing: int) -> str:
+    if failing:
+        return "error"
+    if finished is None:
+        return "never"
+    return "stale" if market_db.now() - datetime.fromisoformat(finished) > STALE_AFTER else "ok"
+
+
+def _fetch_task(conn: sqlite3.Connection, sources: tuple[str, ...]) -> tuple[str | None, int]:
+    """（最近一次成功, 最近仍在失敗的頁數）；同一頁後來抓成功就不算失敗。"""
+    marks = ",".join("?" * len(sources))
+    finished = conn.execute(f"SELECT MAX(finished_at) FROM fetch_log WHERE source IN ({marks}) AND status IN ('ok','empty')",
+                            sources).fetchone()[0]
+    recent = (market_db.now() - STALE_AFTER).isoformat()
+    failing = conn.execute(f"SELECT COUNT(*) FROM (SELECT status, MAX(id) FROM fetch_log WHERE source IN ({marks})"
+                           " AND started_at >= ? GROUP BY endpoint) WHERE status='error'", (*sources, recent)).fetchone()[0]
+    return finished, failing
+
+
+def status(task: str | None = None, errors_only: bool = False) -> dict:
+    if not market_db.DB_PATH.exists():
+        return {"tasks": [], "logs": [], "revenue_history": None, "database_bytes": 0}
+    with closing(market_db.connect()) as conn:
+        tasks = []
+        for name, (label, sources, dated) in FETCHES.items():
+            finished, failing = _fetch_task(conn, sources)
+            tasks.append({"id": name, "label": label, "state": _state(finished, failing), "finished_at": finished,
+                          "failing": failing, "data_date": conn.execute(dated).fetchone()[0], "has_log": True})
+        for name, (label, done, dated) in COMPUTED.items():
+            finished = conn.execute(done).fetchone()[0]
+            tasks.append({"id": name, "label": label, "state": _state(finished, 0), "finished_at": finished,
+                          "failing": 0, "data_date": conn.execute(dated).fetchone()[0], "has_log": False})
+        where, values = [], []
+        if task in FETCHES:
+            sources = FETCHES[task][1]
+            where.append(f"source IN ({','.join('?' * len(sources))})")
+            values += sources
+        if errors_only:
+            where.append("status='error'")
+        logs = conn.execute("SELECT id, source, endpoint, started_at, finished_at, status, row_count, error FROM fetch_log"
+                            + (f" WHERE {' AND '.join(where)}" if where else "") + " ORDER BY id DESC LIMIT ?",
+                            (*values, LOG_LIMIT)).fetchall()
+        done = conn.execute("SELECT COUNT(DISTINCT ticker) FROM revenue_history").fetchone()[0]
+    labels = {source: label for label, sources, _ in FETCHES.values() for source in sources} | {"finmind": "月營收歷史回補"}
+    fields = ("id", "source", "endpoint", "started_at", "finished_at", "status", "row_count", "error")
+    return {"tasks": tasks,
+            "logs": [{**dict(zip(fields, row, strict=True)), "label": labels.get(row[1], row[1])} for row in logs],
+            "revenue_history": {"done": done, "total": len(stock_universe())},
+            "database_bytes": market_db.DB_PATH.stat().st_size}

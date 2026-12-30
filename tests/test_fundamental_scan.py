@@ -112,3 +112,35 @@ def test_missing_statements_keep_the_previous_scan(db):
         conn.execute("DELETE FROM financial_summaries")
     assert scan.scan()["status"] == "error"
     assert scan.latest()["counts"] == {"passed": 2}
+
+
+def test_missing_annual_cash_flow_is_filled_once_from_finmind(db, monkeypatch):
+    asked = []
+
+    def records(ticker, dataset, start, end):
+        asked.append((ticker, dataset, start.isoformat(), end.isoformat()))
+        return [{"type": "CashFlowsFromOperatingActivities", "date": day, "value": value}
+                for day, value in (("2024-12-31", 1), ("2025-12-31", 10**9))] + [{"type": "其他", "date": "2025-12-31", "value": 5}]
+
+    monkeypatch.setattr(scan, "fetch_records", records)
+    with market_db.connect() as conn:
+        conn.execute("UPDATE financial_summaries SET operating_cash_flow_ytd=NULL WHERE ticker='1102'")
+    assert scan.scan()["counts"] == {"passed": 2}
+    assert asked == [("1102", "cash_flow", "2024-12-01", "2025-12-31")]
+    scan.scan()
+    assert len(asked) == 1  # 已存回資料庫
+    with market_db.connect() as conn:
+        assert conn.execute("SELECT operating_cash_flow_ytd FROM financial_summaries WHERE ticker='1102' AND period='2025-12-31'"
+                            ).fetchone() == (10**9,)
+
+
+def test_cash_flow_source_failure_keeps_the_stock_unknown(db, monkeypatch):
+    def fail(*args):
+        raise OSError("down")
+
+    monkeypatch.setattr(scan, "fetch_records", fail)
+    monkeypatch.setattr(scan, "_filing_facts", lambda ticker, year: {})
+    with market_db.connect() as conn:
+        conn.execute("UPDATE financial_summaries SET operating_cash_flow_ytd=NULL WHERE ticker='1102'")
+    summary = scan.scan()
+    assert summary["status"] == "error" and summary["counts"] == {"passed": 1, "unknown": 1}

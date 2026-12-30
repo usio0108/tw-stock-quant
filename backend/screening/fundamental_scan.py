@@ -2,7 +2,7 @@
 
 python -m backend.screening.fundamental_scan
 門檻和單股研究相同（四季獲利、ROE > 12%、近三月營收年增 > 0、F-score >= 6），數字取自官方彙總表。
-F-score 只缺長債與普通股發行兩項時，且這兩項會影響過不過關，才下載那一家的年報。
+其他三項都過、只差 F-score 判斷不了時，才逐家補資料：現金流向 FinMind 查，長債與普通股發行看年報。
 """
 import json
 import sqlite3
@@ -15,6 +15,7 @@ from datetime import date
 from backend.data import market_db
 from backend.data.universe import industries, stock_universe
 from backend.data_service.sources import official
+from backend.data_service.sources.fundamental import fetch_records
 from backend.indicators.fundamental import (
     piotroski_score,
     previous_month,
@@ -24,6 +25,7 @@ from backend.indicators.fundamental import (
 )
 
 ROE_MIN, F_SCORE_MIN = 12, 6
+FINMIND_INTERVAL = 7.5  # 秒；每小時上限 600 次，留兩成給網站
 FILING_INTERVAL = 3  # 秒；觀測站查太快會被擋
 MAX_CONSECUTIVE_ERRORS = 5
 FINANCIAL = ("金融", "保險", "證券", "金控")
@@ -140,6 +142,13 @@ def _filing_facts(ticker: str, year: int) -> dict:
     return facts
 
 
+def _cash_flows(ticker: str, year: int) -> dict[str, int]:
+    """年底 → 全年營業現金流；彙總表沒有現金流量表。"""
+    rows = fetch_records(ticker, "cash_flow", date(year - 1, 12, 1), date(year, 12, 31))
+    return {row["date"]: int(row["value"]) for row in rows
+            if row["type"] == "CashFlowsFromOperatingActivities" and row["date"].endswith("12-31") and row["value"] is not None}
+
+
 def _load(conn: sqlite3.Connection) -> tuple[dict, dict]:
     reports: dict[str, dict] = {}
     for ticker, period, *values in conn.execute(f"SELECT ticker, period, {', '.join(_FIELDS)} FROM financial_summaries"):
@@ -158,7 +167,7 @@ def scan() -> dict:
     tickers = [stock["ticker"] for stock in stock_universe()]
     sectors = industries()
     errors: list[str] = []
-    downloaded = streak = 0
+    downloaded = streak = cash_streak = 0
     with closing(market_db.connect()) as conn:
         reports, revenues = _load(conn)
         if sum(ticker in reports for ticker in tickers) < len(tickers) / 2:
@@ -173,6 +182,23 @@ def scan() -> dict:
                                 financial=any(word in (sectors.get(ticker) or "") for word in FINANCIAL))
             result = judge()
             others = [value["met"] for name, value in result["rules"].items() if name != "f_score"]
+            undecided = all(others) and result["rules"]["f_score"]["met"] is None
+            if (undecided and "positive_cfo" in result["rules"]["f_score"].get("unknown", [])
+                    and f"{year}-12-31" in reports.get(ticker, {}) and cash_streak < MAX_CONSECUTIVE_ERRORS):
+                time.sleep(FINMIND_INTERVAL)
+                try:
+                    flows = _cash_flows(ticker, year)
+                    cash_streak = 0
+                    with conn:
+                        for period, value in flows.items():
+                            if period in reports[ticker]:
+                                reports[ticker][period]["operating_cash_flow_ytd"] = value
+                                conn.execute("UPDATE financial_summaries SET operating_cash_flow_ytd=? WHERE ticker=? AND period=?",
+                                             (value, ticker, period))
+                    result = judge()
+                except Exception as error:
+                    cash_streak += 1
+                    errors.append(f"{ticker} 現金流: {type(error).__name__}: {error}")
             needs = set(result["rules"]["f_score"].get("unknown", [])) & {"lower_leverage", "no_equity_issued"}
             if (all(others) and result["rules"]["f_score"]["met"] is None and needs
                     and ticker not in filings and streak < MAX_CONSECUTIVE_ERRORS):

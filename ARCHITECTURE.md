@@ -63,6 +63,7 @@ tw-stock-quant/
 - **全市場掃描** ✅：`securities-sync` 每晚更新資料後，依序做基本面、技術面與市場環境掃描，結果存 market.db，由中台 `/screening/*` 與 `/market/context` 提供；籌碼訊號在查詢時計算。單股技術篩選另有 CLI `backend.api.screen_stock`。
 - **單股基本面** 🟡：中台取 FinMind 原始財報，附上交易所與官方年報的數字供自動核對，再由 `backend.api.screen_fundamental` 計算。整體 `passed` 保持 null，因為來源沒有全面驗證。見 [基本面計算](docs/reference/fundamental-screening.md)。
 - **使用者設定** ✅：`lib/settings.ts` 定義選項，每項存一個瀏覽器 cookie，由伺服器端讀取後輸出畫面；不進資料庫，掃描門檻不開放調整。
+- **管理頁** ✅：`/admin` 用 `ADMIN_PASSWORD` 登入，登入狀態是簽章過的 cookie，存 7 天，換密碼就全部失效；連錯 5 次鎖 1 分鐘。頁面在伺服器端確認登入後才向中台 `/admin/status` 要資料，只能看，不能操作。資料參考書也在裡面。
 - **自選股** ✅：存瀏覽器 localStorage（單機），可在設定頁下載與匯入；多裝置同步成為實際需求時再評估後端保存。
 
 ### 1.3 部署
@@ -135,12 +136,12 @@ tw-stock-quant/
 | `daily_prices_raw`（ticker, trade_date, open／high／low／close_cents, volume_shares, turnover_twd, trades, source, fetched_at） | 官方未還原日行情（TWSE `MI_INDEX`、TPEx `dailyQuotes`，不含權證），由 `backend/data/daily_prices_sync.py` 寫入；價格為 0.01 元整數，NULL＝當日無成交價。每次補最近 14 天，更早的用 `--from` 回補。用於訊號驗證與缺日核對 |
 | `daily_prices_adjusted`（ticker, trade_date, open／high／low／close_cents, volume_shares） | Fugle 還原日 K，看該股時抓（`sources/adjusted.py`），全部普通股另由 `backend/data/adjusted_prices_sync.py` 每日更新近一年；同一檔永遠只有單一還原基準，除權息後整檔替換。日／週／月 K 與指標都讀這張，最早 2008-01 |
 | `adjusted_history`（ticker, covered_from, fetched_at） | 每檔已抓到多早、上次核對尾端的時間（10 分鐘內不重查） |
-| `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日補最近 14 天；歷史可用 `--from` 回補標題 |
-| `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at, prior_year_revenue） | 上市櫃月營收、官方表列的去年當月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最近 3 個月 |
+| `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日存最近一天 |
+| `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at, prior_year_revenue） | 上市櫃月營收、官方表列的去年當月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最新一個月 |
 | `revenue_history`（ticker, month, revenue, fetched_at） | FinMind 的月營收歷史，只供訊號驗證，由 `backend/data/revenue_history.py` 手動補；和官方數字的 `monthly_revenue` 分開 |
 | `report_uploads`（ticker, period, kind, filename, note, uploaded_at, fetched_at） | 財報電子檔上傳時間，看個股時抓（`sources/report_uploads.py`），全市場用 `backend/data/report_uploads_sync.py` 手動回補；缺漏用 `backend/data/completeness.py` 查 |
 | `technical_scan`（ticker, as_of, status, passed, score, close_cents, volume_shares, rules, reason, scanned_at） | 最近一次全市場技術掃描，每次整表替換；`backend/screening/scan.py` 寫入，`/screening/technical` 讀取 |
-| `financial_summaries`（ticker, period, 損益與現金流累計、期末餘額, fetched_at） | 觀測站每季財報彙總，一頁含整個市場；`backend/data/financials_sync.py` 每日更新申報期內的季度 |
+| `financial_summaries`（ticker, period, 損益與現金流累計、期末餘額, fetched_at） | 交易所 OpenAPI 的每季財報，`backend/data/financials_sync.py` 每日更新最新一季；現金流由基本面掃描向 FinMind 補 |
 | `filing_facts`（ticker, year, facts, fetched_at） | 年報解析出的長債與是否發行普通股，只有會影響 F-score 是否過關的公司才查 |
 | `fundamental_scan`（ticker, status, period, rules, scanned_at） | 最近一次全市場基本面掃描，每次整表替換 |
 | `chip_daily`（ticker, trade_date, foreign／trust／dealer_net, margin_balance, short_balance, fetched_at） | 每日法人買賣超（股）與融資融券餘額（張），`backend/data/chip_sync.py`；每次補最近 14 天，更早用 `--from` |
@@ -152,7 +153,7 @@ tw-stock-quant/
 
 ## 四、真實 vs mock 資料對照
 
-**mock 絕對不能看起來像真的**——本系統產出投資決策，錯誤數據是安全問題。判斷標準：yfinance／twstock 免金鑰拿得到的就接真的，拿不到的用 mock 佔位但型別合約先定好。具體做法見 [NOTES.md](NOTES.md#資料誠實三條規則)。面向使用者的白話版見前端 `/docs`（資料參考書），改動下表時一併更新 `frontend/src/lib/data-sources.ts`。
+**mock 絕對不能看起來像真的**——本系統產出投資決策，錯誤數據是安全問題。判斷標準：yfinance／twstock 免金鑰拿得到的就接真的，拿不到的用 mock 佔位但型別合約先定好。具體做法見 [NOTES.md](NOTES.md#資料誠實三條規則)。白話版見管理頁的資料參考書，改動下表時一併更新 `frontend/src/lib/data-sources.ts`。
 
 | 資料 | 狀態 | 來源 / 等什麼 |
 |------|------|--------------|
@@ -180,5 +181,5 @@ tw-stock-quant/
 | 操作強度 | ⬜ 未提供 | 判斷規則未定義 |
 | 市場環境（`/api/market/context`） | ✅ 真實 | 每天凌晨計算，只供顯示 |
 | 全市場技術掃描（`/api/screening/technical`） | ✅ 真實 | `technical-v1` 每天凌晨掃描全部普通股；只有技術條件，驗證後看不出效果 |
-| 全市場基本面掃描（`/api/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自觀測站彙總表；金融業不適用 F-score、不會入選，尚未回測 |
+| 全市場基本面掃描（`/api/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自交易所 OpenAPI；金融業不適用 F-score、不會入選，尚未回測 |
 | 選股結果、投組配置（`/api/screening`） | ⬜ mock | 等綜合評分與投組配置完成 |

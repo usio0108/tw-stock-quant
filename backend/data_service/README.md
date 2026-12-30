@@ -29,6 +29,7 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | GET | `/market/overview` | 景氣燈號、匯率、美債、上市三大法人、市場廣度與成交值；各項附自己的日期，失敗的項目為 null | 30 分鐘（景氣 24 小時） |
 | GET | `/market/futures` | 台指期近月收盤、價差、外資未平倉 | 30 分鐘 |
 | GET | `/market/rankings` | 類股、成交值、漲跌幅排行 | 30 分鐘 |
+| GET | `/admin/status?task=&errors_only=` | 管理頁：各同步任務狀態與最近 100 筆抓取紀錄；中台不對外開放，登入由前端檢查 | 不快取 |
 | GET | `/market/context` | 最近一次算出的市場環境與四項風險；`as_of: null` 代表還沒算過 | 不快取 |
 | GET | `/market/news` | 中央社財經新聞 | 10 分鐘 |
 | GET | `/screening/technical` | 最近一次全市場技術掃描，讀 market.db；`as_of: null` 代表還沒掃描過 | 不快取 |

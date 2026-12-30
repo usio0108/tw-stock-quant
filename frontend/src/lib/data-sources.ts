@@ -1,4 +1,4 @@
-// 「資料參考書」（/docs）的內容：網站上每一個看得到的數字、圖表、表格，各自來自哪裡、代表什麼。
+// 「資料參考書」（/admin/docs）的內容：網站上每一個看得到的數字、圖表、表格，各自來自哪裡、代表什麼。
 // 這份是人工維護的目錄，寫的是「現在的程式」實際做的事（對照 backend/data_service、backend/indicators、
 // frontend/src/app/api）；規劃中的來源只出現在「示範資料」的注意事項裡，且明講尚未接上。
 // 接上新來源或換掉示範資料時，請同步改這裡的 status／source，並更新 ARCHITECTURE.md 的真實 vs mock 對照表。
@@ -595,7 +595,7 @@ export const DATA_SECTIONS: DataSection[] = [
         name: "近六個月營收與年增率（YoY）",
         href: "/stock/2330?tab=profile",
         meaning: "公司每個月的營業收入，以及比去年同月成長或衰退多少。營收比季報更早公布，是最即時的基本面訊號；研究門檻是最近三個月 YoY 皆大於 0%。",
-        source: "FinMind 資料集 TaiwanStockMonthRevenue；年增率＝本月營收 ÷ 去年同月 − 1（自行計算）；公布日：公司重大訊息，或公開資訊觀測站營收彙總表首次出現的時間",
+        source: "FinMind 資料集 TaiwanStockMonthRevenue；年增率＝本月營收 ÷ 去年同月 − 1（自行計算）；公布日：公司重大訊息，或交易所營收彙總表首次出現的時間",
         status: "真實",
         unit: "營收：億元；年增率：%",
         caveats: [
@@ -673,12 +673,12 @@ export const DATA_SECTIONS: DataSection[] = [
         name: "公司重大訊息",
         href: "/stock/2330?tab=news",
         meaning: "上市櫃公司依規定自行公告的重要事項，例如財報、股利、訂單、訴訟、澄清報導。比媒體轉述更接近原始來源。",
-        source: "標題：公開資訊觀測站歷史重大訊息（t05st01）；內文：證交所／櫃買中心每日批次（t187ap04）",
+        source: "證交所／櫃買中心 OpenAPI 每日重大訊息（t187ap04）；2026-12 以前的標題來自公開資訊觀測站",
         status: "真實",
         unit: "—",
         caveats: [
           "看不到今天剛發布的公告，要即時請看公開資訊觀測站。",
-          "內文只有同步當時最近一天的才有，較早的只有標題。",
+          "2026-12 以前的公告多數只有標題。每日批次只有最近一天，server 停機超過一天會缺中間的公告。",
           "公告由公司自己撰寫，不代表內容經過查證，也不代表利多或利空。",
         ],
       },
@@ -772,7 +772,7 @@ export const DATA_SECTIONS: DataSection[] = [
         name: "全市場基本面合格名單",
         href: "/screening#fundamental",
         meaning: "體質先過關的公司：最近四季都賺錢、近四季 ROE 超過 12%、最近三個月營收都比去年同月成長、年度 F-score 至少 6 分。",
-        source: "公開資訊觀測站的每季財報彙總、月營收彙總與年報，存 market.db；門檻由計算層套用",
+        source: "證交所／櫃買中心 OpenAPI 的每季財報與月營收、FinMind 現金流量表、公開資訊觀測站年報，存 market.db；門檻由計算層套用",
         status: "真實",
         unit: "ROE 與年增率為 %；F-score 為分（滿分 9）",
         caveats: [

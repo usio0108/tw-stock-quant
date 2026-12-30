@@ -56,10 +56,10 @@ def test_reads_both_markets_with_mixed_column_names(tables):
     pages["mopsfin_t187ap06_O_bd"] = [{"Date": "1151228", "年度": "115", "季別": "3", "公司代號": "6015", "本期淨利（淨損）": "7"}]
     tsmc = income("2330")
     assert (tsmc["period"], tsmc["as_of"]) == ("2026-09-30", "2026-12-29")
-    assert tsmc["amounts"] == {"Revenue": 1_000_000, "IncomeAfterTaxes": -20_000, "EquityAttributableToOwnersOfParent": None}
+    assert tsmc["amounts"] == {"Revenue": 1_000_000, "GrossProfit": None, "IncomeAfterTaxes": -20_000, "EquityAttributableToOwnersOfParent": None}
     assert len(asked) == 1  # 一般業第一份就找到
     fubon = income("2881")
-    assert fubon["amounts"] == {"Revenue": None, "IncomeAfterTaxes": 5000, "EquityAttributableToOwnersOfParent": 4000}
+    assert fubon["amounts"] == {"Revenue": None, "GrossProfit": None, "IncomeAfterTaxes": 5000, "EquityAttributableToOwnersOfParent": 4000}
     assert income("6015")["amounts"]["IncomeAfterTaxes"] == 7000
     assert income("0050") is None
 

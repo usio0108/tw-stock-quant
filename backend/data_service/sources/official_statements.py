@@ -14,6 +14,7 @@ _URLS = {"上市": "https://openapi.twse.com.tw/v1/opendata/{}_L_{}",
 _STATEMENTS = {
     "income_statement": ("t187ap06", "year_to_date", {
         "Revenue": lambda name: name == "營業收入",
+        "GrossProfit": lambda name: name == "營業毛利（毛損）淨額",
         "IncomeAfterTaxes": lambda name: name.startswith("本期") and "淨利" in name,
         "EquityAttributableToOwnersOfParent": lambda name: name.startswith("淨利") and "母公司業主" in name,
     }),
@@ -24,7 +25,7 @@ _STATEMENTS = {
         "CurrentLiabilities": lambda name: name == "流動負債",
     }),
 }
-_REVENUE_URLS = {"上市": "https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
+REVENUE_URLS = {"上市": "https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
                  "上櫃": "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O"}
 _QUARTER_END = {"1": "03-31", "2": "06-30", "3": "09-30", "4": "12-31"}
 
@@ -45,8 +46,7 @@ def _amount(row: dict, matches) -> int | None:
     return round(float(text.replace(",", "")) * 1000) if text else None
 
 
-@ttl_cache(seconds=21600)
-def _table(dataset: str, url: str) -> dict[str, dict]:
+def statement_table(dataset: str, url: str) -> dict[str, dict]:
     _, basis, fields = _STATEMENTS[dataset]
     table = {}
     for row in _fetch(url):
@@ -66,6 +66,14 @@ def _table(dataset: str, url: str) -> dict[str, dict]:
     return table
 
 
+_table = ttl_cache(seconds=21600)(statement_table)
+
+
+def statement_urls(dataset: str) -> list[str]:
+    """兩個市場、六種業別格式的整批網址。"""
+    return [template.format(_STATEMENTS[dataset][0], kind) for template in _URLS.values() for kind in _KINDS]
+
+
 def latest(ticker: str, dataset: str) -> dict | None:
     """官方最新一期金額（元）；官方整批沒有這家公司時回 None。"""
     template = _URLS[security(ticker)["market"]]
@@ -73,6 +81,17 @@ def latest(ticker: str, dataset: str) -> dict | None:
         if found := _table(dataset, template.format(_STATEMENTS[dataset][0], kind)).get(ticker):
             return found
     return None
+
+
+def revenue_rows(url: str) -> list[tuple[str, str, int, int | None]]:
+    """（ticker, 月份 YYYY-MM, 當月營收, 去年當月營收），單位元；沒有當月營收的公司略過。"""
+    rows = []
+    for row in _fetch(url):
+        revenue = _amount(row, lambda name: name == "營業收入-當月營收")
+        if revenue is not None:
+            rows.append((row["公司代號"].strip(), _roc_date(row["資料年月"] + "01")[:7], revenue,
+                         _amount(row, lambda name: name == "營業收入-去年當月營收")))
+    return rows
 
 
 @ttl_cache(seconds=21600)
@@ -94,4 +113,4 @@ def _revenue_table(url: str) -> dict[str, dict]:
 
 def latest_revenue(ticker: str) -> dict | None:
     """官方最新月份、上月與去年同月營收（元）；整批沒有這家公司時回 None。"""
-    return _revenue_table(_REVENUE_URLS[security(ticker)["market"]]).get(ticker)
+    return _revenue_table(REVENUE_URLS[security(ticker)["market"]]).get(ticker)

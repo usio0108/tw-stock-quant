@@ -58,6 +58,8 @@ sudo ./svc.sh start
 sudo ./svc.sh status
 ```
 
+管理頁（網站左下角「管理」）的密碼是 `.env` 的 `ADMIN_PASSWORD`，建議至少 12 個英文字母與數字，不要用 `$` 或引號。沒設就不能登入；改了要執行 `docker compose -p tw-stock-quant up -d` 才會生效。
+
 `.env` 必須有 `FUGLE_API_KEY`，否則個股 K 線端點回 503；也可設定 PORT/BIND_ADDRESS，預設綁 `127.0.0.1:3000`。
 同一台 server 上先確認 3000 未被其他服務使用。對外使用 HTTPS reverse proxy 或 SSH tunnel；
 公開到外網前先升級 Next.js，16.2.9 在 npm audit 有 critical 告警。
@@ -101,7 +103,7 @@ docker compose exec -T securities-sync python -m backend.data.daily_prices_sync 
 
 接著同步全市場籌碼（`backend.data.chip_sync`，第一次約 2 分鐘），歷史可用 `--from` 回補，一個交易日約 10 秒。千張大戶只有最新一週，停機超過一週就會缺。
 
-再同步每季財報彙總（`backend.data.financials_sync`，第一次約 3 分鐘，之後每天約 20 秒）並做基本面掃描（`backend.screening.fundamental_scan`）。掃描第一次要下載約 240 份年報，約 20 分鐘；結果存 `filing_facts`，同一年度不再下載。
+再同步最新一季財報（`backend.data.financials_sync`，約 1 分鐘）並做基本面掃描（`backend.screening.fundamental_scan`）。掃描第一次要下載約 240 份年報，約 20 分鐘；結果存 `filing_facts`，同一年度不再下載。
 
 再更新全市場還原日 K（`backend.data.adjusted_prices_sync`）並做技術掃描（`backend.screening.scan`）與市場環境判斷（`backend.screening.market_context`，約 2 秒）。一檔一次 Fugle 請求，全市場約 50 分鐘，需要 `FUGLE_API_KEY`；當天更新過的會略過，中斷後重跑即可續做。有最新資料的股票不到一半時，掃描會保留上次結果。手動執行：
 
@@ -141,9 +143,7 @@ docker compose -p tw-stock-quant exec -T securities-sync python -m backend.event
 
 `price_gaps` 的結果有三項：`gaps` 是中間漏日子，`short` 是歷史不夠長或整檔沒有，兩者用 `--fix` 補；`no_session` 是官方日行情整天都缺，改用 `daily_prices_sync --from 該日 --to 該日`。Fugle 本來就沒有的股票會一直列在 `short`。
 
-重大訊息同理，把模組換成 `backend.data.announcements_sync`；每天約 4 秒，回補一年約 20 至 30 分鐘，而且只有標題。
-
-月營收用 `python -m backend.data.monthly_revenue_sync --from YYYY-MM`，一個月份約 15 秒。回補只有數值，沒有公布日。
+重大訊息（`backend.data.announcements_sync`）、月營收（`backend.data.monthly_revenue_sync`）與每季財報都只有最新一期，不能指定日期回補。停機時間較長時，中間的公告補不回來，所以 market.db 要定期備份。
 
 財報上傳時間平常看個股時才抓。要補全市場，用 `python -m backend.data.report_uploads_sync 2026`（報告年度），一家查一次，約 2 至 3 小時，中斷後重跑會略過已完成的公司。
 
