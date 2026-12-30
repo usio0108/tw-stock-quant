@@ -2,13 +2,14 @@
 
 import { revalidatePath } from "next/cache"
 import { getAiConfig, listModels, saveAiConfig } from "@/lib/ai-config"
+import { aiEnabled } from "@/lib/server-settings"
 import { PROVIDERS, isLocal, type AiModel, type ProviderId } from "@/lib/ai-providers"
 
 const PREFERRED = "claude-opus-5-6"
 
 /** 驗證 key、讀取模型清單並存起來；input 留空代表用已經存的 key */
 export async function connectAi(provider: ProviderId, input: string): Promise<{ models: AiModel[]; model: string } | { error: string }> {
-  if (!Object.hasOwn(PROVIDERS, provider)) return { error: "不支援這個供應商" }
+  if (!aiEnabled() || !Object.hasOwn(PROVIDERS, provider)) return { error: "不支援這個供應商" }
   const saved = await getAiConfig(provider)
   const key = String(input).trim() || saved.key
   if (!key && !isLocal(provider)) return { error: "請填入 API key" }

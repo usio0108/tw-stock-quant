@@ -65,7 +65,7 @@ tw-stock-quant/
 - **使用者設定** ✅：`lib/settings.ts` 定義選項，每項存一個瀏覽器 cookie，由伺服器端讀取後輸出畫面；設定是蓋在目前頁面上的視窗（`components/settings-dialog.tsx`），不是獨立頁面；不進資料庫，掃描門檻不開放調整。
 - **管理頁** ✅：`/admin` 用 `ADMIN_PASSWORD` 登入，登入狀態是簽章過的 cookie，存 7 天，換密碼就全部失效；連錯 5 次鎖 1 分鐘。頁面在伺服器端確認登入後才向中台 `/admin/status` 要資料，只能看，不能操作。資料參考書也在裡面。
 - **AI agent 接口** ✅：`/mcp`（`frontend/src/app/mcp/route.ts`）是唯讀、無狀態的 MCP 接口，用 `MCP_TOKEN` 驗證，沒設定就回 404。工具定義在 `lib/mcp-server.ts`，網頁聊天共用。放在前端是因為它已經串好中台與計算層，也是唯一對外的服務。測試：網站執行時跑 `MCP_TOKEN=… node scripts/check-mcp.mjs [網址]`。
-- **網頁聊天** ✅：設定裡選供應商（`lib/ai-providers.ts`）或本機 CLI。API key 存在瀏覽器的 httpOnly cookie，由 `/api/chat` 呼叫：Claude 用官方 SDK，其他家與本機模型用 Vercel AI SDK（`lib/ai-other.ts`）。模型清單直接問供應商，不寫死；網址不開放自訂，避免伺服器被指使去連內部網路。CLI 則由瀏覽器直接連本機的 `scripts/agent-bridge.mjs`，所以網站在 Docker 或 server 都能用。兩邊回同樣的逐行 JSON（`lib/chat.ts`）。轉接程式只聽 127.0.0.1，檢查 Origin 與 Host，並關掉 CLI 的內建工具。測試：`node scripts/check-chat.mjs`。
+- **網頁聊天** 🟡：預設關閉，`.env` 設 `AI_CHAT=on` 才開放；網站放在 server 時，本機 CLI 與 API key 都不方便也不安全，先暫停（2026-12-30）。設定裡選供應商（`lib/ai-providers.ts`）或本機 CLI。API key 存在瀏覽器的 httpOnly cookie，由 `/api/chat` 呼叫：Claude 用官方 SDK，其他家與本機模型用 Vercel AI SDK（`lib/ai-other.ts`）。模型清單直接問供應商，不寫死；網址不開放自訂，避免伺服器被指使去連內部網路。CLI 則由瀏覽器直接連本機的 `scripts/agent-bridge.mjs`，所以網站在 Docker 或 server 都能用。兩邊回同樣的逐行 JSON（`lib/chat.ts`）。轉接程式只聽 127.0.0.1，檢查 Origin 與 Host，並關掉 CLI 的內建工具。測試：`node scripts/check-chat.mjs`。
 - **自選股** ✅：存瀏覽器 localStorage（單機），可在設定裡下載與匯入；多裝置同步成為實際需求時再評估後端保存。
 
 ### 1.3 部署

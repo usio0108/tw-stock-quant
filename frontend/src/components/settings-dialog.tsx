@@ -11,7 +11,7 @@ const TABS = [
   ["general", "一般", SlidersHorizontal], ["stock", "個股與選股", LineChart], ["ai", "AI 聊天", Sparkles], ["watchlist", "自選股備份", Bookmark],
 ] as const
 
-export function SettingsDialog(props: Omit<ComponentProps<typeof SettingsView>, "tab">) {
+export function SettingsDialog({ aiEnabled, ...props }: Omit<ComponentProps<typeof SettingsView>, "tab"> & { aiEnabled: boolean }) {
   const tab = useSettingsTab()
 
   return (
@@ -23,7 +23,7 @@ export function SettingsDialog(props: Omit<ComponentProps<typeof SettingsView>, 
             <div className="flex shrink-0 flex-col bg-zinc-900/60 max-md:border-b md:w-52 md:border-r border-white/6">
               <Dialog.Title className="px-5 pb-2 pt-5 text-lg font-semibold text-white">設定</Dialog.Title>
               <Tabs.List className="flex gap-1 px-3 pb-3 pt-1 max-md:overflow-x-auto md:flex-col">
-                {TABS.map(([value, label, Icon]) => (
+                {TABS.filter(([value]) => value !== "ai" || aiEnabled).map(([value, label, Icon]) => (
                   <Tabs.Tab key={value} value={value}
                     className="flex h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 text-sm text-zinc-400 outline-none transition-colors hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-ring data-active:bg-white/10 data-active:font-medium data-active:text-white max-md:h-11">
                     <Icon size={16} aria-hidden="true" className="max-md:hidden" />{label}

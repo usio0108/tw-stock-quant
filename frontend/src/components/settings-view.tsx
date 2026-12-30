@@ -76,7 +76,7 @@ export function SettingsView({ tab, initial, initialCards, ai }: {
       {tab === "general" && <>
         <Group>{select("home")}{select("text")}</Group>
         <Group title="重設">
-          <SettingRow label="還原預設值" help="所有選項恢復原狀，不影響自選股與 API key。">
+          <SettingRow label="還原預設值" help="所有選項恢復原狀，不影響自選股。">
             <Button variant="outline" className={BUTTON} onClick={() => { if (applyCards(parseCards())) apply(DEFAULT_SETTINGS) }}
               disabled={formatCards(cards) === DEFAULT_CARDS && SETTING_KEYS.every((key) => settings[key] === DEFAULT_SETTINGS[key])}>還原</Button>
           </SettingRow>

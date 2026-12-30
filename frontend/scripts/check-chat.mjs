@@ -1,4 +1,4 @@
-// 測網頁聊天，不花錢：用假的 Claude 與假的 Ollama（11434 不能有真的在跑）。先啟動網站並設 ANTHROPIC_BASE_URL=http://127.0.0.1:3190，再執行
+// 測網頁聊天，不花錢：用假的 Claude 與假的 Ollama（11434 不能有真的在跑）。先啟動網站並設 AI_CHAT=on、ANTHROPIC_BASE_URL=http://127.0.0.1:3190，再執行
 //   node scripts/check-chat.mjs [網址]
 import assert from "node:assert/strict"
 import { createServer } from "node:http"

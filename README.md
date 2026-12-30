@@ -82,7 +82,7 @@ codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MC
 
 ### 在網頁上聊天
 
-到「設定 → AI 聊天」選一種，每一頁右下角就會出現「問 AI」：
+預設關閉。網站在自己電腦上執行時，在 `.env` 設 `AI_CHAT=on` 並重新啟動，再到「設定 → AI 聊天」選一種，每一頁右下角就會出現「問 AI」：
 
 | 方式 | 需要什麼 | 費用 |
 |---|---|---|

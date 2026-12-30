@@ -4,7 +4,7 @@ import { ChatPanel } from "@/components/chat-panel"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { Sidebar } from "@/components/sidebar"
 import { getAiStatuses } from "@/lib/ai-config"
-import { getHomeCards, getSettings } from "@/lib/server-settings"
+import { aiEnabled, getHomeCards, getSettings } from "@/lib/server-settings"
 import "./globals.css"
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" })
@@ -23,7 +23,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Sidebar />
         <main className="flex-1 overflow-auto pb-14 md:pb-0">{children}</main>
         {ai !== "off" && <ChatPanel via={ai} ready={ai === "cli" || aiStatuses[provider].ready} />}
-        <SettingsDialog initial={settings} initialCards={cards} ai={aiStatuses} />
+        <SettingsDialog initial={settings} initialCards={cards} ai={aiStatuses} aiEnabled={aiEnabled()} />
       </body>
     </html>
   )
