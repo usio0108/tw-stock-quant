@@ -229,7 +229,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     return `/admin${values && `?${values}`}#logs`
   }
   const selected = task === "backfill" ? "月營收歷史回補" : data?.tasks.find((item) => item.id === task)?.label
-  const groups = [["每日抓取", "點卡片看紀錄，長條是最近 14 天", data?.tasks.filter((item) => item.days.length > 0)],
+  const groups = [["每日抓取", "點卡片看紀錄，圓點是最近 14 天", data?.tasks.filter((item) => item.days.length > 0)],
     ["計算結果", "抓完資料後自動計算", data?.tasks.filter((item) => item.days.length === 0)]] as const
 
   return (
