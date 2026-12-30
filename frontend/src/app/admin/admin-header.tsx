@@ -2,7 +2,7 @@ import Link from "next/link"
 import { cn } from "@/lib/utils"
 import { logout } from "./actions"
 
-const TABS = [["/admin", "Dashboard"], ["/admin/docs", "資料參考書"]] as const
+const TABS = [["/admin", "Dashboard"], ["/admin/paper", "模擬交易"], ["/admin/docs", "資料參考書"]] as const
 
 export function AdminHeader({ current }: { current: (typeof TABS)[number][0] }) {
   return (

@@ -5,6 +5,7 @@
 ## 接下來
 
 - [ ] **讓 agent 驗證自己的策略想法**：`/mcp` 已能查每檔的規則結果與五年驗證；還不能測新的條件組合。要先想好怎麼避免反覆試到好看的數字（例如保留一段沒看過的期間）
+- [ ] **模擬交易**：讓 agent 用假錢下單，開盤前決策＋盤中觀察，比較報酬率；照[計畫](docs/reference/paper-trading.md)分階段做。帳本、每日結算與管理者介面已完成；接下來在盤中實測零股報價（階段 0），再做引擎（階段 2）
 - [ ] **驗證月營收成長**：程式完成；在 server 補月營收歷史後執行 `backend.events.study`（指令見 [維護文件](docs/MAINTAINERS.md#補歷史資料與驗證)），結果記進 [訊號驗證](docs/reference/event-study.md)
 - [ ] **每日同步改用官方 OpenAPI，剩下的部分**（月營收、財報、重大訊息已換，2026-12-30）：
   - 可以換：日行情（`STOCK_DAY_ALL`、`tpex_mainboard_quotes`）、融資融券（`MI_MARGN` 沒有日期欄、`tpex_mainboard_margin_balance`）、上櫃法人（`tpex_3insti_daily_trading`）。只有最近一天，停機錯過要另外補
