@@ -13,6 +13,10 @@ export const SETTINGS = {
     options: [["1d", "日 K"], ["1wk", "週 K"], ["1mo", "月 K"], ["60m", "60 分"], ["30m", "30 分"], ["15m", "15 分"], ["5m", "5 分"]] },
   turnover: { label: "最低成交值", help: "太冷門的股票不容易買賣。選股頁會先套用，也能臨時改。",
     options: [["0", "不限"], ["10000000", "1 千萬以上"], ["50000000", "5 千萬以上"], ["100000000", "1 億以上"]] },
+  ai: { label: "AI 聊天", help: "打開後，每一頁右下角會出現聊天按鈕，可以直接問股票與選股策略。",
+    options: [["off", "關閉"], ["api", "用 API key"], ["cli", "用本機 CLI"]] },
+  model: { label: "模型", help: "Opus 最聰明；Sonnet 約一半價格；Haiku 最便宜，適合簡單查詢。",
+    options: [["claude-opus-5-6", "Opus 5.6"], ["claude-sonnet-5-6", "Sonnet 5.6"], ["claude-haiku-5-5", "Haiku 5.5"]] },
 } as const
 
 export type SettingKey = keyof typeof SETTINGS

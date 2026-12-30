@@ -220,7 +220,7 @@ const { readSettings } = harness("lib/settings.ts").exports
 const { saveSetting } = harness("lib/settings.ts", { document: { get cookie() { throw new Error("SecurityError") }, set cookie(_value) { throw new Error("SecurityError") } } }).exports
 assert.equal(saveSetting("home", "stock"), false, "blocked cookies are reported, not thrown")
 const saved = { "setting-home": "watchlist", "setting-tab": "//evil.example", "setting-interval": "1wk" }
-assert.deepEqual({ ...readSettings((name) => saved[name]) }, { home: "watchlist", text: "standard", tab: "overview", interval: "1wk", turnover: "0" },
+assert.deepEqual({ ...readSettings((name) => saved[name]) }, { home: "watchlist", text: "standard", tab: "overview", interval: "1wk", turnover: "0", ai: "off", model: "claude-opus-5-6" },
   "saved settings apply; unknown or missing values fall back to defaults")
 
 const { parseCards, formatCards } = harness("lib/settings.ts").exports

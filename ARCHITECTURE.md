@@ -64,7 +64,8 @@ tw-stock-quant/
 - **單股基本面** 🟡：中台取 FinMind 原始財報，附上交易所與官方年報的數字供自動核對，再由 `backend.api.screen_fundamental` 計算。整體 `passed` 保持 null，因為來源沒有全面驗證。見 [基本面計算](docs/reference/fundamental-screening.md)。
 - **使用者設定** ✅：`lib/settings.ts` 定義選項，每項存一個瀏覽器 cookie，由伺服器端讀取後輸出畫面；不進資料庫，掃描門檻不開放調整。
 - **管理頁** ✅：`/admin` 用 `ADMIN_PASSWORD` 登入，登入狀態是簽章過的 cookie，存 7 天，換密碼就全部失效；連錯 5 次鎖 1 分鐘。頁面在伺服器端確認登入後才向中台 `/admin/status` 要資料，只能看，不能操作。資料參考書也在裡面。
-- **AI agent 接口** ✅：`/mcp`（`frontend/src/app/mcp/route.ts`）是唯讀、無狀態的 MCP 接口，用 `MCP_TOKEN` 驗證，沒設定就回 404。放在前端是因為它已經串好中台與計算層，也是唯一對外的服務。模型由使用者自己的 agent 提供，server 不呼叫 AI。測試：網站執行時跑 `MCP_TOKEN=… node scripts/check-mcp.mjs [網址]`。
+- **AI agent 接口** ✅：`/mcp`（`frontend/src/app/mcp/route.ts`）是唯讀、無狀態的 MCP 接口，用 `MCP_TOKEN` 驗證，沒設定就回 404。工具定義在 `lib/mcp-server.ts`，網頁聊天共用。放在前端是因為它已經串好中台與計算層，也是唯一對外的服務。測試：網站執行時跑 `MCP_TOKEN=… node scripts/check-mcp.mjs [網址]`。
+- **網頁聊天** ✅：設定頁選 API key 或本機 CLI。API key 存在瀏覽器的 httpOnly cookie，由 `/api/chat` 呼叫 Claude；CLI 則由瀏覽器直接連本機的 `scripts/agent-bridge.mjs`，所以網站在 Docker 或 server 都能用。兩邊回同樣的逐行 JSON（`lib/chat.ts`）。轉接程式只聽 127.0.0.1，檢查 Origin 與 Host，並關掉 CLI 的內建工具。測試：`node scripts/check-chat.mjs`。
 - **自選股** ✅：存瀏覽器 localStorage（單機），可在設定頁下載與匯入；多裝置同步成為實際需求時再評估後端保存。
 
 ### 1.3 部署
