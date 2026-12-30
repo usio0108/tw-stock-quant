@@ -46,6 +46,19 @@ def test_unknown_ticker_or_missing_file_is_an_error(db, tmp_path):
         data.load(["2330"], date(2021, 1, 1), date(2021, 2, 1), tmp_path / "nope.db")
 
 
+def test_missing_adjusted_table_is_explained(tmp_path):
+    import sqlite3 as sq
+
+    from backend.backtest import tools
+    path = tmp_path / "raw_only.db"
+    with closing(sq.connect(path)) as conn:
+        conn.execute("CREATE TABLE securities (ticker TEXT, name TEXT)")
+    with pytest.raises(data.DataUnavailable, match="daily_prices_adjusted"):
+        data.known_tickers(path)
+    result = tools.run_backtest({"name": "x"}, path)
+    assert result["ok"] is False and "backfill" in result["errors"][0]["message"]
+
+
 def test_reading_never_writes(db):
     before = db.stat().st_mtime_ns
     data.load(["2330"], date(2021, 1, 1), date(2021, 2, 1), db)

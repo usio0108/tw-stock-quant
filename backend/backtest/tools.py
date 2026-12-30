@@ -21,6 +21,8 @@ def validate_strategy(spec, db_path: Path | str | None = None) -> dict:
         checked = _validate(spec, set(data.known_tickers(db_path)))
     except SpecError as error:
         return {"ok": False, "errors": error.errors}
+    except (FileNotFoundError, data.DataUnavailable) as error:
+        return {"ok": False, "errors": [{"path": "db", "message": str(error)}]}
     return {"ok": True, "spec": checked, "description": describe_strategy(checked)}
 
 

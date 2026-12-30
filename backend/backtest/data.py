@@ -31,10 +31,23 @@ def default_db() -> Path:
     return Path(market_db.DB_PATH)
 
 
+class DataUnavailable(ValueError):
+    """資料庫缺少回測需要的資料。"""
+
+
+REQUIRED_TABLES = ("securities", "daily_prices_adjusted")
+
+
 def _connect(path: Path) -> sqlite3.Connection:
     if not path.exists():
         raise FileNotFoundError(f"找不到資料庫 {path}；假資料可用 python -m backend.backtest.fake_data 產生")
-    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if missing := [t for t in REQUIRED_TABLES if t not in tables]:
+        conn.close()
+        raise DataUnavailable(f"資料庫 {path} 缺少 {'、'.join(missing)} 表；還原日 K 要先用"
+                              " python -m backend.data.backfill 回補（需要 FUGLE_API_KEY），見 docs/MAINTAINERS.md")
+    return conn
 
 
 def known_tickers(db_path: Path | str | None = None) -> dict[str, str]:
