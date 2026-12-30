@@ -25,6 +25,17 @@ def _pct(value: float) -> float:
     return round(value * 100, 2)
 
 
+def _market_curve(market: sqlite3.Connection, days: list[str]) -> list[dict]:
+    """同一段期間一直持有 0050 的報酬率（還原價，含股利、不含費用）；從第一天的前一個收盤算起。"""
+    if not days:
+        return []
+    base = market.execute("SELECT close_cents FROM daily_prices_adjusted WHERE ticker=? AND trade_date<? ORDER BY trade_date DESC LIMIT 1",
+                          (rules.BENCHMARK, days[0])).fetchone()
+    closes = dict(market.execute("SELECT trade_date, close_cents FROM daily_prices_adjusted WHERE ticker=? AND trade_date BETWEEN ? AND ?",
+                                 (rules.BENCHMARK, days[0], days[-1])).fetchall())
+    return [{"date": day, "return_pct": _pct(closes[day] / base[0] - 1)} for day in days if day in closes] if base else []
+
+
 def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.Row) -> dict:
     account_id, now = row["id"], market_db.now()
     initial = conn.execute("SELECT cash_delta FROM ledger WHERE account_id=? AND kind='initial'", (account_id,)).fetchone()[0]
@@ -39,6 +50,7 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
     first_buy = conn.execute("SELECT MIN(substr(occurred_at, 1, 10)) FROM ledger WHERE account_id=? AND kind='buy'",
                              (account_id,)).fetchone()[0]
     last = days[-1] if days else None
+    hold = _market_curve(market, [day["trade_date"] for day in days])
     previous = days[-2]["equity"] if len(days) > 1 else initial
     return {
         "id": account_id, "name": row["name"], "kind": row["kind"], "strategy_version": row["strategy_version"],
@@ -49,6 +61,8 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
         "day_change_pct": last and _pct(last["equity"] / previous - 1),
         "max_drawdown_pct": last and _pct(drawdown),
         "cash_pct": last and _pct(last["cash_cents"] / last["equity"]),
+        "market_pct": hold[-1]["return_pct"] if hold and hold[-1]["date"] == days[-1]["trade_date"] else None,
+        "market_curve": hold,
         "cost_pct": _pct(totals[0] / initial), "trades": totals[1],
         "curve": [{"date": day["trade_date"], "return_pct": _pct(day["equity"] / initial - 1)} for day in days
                   if first_buy and day["trade_date"] >= first_buy],  # 從第一次買進開始畫

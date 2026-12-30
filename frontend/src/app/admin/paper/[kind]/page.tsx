@@ -173,7 +173,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
               </dl>
             </section>
             <Panel title="買賣邏輯" note={account ? `${item.how}・版本 ${account.strategy_version}` : item.how}><Logic account={account} /></Panel>
-            {own.length > 0 && <Panel title="報酬率" note="從第一次買進開始"><PaperChart lines={curves(accounts, [item.kind, "benchmark"])} /></Panel>}
+            {own.length > 0 && <Panel title="報酬率" note="從第一次買進開始"><PaperChart lines={own} /></Panel>}
             {account && (
               <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 <Panel title="目前持股"><Holdings rows={account.holdings} /></Panel>

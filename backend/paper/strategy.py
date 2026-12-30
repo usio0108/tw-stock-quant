@@ -1,4 +1,4 @@
-"""不需要 agent 的帳戶怎麼下單：benchmark 只買 0050，rule 照我們設計的投資策略。"""
+"""不需要 agent 的帳戶怎麼下單：benchmark 只買賣 0050，rule 照我們設計的投資策略。"""
 import sqlite3
 from datetime import datetime, time, timedelta
 from typing import Protocol
@@ -7,7 +7,11 @@ from backend.data_service.sources.adjusted import EXPIRED
 from backend.paper import db, rules
 from backend.paper.rules import Account, Board, Intent, Quote, Rejected, Security, Strategy
 
-BENCHMARK = Strategy("hold-0050-v1", "開戶後第一個交易日把現金全部買進 0050；之後收到股利再買進。", "不賣出，一直持有。")
+BENCHMARK = Strategy(
+    "0050-60ma-v1",
+    "前一天收盤高於季線（60 日均線）2% 以上，隔天開盤後把現金全部買進 0050。",
+    "前一天收盤低於季線 2% 以上，隔天開盤後全部賣出，等下次站上再買。")
+BENCHMARK_DAYS, BENCHMARK_BAND = 60, 0.02  # 緩衝避免在季線附近來回買賣
 RULE = Strategy(
     "both-lists-v1",
     "每天 09:05 從技術面與基本面都合格的名單挑股票，技術分數高的先買，同分時成交值大的先買。每檔最多用總資產的 20%；名單是空的就不買，已經持有的不加碼。",
@@ -16,7 +20,7 @@ RULE = Strategy(
 DECIDE_FROM = time(9, 5)  # 避開開盤前幾分鐘的跳動
 MIN_WEIGHT = 0.10  # 剩下的現金不到總資產一成就不買，太小的部位沒有意義
 MAX_CANDIDATES = 10  # 每天最多查幾檔的報價，留額度給撮合
-MAX_LIST_AGE = timedelta(days=12)  # 連假最長約 12 天；更舊的名單代表同步壞了
+MAX_DATA_AGE = timedelta(days=12)  # 連假最長約 12 天；更舊的名單或收盤價代表同步壞了
 SLACK = 1.005  # 限價比賣價高一點，下一分鐘小漲仍買得到；成交價還是當時的賣價
 
 
@@ -31,28 +35,62 @@ def _limit(ask: int, kind: str) -> int:
     return raised - raised % rules.tick(raised, kind)  # 跨過級距時跳動單位會變大
 
 
-def benchmark(conn: sqlite3.Connection, account_id: int, account: Account, quotes: tuple[Quote, Quote], now: datetime) -> dict | None:
-    """每天最多下單一次；沒買完的隔天再買。"""
-    ticker = rules.BENCHMARK
-    asks = [quote.ask for quote in quotes]
-    if now.time() < DECIDE_FROM or account.pending or ticker in account.frozen or None in asks:
-        return None
-    ask = max(price for price in asks if price is not None)
-    limit = _limit(ask, "etf")
-    key = f"benchmark:{now.date().isoformat()}"
-    if (not rules.buy_shares(account.cash, limit, account.fees, fill_up=True)
+def _closes(market: sqlite3.Connection, ticker: str, today: str, days: int) -> list[int]:
+    """今天以前最近幾天的還原收盤，新到舊；天數不足、太舊或還原價待更新時回空清單。"""
+    if market.execute("SELECT 1 FROM adjusted_history WHERE ticker=? AND fetched_at=?", (ticker, EXPIRED)).fetchone():
+        return []
+    rows = market.execute("SELECT trade_date, close_cents FROM daily_prices_adjusted WHERE ticker=? AND trade_date<?"
+                          " ORDER BY trade_date DESC LIMIT ?", (ticker, today, days)).fetchall()
+    if len(rows) < days or datetime.fromisoformat(today) - datetime.fromisoformat(rows[0][0]) > MAX_DATA_AGE:
+        return []
+    return [row[1] for row in rows]
+
+
+def _floor(reference: int, kind: str) -> int:
+    """跌停附近的賣出限價，等於照當時的買價賣；鎖跌停時掛著等。"""
+    low = reference * 9 // 10
+    step = rules.tick(low, kind)
+    return -(-low // step) * step
+
+
+def benchmark(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, account: Account, quotes: Quotes,
+              now: datetime) -> dict | None:
+    """0050 季線擇時，每天決策一次；沒有動作也留一筆紀錄。"""
+    ticker, today = rules.BENCHMARK, now.date().isoformat()
+    key = f"benchmark:{today}"
+    if (now.time() < DECIDE_FROM or account.pending or ticker in account.frozen
             or conn.execute("SELECT 1 FROM decisions WHERE account_id=? AND request_key=?", (account_id, key)).fetchone()):
         return None
-    held = account.positions.get(ticker)
-    weight = account.cash / (account.cash + (held.shares * ask if held else 0))
-    return db.submit_decision(conn, account_id, key, "把可用現金買進 0050", [Intent(ticker, "buy", limit, "買滿 0050", weight=weight)],
-                              {ticker: Security("etf", ask, None, None)}, now)
+    lot, odd = quotes.live(ticker, "lot"), quotes.live(ticker, "odd")
+    raw = quotes.day(ticker, "lot")
+    if lot is None or odd is None or lot.ask is None or odd.ask is None or raw is None:
+        return None
+    ask = max(lot.ask, odd.ask)
+    closes, held = _closes(market, ticker, today, BENCHMARK_DAYS), account.positions.get(ticker)
+    intents: list[Intent] = []
+    if not closes:
+        summary = "0050 的歷史收盤還沒更新，今天維持原樣"
+    else:
+        average = sum(closes) / len(closes)
+        gap = closes[0] / average - 1
+        where = f"0050 收盤比季線{'高' if gap >= 0 else '低'} {abs(gap):.1%}"
+        limit = _limit(ask, "etf")
+        if held and gap < -BENCHMARK_BAND:
+            summary = f"{where}，全部賣出"
+            intents = [Intent(ticker, "sell", _floor(raw["reference"], "etf"), where)]
+        elif (held or gap > BENCHMARK_BAND) and rules.buy_shares(account.cash, limit, account.fees, fill_up=True):
+            summary = f"{where}，用現金買進"
+            weight = account.cash / (account.cash + (held.shares * ask if held else 0))
+            intents = [Intent(ticker, "buy", limit, where, weight=weight)]
+        else:
+            summary = f"{where}，{'繼續持有' if held else '還沒站上季線 2%，先不買'}"
+    return db.submit_decision(conn, account_id, key, summary, intents, {ticker: Security("etf", ask, None, None)}, now)
 
 
 def _candidates(market: sqlite3.Connection, today: str) -> tuple[str | None, list[sqlite3.Row]]:
     """(名單日期, 兩面都合格的股票)；名單太舊時日期是 None。"""
     as_of = market.execute("SELECT MAX(as_of) FROM technical_scan").fetchone()[0]
-    if as_of is None or datetime.fromisoformat(today) - datetime.fromisoformat(as_of) > MAX_LIST_AGE:
+    if as_of is None or datetime.fromisoformat(today) - datetime.fromisoformat(as_of) > MAX_DATA_AGE:
         return None, []
     return as_of, market.execute(
         "SELECT t.ticker, t.score FROM technical_scan t JOIN fundamental_scan f ON f.ticker = t.ticker"
@@ -60,13 +98,10 @@ def _candidates(market: sqlite3.Connection, today: str) -> tuple[str | None, lis
 
 
 def _below_sma20(market: sqlite3.Connection, ticker: str, today: str) -> tuple[float, float] | None:
-    """最近一次收盤跌破 20 日均線時回 (收盤, 均線)；資料不足或還原價待更新時不判斷，仍有停損保護。"""
-    if market.execute("SELECT 1 FROM adjusted_history WHERE ticker=? AND fetched_at=?", (ticker, EXPIRED)).fetchone():
-        return None
-    closes = [row[0] for row in market.execute(
-        "SELECT close_cents FROM daily_prices_adjusted WHERE ticker=? AND trade_date<? ORDER BY trade_date DESC LIMIT 20", (ticker, today))]
-    average = sum(closes) / len(closes) if closes else 0
-    return (closes[0] / 100, average / 100) if len(closes) == 20 and closes[0] < average else None
+    """最近一次收盤跌破 20 日均線時回 (收盤, 均線)；資料不足時不判斷，仍有停損保護。"""
+    closes = _closes(market, ticker, today, 20)
+    average = sum(closes) / 20
+    return (closes[0] / 100, average / 100) if closes and closes[0] < average else None
 
 
 def rule(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, account: Account, quotes: Quotes, now: datetime) -> dict | None:
@@ -103,10 +138,7 @@ def rule(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, 
     held = set(account.positions)
     for ticker, reference in references.items():
         if broken := _below_sma20(market, ticker, today):
-            floor = reference * 9 // 10
-            step = rules.tick(floor, "stock")
-            # 限價放在跌停附近，等於照當時的買價賣；鎖跌停時掛著等
-            add(Intent(ticker, "sell", -(-floor // step) * step, f"收盤 {broken[0]:g} 元跌破 20 日均線 {broken[1]:.2f} 元"))
+            add(Intent(ticker, "sell", _floor(reference, "stock"), f"收盤 {broken[0]:g} 元跌破 20 日均線 {broken[1]:.2f} 元"))
     as_of, listed = _candidates(market, today)
     equity = account.cash + sum(p.shares * prices[ticker].price for ticker, p in account.positions.items())
     for row in [row for row in listed if row["ticker"] not in held][:MAX_CANDIDATES]:

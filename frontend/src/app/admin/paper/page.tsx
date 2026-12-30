@@ -30,9 +30,8 @@ function Verdict({ accounts, started }: { accounts: Map<PaperKind, PaperAccount>
     )
   }
   const label = ACCOUNTS.find((item) => item.kind === main.kind)!.label
-  const rivals = ([["rule", "投資策略"], ["benchmark", " 0050"]] as const).flatMap(([kind, name]) => {
-    const other = accounts.get(kind)?.return_pct
-    if (kind === main.kind || other == null) return []
+  const rivals = ([[main.kind === "rule" ? null : accounts.get("rule")?.return_pct, "投資策略"], [main.market_pct, "一直持有 0050 "]] as const).flatMap(([other, name]) => {
+    if (other == null) return []
     const gap = main.return_pct! - other
     return [Math.abs(gap) < 0.005 ? `和${name}一樣` : `${gap > 0 ? "領先" : "落後"}${name} ${Math.abs(gap).toFixed(2)} 個百分點`]
   })
@@ -50,12 +49,12 @@ function Verdict({ accounts, started }: { accounts: Map<PaperKind, PaperAccount>
   )
 }
 
-function AccountCard({ item, account, benchmark, initial }: {
-  item: (typeof ACCOUNTS)[number]; account?: PaperAccount; benchmark?: PaperAccount; initial: number
+function AccountCard({ item, account, initial }: {
+  item: (typeof ACCOUNTS)[number]; account?: PaperAccount; initial: number
 }) {
   const Icon = item.icon
   const settled = account?.return_pct != null
-  const gap = settled && benchmark?.return_pct != null && item.kind !== "benchmark" ? account.return_pct! - benchmark.return_pct : null
+  const gap = settled && account.market_pct != null ? account.return_pct! - account.market_pct : null
   return (
     <article className="surface group relative flex flex-col px-5 pb-4 pt-4 transition-[filter] hover:brightness-115">
       <div className="flex items-center gap-2.5">
@@ -68,7 +67,7 @@ function AccountCard({ item, account, benchmark, initial }: {
       <Balance account={account} initial={initial} />
       {settled && (
         <dl className="relative mt-5 space-y-2 border-t border-white/7 pt-4">
-          {item.kind !== "benchmark" && <Stat name="和 0050 差距" help="報酬率減掉 0050 的報酬率，單位是百分點。正數代表贏過大盤。"><span className={changeColor(gap)}>{gap == null ? "—" : signed(gap)}</span></Stat>}
+          <Stat name="和大盤差距" help="報酬率減掉同期間一直持有 0050 的報酬率，單位是百分點。正數代表贏過大盤。"><span className={changeColor(gap)}>{gap == null ? "—" : signed(gap)}</span></Stat>
           <Stat name="最大跌幅" help="從最高點算起，最多跌掉多少。越接近 0 越穩。">{percent(account.max_drawdown_pct)}</Stat>
         </dl>
       )}
@@ -100,7 +99,7 @@ export default async function PaperPage() {
             <Problems accounts={report.accounts} />
             <section aria-label="三個帳戶" className="grid gap-4 md:grid-cols-3">
               {ACCOUNTS.map((item) => (
-                <AccountCard key={item.kind} item={item} account={accounts.get(item.kind)} benchmark={accounts.get("benchmark")}
+                <AccountCard key={item.kind} item={item} account={accounts.get(item.kind)}
                   initial={accounts.get(item.kind)?.initial_cents ?? report.rules.initial_cents} />
               ))}
             </section>

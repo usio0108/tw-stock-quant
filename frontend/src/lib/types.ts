@@ -534,6 +534,8 @@ export interface PaperAccount {
   day_change_pct: number | null
   max_drawdown_pct: number | null
   cash_pct: number | null
+  market_pct: number | null // 同期間一直持有 0050 的報酬率
+  market_curve: { date: string; return_pct: number }[]
   cost_pct: number // 手續費與稅占起始資金
   trades: number
   curve: { date: string; return_pct: number }[] // 從第一次買進開始

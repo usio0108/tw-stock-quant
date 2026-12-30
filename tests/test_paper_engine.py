@@ -1,6 +1,7 @@
 """模擬交易盤中引擎：用假報價跑每一分鐘，不連外。"""
 import sys
 from contextlib import closing
+from datetime import date, timedelta
 
 import pytest
 
@@ -40,8 +41,19 @@ def market():
 @pytest.fixture
 def conn(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "paper.db")
+    monkeypatch.setattr(market_db, "DB_PATH", tmp_path / "market.db")
+    history(90)
     with closing(db.connect()) as connection:
         yield connection
+
+
+def history(last, usual=80, until=date(2026, 12, 29), days=60):
+    """0050 的還原收盤：前面都是 usual 元，最後一天是 last 元。"""
+    with closing(market_db.connect()) as data, data:
+        data.execute("DELETE FROM daily_prices_adjusted WHERE ticker='0050'")
+        data.executemany("INSERT INTO daily_prices_adjusted(ticker, trade_date, open_cents, high_cents, low_cents, close_cents, volume_shares)"
+                         " VALUES ('0050',?,1,1,1,?,1)",
+                         [((until - timedelta(days=i)).isoformat(), (last if i == 0 else usual) * 100) for i in range(days)])
 
 
 def run(engine, market, *clocks, day=30):
@@ -66,7 +78,7 @@ def state(conn, account, day=30):
     return db.load_account(conn, account, at("13:00", day))
 
 
-def test_benchmark_buys_0050_by_itself_and_then_only_holds(conn, market):
+def test_0050_account_buys_everything_above_the_60_day_average(conn, market):
     account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29), initial_cents=10_000_000)
     engine = Engine(conn, market.fetch)
     run(engine, market, "09:01", "09:05")
@@ -229,3 +241,48 @@ def test_price_sync_waits_for_the_close_only_when_accounts_exist(conn, monkeypat
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "none.db")
     adjusted_prices_sync._yield_to_market()
     assert waits == [1800]
+
+
+@pytest.mark.parametrize("last, held", [(79, False), (81, False), (82, True)])
+def test_0050_account_waits_until_the_close_is_2_percent_above(conn, market, last, held):
+    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29))
+    history(last)
+    run(Engine(conn, market.fetch), market, "09:05", "09:06")
+    assert ("0050" in state(conn, account).positions) == held
+    assert conn.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 1  # 不買也留紀錄
+
+
+@pytest.mark.parametrize("last, held", [(79, True), (78, False)])
+def test_0050_account_sells_everything_2_percent_below(conn, market, last, held):
+    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29))
+    engine = Engine(conn, market.fetch)
+    run(engine, market, "09:05", "09:06")
+    history(last, until=date(2026, 12, 30))
+    run(engine, market, "09:05", "09:06", day=31)
+    result = state(conn, account, 31)
+    assert ("0050" in result.positions) == held
+    if not held:
+        assert result.cash > 98_000_000  # 只少了手續費、稅與買賣價差
+
+
+@pytest.mark.parametrize("missing", [{"days": 59}, {"until": date(2026, 12, 1)}])
+def test_0050_account_does_nothing_without_recent_history(conn, market, missing):
+    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29))
+    history(90, **missing)
+    run(Engine(conn, market.fetch), market, "09:05", "09:06")
+    assert state(conn, account).positions == {}
+    assert "還沒更新" in conn.execute("SELECT summary FROM decisions").fetchone()[0]
+
+
+def test_an_account_opened_with_an_older_strategy_stops_and_warns(conn, market):
+    account = db.open_account(conn, "b", "benchmark", Strategy("hold-0050-v1", "買", "不賣"), at("20:00", 29))
+    errors = run(Engine(conn, market.fetch), market, "09:05", "09:06")
+    assert "重新開戶" in errors[0] and state(conn, account).positions == {}
+
+
+def test_report_compares_with_simply_holding_0050(conn):
+    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("08:00", 29))
+    with conn:
+        conn.execute("INSERT INTO daily_equity VALUES (?, '2026-12-29', 101000000, 0)", (account,))
+    [result] = report.build()["accounts"]
+    assert (result["return_pct"], result["market_pct"]) == (1.0, 12.5)

@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { BrainCircuit, ChartPie, ListChecks, TriangleAlert, type LucideIcon } from "lucide-react"
 import { Term } from "@/components/info-popover"
 import type { PaperAccount, PaperKind } from "@/lib/types"
+import { NEUTRAL } from "@/lib/chart-colors"
 import { changeColor, cn, formatDate } from "@/lib/utils"
 import type { PaperLine } from "./paper-chart"
 
@@ -11,19 +12,21 @@ export const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline
 export const ACCOUNTS: { kind: PaperKind; label: string; how: string; color: string; icon: LucideIcon }[] = [
   { kind: "agent", label: "AI 全面分析", how: "AI 參考系統裡所有資料，自己決定買賣", color: "#3987e5", icon: BrainCircuit },
   { kind: "rule", label: "投資策略", how: "只照我們設計的投資策略買賣", color: "#d55181", icon: ListChecks },
-  { kind: "benchmark", label: "只買 0050", how: "只能買 0050，用來和大盤比較", color: "#c98500", icon: ChartPie },
+  { kind: "benchmark", label: "只買 0050", how: "只能買賣 0050，照季線決定持有或空手", color: "#c98500", icon: ChartPie },
 ]
 
 export const signed = (value: number, digits = 2) => `${value > 0 ? "+" : ""}${value.toFixed(digits)}`
 export const percent = (value: number | null | undefined, digits = 2) => value == null ? "—" : `${signed(value, digits)}%`
 export const money = (value: number) => Math.round(value).toLocaleString("en-US")
 
-/** 有買進紀錄的帳戶才有曲線 */
+/** 有買進紀錄的帳戶才有曲線；再加一條同期間一直持有 0050 的灰線當大盤 */
 export function curves(accounts: Map<PaperKind, PaperAccount>, kinds: PaperKind[]): PaperLine[] {
-  return ACCOUNTS.flatMap(({ kind, label, color }) => {
+  const lines = ACCOUNTS.flatMap(({ kind, label, color }) => {
     const points = accounts.get(kind)?.curve
     return kinds.includes(kind) && points?.length ? [{ id: kind, label, color, points }] : []
   })
+  const market = kinds.map((kind) => accounts.get(kind)?.market_curve ?? []).reduce((a, b) => (b.length > a.length ? b : a), [])
+  return lines.length && market.length ? [...lines, { id: "market", label: "0050 一直持有", color: NEUTRAL, points: market }] : lines
 }
 
 /** 餘額為主，右邊是賺賠 %；紅賺綠賠，還沒賺賠是灰色 */

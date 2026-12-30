@@ -1,4 +1,4 @@
-"""全市場普通股的還原日 K → data/market.db 的 daily_prices_adjusted，供全市場掃描使用。
+"""全市場普通股與 0050 的還原日 K → data/market.db 的 daily_prices_adjusted，供全市場掃描使用。
 
 python -m backend.data.adjusted_prices_sync
 一檔通常一次請求，全市場約 50 分鐘。今天已更新過的會略過，中斷後重跑即可續做。
@@ -16,6 +16,7 @@ from backend.data.market_db import connect, log_fetch, now
 from backend.data.universe import stock_universe
 from backend.data_service.sources import adjusted
 from backend.paper import db as paper_db
+from backend.paper.rules import BENCHMARK
 
 SPAN = timedelta(days=363)  # 和 adjusted 第一次抓的長度相同，一檔一次請求
 REQUEST_INTERVAL = 1.5  # 秒；Fugle 歷史行情每分鐘 60 次，留三分之一給看盤頁
@@ -73,7 +74,7 @@ def main() -> int:
         print(json.dumps({"status": "error", "errors": ["未設定 FUGLE_API_KEY"]}, ensure_ascii=False))
         return 1
     started = now().isoformat()
-    summary = sync([stock["ticker"] for stock in stock_universe()])
+    summary = sync([BENCHMARK, *(stock["ticker"] for stock in stock_universe())])  # 0050 供模擬交易比較大盤
     with closing(connect()) as conn, conn:
         log_fetch(conn, "fugle_adjusted", "historical/candles", started, now().isoformat(), summary["status"],
                   summary["updated"], "；".join(summary["errors"]) or None)
