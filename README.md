@@ -82,11 +82,11 @@ codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MC
 
 ### 在網頁上聊天
 
-到「設定 → AI 聊天」選一種，每一頁右下角就會出現「問 AI」：
+預設關閉。網站在自己電腦上執行時，在 `.env` 設 `AI_CHAT=on` 並重新啟動，再到「設定 → AI 聊天」選一種，每一頁右下角就會出現「問 AI」：
 
 | 方式 | 需要什麼 | 費用 |
 |---|---|---|
-| 雲端模型 | 在設定頁選 Claude、OpenAI、Gemini、Grok、DeepSeek 或 OpenRouter，貼上那家的 API key | 按用量付費，和各家的訂閱分開 |
+| 雲端模型 | 在設定裡選 Claude、OpenAI、Gemini、Grok、DeepSeek 或 OpenRouter，貼上那家的 API key | 按用量付費，和各家的訂閱分開 |
 | 本機模型 | 先啟動 Ollama 或 LM Studio，選支援 tools 的模型，context 設 32768 以上 | 免費，資料不離開電腦 |
 | 本機 CLI | 電腦要有 Node.js 22 與已登入的 Claude Code 或 Codex，`.env` 填好 `MCP_TOKEN`，並保持 `node scripts/agent-bridge.mjs` 開著 | 算在 CLI 登入的帳號 |
 

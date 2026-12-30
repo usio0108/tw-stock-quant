@@ -55,7 +55,7 @@ export async function POST(request: Request) {
   const { ai, provider } = await getSettings()
   const config = await getAiConfig(provider)
   const body = parseChatRequest(await request.json().catch(() => null))
-  if (ai !== "api" || !config.model || !(config.key || isLocal(provider))) return Response.json({ error: "AI 還沒設定好，請到設定頁" }, { status: 401 })
+  if (ai !== "api" || !config.model || !(config.key || isLocal(provider))) return Response.json({ error: "AI 還沒設定好，請到設定" }, { status: 401 })
   if (!body) return Response.json({ error: "問題格式不正確" }, { status: 400 })
 
   const encoder = new TextEncoder()

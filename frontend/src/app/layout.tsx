@@ -1,9 +1,10 @@
 import type { Metadata } from "next"
 import { Inter } from "next/font/google"
 import { ChatPanel } from "@/components/chat-panel"
+import { SettingsDialog } from "@/components/settings-dialog"
 import { Sidebar } from "@/components/sidebar"
-import { getAiStatus } from "@/lib/ai-config"
-import { getSettings } from "@/lib/server-settings"
+import { getAiStatuses } from "@/lib/ai-config"
+import { aiEnabled, getHomeCards, getSettings } from "@/lib/server-settings"
 import "./globals.css"
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" })
@@ -14,13 +15,15 @@ export const metadata: Metadata = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { text, ai, provider } = await getSettings()
+  const [settings, cards, aiStatuses] = [await getSettings(), await getHomeCards(), await getAiStatuses()]
+  const { text, ai, provider } = settings
   return (
     <html lang="zh-TW" className={`dark ${inter.variable} ${text === "large" ? "text-large" : ""}`}>
       <body className="flex h-screen bg-background text-foreground antialiased">
         <Sidebar />
         <main className="flex-1 overflow-auto pb-14 md:pb-0">{children}</main>
-        {ai !== "off" && <ChatPanel via={ai} ready={ai === "cli" || (await getAiStatus(provider)).ready} />}
+        {ai !== "off" && <ChatPanel via={ai} ready={ai === "cli" || aiStatuses[provider].ready} />}
+        <SettingsDialog initial={settings} initialCards={cards} ai={aiStatuses} aiEnabled={aiEnabled()} />
       </body>
     </html>
   )

@@ -13,10 +13,13 @@ export async function getAiConfig(provider: ProviderId): Promise<AiConfig> {
   return { provider, key: store.get(`ai-key-${provider}`)?.value ?? null, model: store.get(`ai-model-${provider}`)?.value ?? null }
 }
 
-/** 給畫面用，不含完整的 key */
-export async function getAiStatus(provider: ProviderId) {
-  const { key, model } = await getAiConfig(provider)
-  return { keyHint: key?.slice(-4) ?? null, model, ready: Boolean(model && (key || isLocal(provider))) }
+/** 每家的狀態，給畫面用，不含完整的 key */
+export async function getAiStatuses() {
+  const entries = await Promise.all((Object.keys(PROVIDERS) as ProviderId[]).map(async (provider) => {
+    const { key, model } = await getAiConfig(provider)
+    return [provider, { keyHint: key?.slice(-4) ?? null, ready: Boolean(model && (key || isLocal(provider))) }] as const
+  }))
+  return Object.fromEntries(entries) as Record<ProviderId, { keyHint: string | null; ready: boolean }>
 }
 
 export async function saveAiConfig({ provider, key, model }: AiConfig) {

@@ -46,6 +46,7 @@ services:
       DATA_SERVICE_URL: http://data-service:8001
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       MCP_TOKEN: ${MCP_TOKEN:-}
+      AI_CHAT: ${AI_CHAT:-}
       LOCAL_AI_HOST: host.docker.internal # 網頁聊天用這台電腦上的 Ollama／LM Studio
     extra_hosts:
       - "host.docker.internal:host-gateway" # Linux 需要這行才找得到宿主機
