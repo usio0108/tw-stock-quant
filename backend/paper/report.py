@@ -50,12 +50,20 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
     first_buy = conn.execute("SELECT MIN(substr(occurred_at, 1, 10)) FROM ledger WHERE account_id=? AND kind='buy'",
                              (account_id,)).fetchone()[0]
     last = days[-1] if days else None
+    state = db.load_account(conn, account_id, now)
+    priced = {ticker: state.frozen.get(ticker) or close_price(market, ticker, now.date().isoformat()) for ticker in state.positions}
+    cost = sum(held.cost for held in state.positions.values())
+    # 少一檔收盤價就算不出來，回 None 而不是當成 0
+    value = None if None in priced.values() else sum(held.shares * (priced[ticker] or 0) for ticker, held in state.positions.items())
     hold = _market_curve(market, [day["trade_date"] for day in days])
     previous = days[-2]["equity"] if len(days) > 1 else initial
     return {
         "id": account_id, "name": row["name"], "kind": row["kind"], "strategy_version": row["strategy_version"],
         "buy_logic": row["buy_logic"], "sell_logic": row["sell_logic"], "max_weight": row["max_weight"], "stop_loss": row["stop_loss"],
         "started_at": row["started_at"], "initial_cents": initial, "as_of": last and last["trade_date"], "days": len(days),
+        "cash_cents": state.cash, "holdings_cents": value,
+        "unrealized_cents": None if value is None else value - cost,
+        "unrealized_pct": None if value is None else _pct(value / cost - 1) if cost > 0 else 0.0,
         "equity_cents": last and last["equity"],
         "return_pct": last and _pct(last["equity"] / initial - 1),
         "day_change_pct": last and _pct(last["equity"] / previous - 1),
@@ -66,17 +74,15 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
         "cost_pct": _pct(totals[0] / initial), "trades": totals[1],
         "curve": [{"date": day["trade_date"], "return_pct": _pct(day["equity"] / initial - 1)} for day in days
                   if first_buy and day["trade_date"] >= first_buy],  # 從第一次買進開始畫
-        "holdings": _holdings(conn, market, account_id, now, row["stop_loss"]), "events": _events(conn, account_id),
+        "holdings": _holdings(state, priced, row["stop_loss"]), "events": _events(conn, account_id),
         "frozen": [{"ticker": f["ticker"], "name": _name(f["ticker"]), "since": f["frozen_on"], "reason": f["reason"]} for f in conn.execute(
             "SELECT * FROM frozen WHERE account_id=? AND resolved_at IS NULL ORDER BY frozen_on", (account_id,))],
     }
 
 
-def _holdings(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, now, stop_loss: float | None) -> list[dict]:
+def _holdings(state: rules.Account, prices: dict[str, int | None], stop_loss: float | None) -> list[dict]:
     """持股用最近一次官方收盤價；不是盤中價。"""
-    state = db.load_account(conn, account_id, now)
-    priced = [(ticker, held, state.frozen.get(ticker) or close_price(market, ticker, now.date().isoformat()))
-              for ticker, held in state.positions.items()]
+    priced = [(ticker, held, prices[ticker]) for ticker, held in state.positions.items()]
     equity = state.cash + sum(held.shares * (price or 0) for _, held, price in priced)
     result = []
     for ticker, held, price in priced:

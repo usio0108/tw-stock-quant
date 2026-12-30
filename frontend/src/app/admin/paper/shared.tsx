@@ -29,20 +29,37 @@ export function curves(accounts: Map<PaperKind, PaperAccount>, kinds: PaperKind[
   return lines.length && market.length ? [...lines, { id: "market", label: "0050 一直持有", color: NEUTRAL, points: market }] : lines
 }
 
-/** 餘額為主，右邊是賺賠 %；紅賺綠賠，還沒賺賠是灰色 */
+/** 左邊是戶頭裡的現金，右邊是持股的未實現損益；紅賺綠賠，沒有持股是灰色 */
 export function Balance({ account, initial }: { account?: PaperAccount; initial: number }) {
-  const result = account?.return_pct ?? 0 // 還沒開戶或還沒結算就是沒賺沒賠，另有標籤說明
-  const profit = ((account?.equity_cents ?? initial) - initial) / 100
+  const pct = account ? account.unrealized_pct : 0
+  const profit = (account?.unrealized_cents ?? 0) / 100
   return (
     <div className="mt-5 flex items-end justify-between gap-x-3">
-      <p className="whitespace-nowrap text-[1.8125rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white">
-        {money((account?.equity_cents ?? initial) / 100)}<span className="ml-1.5 text-sm font-normal tracking-normal text-zinc-400">元</span>
-      </p>
-      <p className={cn("whitespace-nowrap text-right tabular-nums", changeColor(result))}>
-        <span className="block text-xl font-semibold leading-none">{percent(result)}</span>
-        {profit !== 0 && <span className="mt-1.5 block text-[0.8125rem] leading-none">{profit > 0 ? "+" : "−"}{money(Math.abs(profit))} 元</span>}
-      </p>
+      <div className="whitespace-nowrap tabular-nums">
+        <p className="text-[0.8125rem] text-zinc-400">戶頭現金</p>
+        <p className="mt-2 text-[1.8125rem] font-semibold leading-none tracking-[-0.03em] text-white">
+          {money((account?.cash_cents ?? initial) / 100)}<span className="ml-1.5 text-sm font-normal tracking-normal text-zinc-400">元</span>
+        </p>
+      </div>
+      <div className={cn("whitespace-nowrap text-right tabular-nums", changeColor(pct))}>
+        <p className="text-[0.8125rem] text-zinc-400">未實現損益</p>
+        <p className="mt-2 text-xl font-semibold leading-none">{percent(pct)}</p>
+        {profit !== 0 && <p className="mt-1.5 text-[0.8125rem] leading-none">{profit > 0 ? "+" : "−"}{money(Math.abs(profit))} 元</p>}
+      </div>
     </div>
+  )
+}
+
+/** 現金加持股；用來比較帳戶之間誰賺得多 */
+export function Totals({ account }: { account: PaperAccount }) {
+  return (
+    <>
+      <Stat name="持股市值" help="手上股票用最近一次收盤價計算的價值。">{account.holdings_cents == null ? "—" : `${money(account.holdings_cents / 100)} 元`}</Stat>
+      <Stat name="總報酬率" help="現金加持股，和起始資金相比。已實現和未實現的賺賠、費用都算在內，每天收盤後更新。"><span className={changeColor(account.return_pct)}>{percent(account.return_pct)}</span></Stat>
+      <Stat name="和大盤差距" help="總報酬率減掉同期間一直持有 0050 的報酬率，單位是百分點。正數代表贏過大盤。">
+        {account.return_pct == null || account.market_pct == null ? "—" : <span className={changeColor(account.return_pct - account.market_pct)}>{signed(account.return_pct - account.market_pct)}</span>}
+      </Stat>
+    </>
   )
 }
 

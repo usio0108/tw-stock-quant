@@ -529,7 +529,11 @@ export interface PaperAccount {
   initial_cents: number
   as_of: string | null // null＝還沒結算過，以下數字也是 null
   days: number // 已結算的交易日數
-  equity_cents: number | null
+  cash_cents: number // 戶頭裡的現金，已含已實現的賺賠
+  holdings_cents: number | null // 持股市值（最近收盤價）；null＝有持股沒有收盤價
+  unrealized_cents: number | null // 未實現損益：持股市值減成本
+  unrealized_pct: number | null
+  equity_cents: number | null // 結算日的總資產（現金＋持股）
   return_pct: number | null
   day_change_pct: number | null
   max_drawdown_pct: number | null
