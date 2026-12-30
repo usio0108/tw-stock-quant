@@ -39,23 +39,23 @@ function dataDate(value: string) {
   return value.length === 7 ? `${Number(value.slice(5))} 月` : formatDate(value).slice(5)
 }
 
-/** 一天一條：綠＝全部成功、黃＝有幾頁失敗、紅＝整天沒抓到、灰＝沒有跑 */
+/** 一天一個圓點：綠＝全部成功、黃＝有幾頁失敗、紅＝整天沒抓到、灰＝沒有跑 */
 function dayTone({ pages, failed }: AdminTask["days"][number]) {
   return pages === 0 ? "bg-zinc-700/50" : failed === 0 ? "bg-emerald-500" : failed < pages ? "bg-amber-400" : "bg-red-500"
 }
 
-function DayBars({ task }: { task: AdminTask }) {
+function DayDots({ task }: { task: AdminTask }) {
   const bad = task.days.filter((day) => day.failed > 0)
   const ran = task.days.filter((day) => day.pages > 0).length
   const summary = ran === 0 ? "還沒有紀錄" : bad.length ? `${bad.length} 天有失敗` : "沒有失敗"
   return (
-    <InfoPopover label={`${task.label}最近 30 天：${summary}`} className="group/bars relative z-10 mt-4 block w-full cursor-help"
+    <InfoPopover label={`${task.label}最近 30 天：${summary}`} className="relative z-10 mt-3 block w-full cursor-help"
       trigger={(
         <>
-          <span aria-hidden="true" className="flex h-8 items-stretch gap-[2px]">
-            {task.days.map((day) => <span key={day.date} className={cn("flex-1 rounded-[2px] group-hover/bars:brightness-110", dayTone(day))} />)}
+          <span aria-hidden="true" className="flex h-3 items-center justify-between">
+            {task.days.map((day) => <span key={day.date} className={cn("size-1.5 rounded-full", dayTone(day))} />)}
           </span>
-          <span aria-hidden="true" className="mt-2 flex items-center gap-3 text-xs text-zinc-400">
+          <span aria-hidden="true" className="mt-1.5 flex items-center gap-3 text-xs text-zinc-400">
             30 天前<span className="h-px flex-1 bg-white/8" /><span className="text-zinc-300">{summary}</span><span className="h-px flex-1 bg-white/8" />今天
           </span>
         </>
@@ -85,7 +85,7 @@ function TaskCard({ task, now, href, selected }: { task: AdminTask; now: number;
         {task.finished_at ? `${ago(task.finished_at, now)}更新` : "等下一次同步"}
         {task.failing > 0 && `・${task.failing} 頁沒抓到`}
       </p>
-      {task.days.length > 0 && <DayBars task={task} />}
+      {task.days.length > 0 && <DayDots task={task} />}
     </article>
   )
 }
