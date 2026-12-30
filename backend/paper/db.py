@@ -20,6 +20,7 @@ from backend.paper.rules import (
     Quote,
     Rejected,
     Security,
+    Strategy,
 )
 
 DB_PATH = Path(__file__).resolve().parents[2] / "data" / "paper.db"
@@ -32,6 +33,10 @@ CREATE TABLE IF NOT EXISTS accounts(
     name             TEXT NOT NULL UNIQUE,
     kind             TEXT NOT NULL CHECK(kind IN ('intraday','preopen','rule','benchmark')),
     strategy_version TEXT NOT NULL,  -- 模型、提示詞或規則的版本；改了就開新帳戶
+    buy_logic        TEXT NOT NULL,  -- 給人看的買進邏輯
+    sell_logic       TEXT NOT NULL,
+    max_weight       REAL,           -- 單股上限；NULL＝不設上限
+    stop_loss        REAL,           -- 停損幅度；NULL＝由策略自己決定
     fee_ppm          INTEGER NOT NULL,
     min_fee_cents    INTEGER NOT NULL,
     started_at       TEXT NOT NULL,
@@ -117,14 +122,15 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
-def open_account(conn: sqlite3.Connection, name: str, kind: str, strategy_version: str, now: datetime,
+def open_account(conn: sqlite3.Connection, name: str, kind: str, strategy: Strategy, now: datetime,
                  initial_cents: int = INITIAL_CENTS, fees: Fees = DEFAULT_FEES) -> int:
     if initial_cents <= 0:
         raise ValueError("起始資金必須大於 0")
     with conn:
         account_id = conn.execute(
-            "INSERT INTO accounts(name, kind, strategy_version, fee_ppm, min_fee_cents, started_at) VALUES (?,?,?,?,?,?)",
-            (name, kind, strategy_version, fees.ppm, fees.minimum, now.isoformat())).lastrowid
+            "INSERT INTO accounts(name, kind, strategy_version, buy_logic, sell_logic, max_weight, stop_loss, fee_ppm, min_fee_cents,"
+            " started_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (name, kind, strategy.version, strategy.buy_logic, strategy.sell_logic, strategy.max_weight, strategy.stop_loss, fees.ppm, fees.minimum, now.isoformat())).lastrowid
         assert account_id is not None
         conn.execute("INSERT INTO ledger(account_id, kind, entry_key, cash_delta, occurred_at) VALUES (?,'initial','initial',?,?)",
                      (account_id, initial_cents, now.isoformat()))
@@ -149,7 +155,7 @@ def load_account(conn: sqlite3.Connection, account_id: int, now: datetime) -> Ac
     row = conn.execute("SELECT * FROM accounts WHERE id=?", (account_id,)).fetchone()
     if row is None:
         raise ValueError(f"沒有這個帳戶：{account_id}")
-    account = Account(row["kind"], Fees(row["fee_ppm"], row["min_fee_cents"]), cash=0)
+    account = Account(row["kind"], Fees(row["fee_ppm"], row["min_fee_cents"]), cash=0, max_weight=row["max_weight"])
     today = now.date().isoformat()
     for entry in conn.execute("SELECT * FROM ledger WHERE account_id=? AND substr(occurred_at, 1, 10) <= ? ORDER BY id", (account_id, today)):
         account.cash += entry["cash_delta"]
@@ -168,10 +174,6 @@ def load_account(conn: sqlite3.Connection, account_id: int, now: datetime) -> Ac
             del account.positions[entry["ticker"]]
     account.pending = [_order(r) for r in conn.execute(
         _ORDERS + "WHERE o.account_id=? AND o.status='pending' GROUP BY o.id ORDER BY o.id", (account_id,))]
-    account.intraday_buys = {r["ticker"] for r in conn.execute(
-        "SELECT DISTINCT o.ticker FROM orders o JOIN decisions d ON d.id = o.decision_id"
-        " WHERE o.account_id=? AND o.side='buy' AND d.phase='intraday' AND substr(o.submitted_at, 1, 10)=?"
-        " AND (o.status='pending' OR EXISTS (SELECT 1 FROM ledger l WHERE l.order_id = o.id))", (account_id, today))}
     account.frozen = {r["ticker"]: r["price_cents"] for r in conn.execute(
         "SELECT ticker, price_cents FROM frozen WHERE account_id=? AND resolved_at IS NULL AND frozen_on <= ?", (account_id, today))}
     return account
@@ -201,8 +203,6 @@ def submit_decision(conn: sqlite3.Connection, account_id: int, request_key: str,
             for intent in intents:
                 planned = rules.plan(intent, account, market, now)
                 account.pending += planned  # 同一次決策的後面幾筆要看得到前面已保留的錢
-                if intent.side == "buy" and phase == "intraday":
-                    account.intraday_buys.add(intent.ticker)
                 orders += [(order, intent.reason) for order in planned]
         except Rejected as error:
             orders, rejected = [], str(error)

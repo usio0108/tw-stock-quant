@@ -6,9 +6,10 @@ import pytest
 from backend.data import market_db
 from backend.data_service import main
 from backend.paper import close, db
-from backend.paper.rules import Intent
+from backend.paper.rules import Intent, Strategy
 from tests.test_paper_rules import at, buy, quote, stock
 
+PLAN = Strategy("v1", "站上季線", "跌破季線", max_weight=0.2, stop_loss=0.07)
 MARKET = {"2330": stock(10000)}
 
 
@@ -36,7 +37,7 @@ def adjusted(market, day, cents):
 
 def bought(conn, day=28):
     """10,000 元起始，用每股 100 元買 19 股，手續費 2 元。"""
-    account = db.open_account(conn, "a", "intraday", "v1", at("08:00", day), initial_cents=1_000_000)
+    account = db.open_account(conn, "a", "intraday", PLAN, at("08:00", day), initial_cents=1_000_000)
     [order] = db.submit_decision(conn, account, "k", "計畫", [buy(0.2)], MARKET, at("08:30", day))["order_ids"]
     db.fill_order(conn, order, quote("09:01", day=day))
     return account
@@ -159,7 +160,21 @@ def test_admin_report_figures(env):
     settle(env)
     [account] = main.get_admin_paper()["accounts"]
     assert (account["return_pct"], account["day_change_pct"], account["max_drawdown_pct"]) == (1.88, -1.83, -1.83)
+    assert (account["buy_logic"], account["max_weight"], account["stop_loss"]) == ("站上季線", 0.2, 0.07)
     [held] = account["holdings"]
     assert (held["name"], held["shares"], held["price"], held["sellable"]) == ("台積電", 19, 110, 19)
     assert held["return_pct"] == 9.88 and held["stop_distance_pct"] == 15.37
     assert [event["kind"] for event in account["events"]] == ["buy", "decision"]
+
+
+def test_curve_starts_at_the_first_purchase_and_stop_is_optional(env):
+    conn, market = env
+    account = db.open_account(conn, "a", "intraday", Strategy("v1", "買", "賣"), at("08:00", 28))
+    for day in (28, 29, 30):
+        prices(market, day, 10000)
+    [order] = db.submit_decision(conn, account, "k", "計畫", [buy(0.2)], MARKET, at("08:30", 29))["order_ids"]
+    db.fill_order(conn, order, quote("09:01", day=29))
+    settle(env)
+    [result] = main.get_admin_paper()["accounts"]
+    assert [point["date"] for point in result["curve"]] == ["2026-12-29", "2026-12-30"]
+    assert result["holdings"][0]["stop_distance_pct"] is None and result["max_weight"] is None

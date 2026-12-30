@@ -12,9 +12,7 @@ Board = Literal["lot", "odd"]  # 整股／零股，各有自己的報價
 LOT = 1000
 OPEN, LAST_MATCH = time(9, 0), time(13, 25)  # 13:25 起是收盤集合競價，不模擬
 TAX_PPM = {"stock": 3000, "etf": 1000}
-MAX_WEIGHT = 0.20
-STOP_LOSS = 0.07  # 跌破平均成本多少就停損
-MAX_INTRADAY_BUYS = 2
+MAX_ODD_TICKERS = 1  # 整張不限檔數，零股最多一檔
 _TICKS = {"stock": ((1000, 1), (5000, 5), (10000, 10), (50000, 50), (100000, 100), (None, 500)),
           "etf": ((5000, 1), (None, 5))}
 
@@ -31,6 +29,23 @@ class Fees:
     def commission(self, amount: int) -> int:
         """捨去到元，不足最低額收最低額。"""
         return max(self.minimum, _whole_dollars(amount * self.ppm)) if amount else 0
+
+
+@dataclass(frozen=True)
+class Strategy:
+    """每個帳戶自己的交易策略；開戶後不改，要改就開新帳戶。"""
+    version: str  # 模型、提示詞或規則的版本
+    buy_logic: str
+    sell_logic: str
+    max_weight: float | None = None  # 單股占總資產上限；None＝不設上限
+    stop_loss: float | None = None  # 跌破平均成本多少由引擎賣出；None＝由策略自己決定何時賣
+
+    def __post_init__(self) -> None:
+        if not (self.version.strip() and self.buy_logic.strip() and self.sell_logic.strip()):
+            raise ValueError("策略要寫版本、買進邏輯與賣出邏輯")
+        for value in (self.max_weight, self.stop_loss):
+            if value is not None and not 0 < value <= 1:
+                raise ValueError("單股上限與停損要在 0 到 1 之間")
 
 
 @dataclass(frozen=True)
@@ -110,12 +125,17 @@ class Account:
     cash: int
     positions: dict[str, Position] = field(default_factory=dict)
     pending: list[Order] = field(default_factory=list)
-    intraday_buys: set[str] = field(default_factory=set)  # 今天盤中買過或正在買的股票
     frozen: dict[str, int] = field(default_factory=dict)  # 股本變動待確認的持股 → 凍結時的估價
+    max_weight: float | None = None
 
     def reserved(self, ticker: str | None = None) -> int:
         return sum(reserve(order, self.fees) for order in self.pending
                    if order.side == "buy" and ticker in (None, order.ticker))
+
+    def odd_tickers(self) -> set[str]:
+        """持有零股或正在買零股的股票。"""
+        return ({ticker for ticker, held in self.positions.items() if held.shares % LOT}
+                | {order.ticker for order in self.pending if order.side == "buy" and order.board == "odd"})
 
     def sellable(self, ticker: str) -> int:
         """當天買進的不能當天賣；已經掛賣的不能重複賣。"""
@@ -136,12 +156,12 @@ def phase(now: datetime) -> Literal["preopen", "intraday"]:
     raise Rejected("今天的交易時間已結束")
 
 
-def buy_shares(budget: int, limit: int, fees: Fees) -> int:
-    """買得起一張就只買整張，否則買零股；含手續費不超過預算。"""
+def buy_shares(budget: int, limit: int, fees: Fees, fill_up: bool = False) -> int:
+    """買得起一張就只買整張，否則買零股；含手續費不超過預算。fill_up 連剩下的錢也買零股（基準帳戶要買滿）。"""
     shares = budget // limit
     while shares and shares * limit + fees.commission(shares * limit) > budget:
         shares -= 1
-    return shares // LOT * LOT if shares >= LOT else shares
+    return shares if fill_up or shares < LOT else shares // LOT * LOT
 
 
 def split(shares: int) -> list[tuple[Board, int]]:
@@ -178,37 +198,39 @@ def plan(intent: Intent, account: Account, market: dict[str, Security], now: dat
         raise Rejected("每筆委託都要寫理由")
     check_limit(intent.limit, security)
     if intent.side == "buy":
-        parts = split(_plan_buy(intent, account, market, now))
+        parts = split(_plan_buy(intent, account, market))
     else:
         parts = split(_plan_sell(intent, account))
     return [Order(intent.ticker, intent.side, board, shares, intent.limit, TAX_PPM[security.kind], now)
             for board, shares in parts]
 
 
-def _plan_buy(intent: Intent, account: Account, market: dict[str, Security], now: datetime) -> int:
+def _plan_buy(intent: Intent, account: Account, market: dict[str, Security]) -> int:
     ticker, benchmark = intent.ticker, account.kind == "benchmark"
     if intent.weight is None or not 0 < intent.weight <= 1:
         raise Rejected("買進要給 0 到 1 之間的資金比例")
     if market[ticker].kind != "stock" and not benchmark:
         raise Rejected("只能買普通股")
-    if phase(now) == "intraday" and not benchmark and len(account.intraday_buys | {ticker}) > MAX_INTRADAY_BUYS:
-        raise Rejected(f"每天盤中最多新買 {MAX_INTRADAY_BUYS} 檔")
     missing = [held for held in account.positions if held not in market]
     if missing:
         raise Rejected(f"缺少持股現價，算不出總資產：{'、'.join(missing)}")
     equity = account.cash + sum(p.shares * market[held].price for held, p in account.positions.items())
     budget = int(equity * intent.weight)
-    if not benchmark:
+    if account.max_weight is not None:
         used = account.positions.get(ticker, Position()).shares * market[ticker].price + account.reserved(ticker)
-        room = int(equity * MAX_WEIGHT) - used
+        room = int(equity * account.max_weight) - used
         if budget > room:
-            raise Rejected(f"{ticker} 超過單股上限 {MAX_WEIGHT:.0%}，最多還能買 {max(room, 0) / 100:g} 元")
+            raise Rejected(f"{ticker} 超過單股上限 {account.max_weight:.0%}，最多還能買 {max(room, 0) / 100:g} 元")
     available = account.cash - account.reserved()
     if budget > available:
         raise Rejected(f"現金不足，可用 {available / 100:g} 元")
-    shares = buy_shares(budget, intent.limit, account.fees)
+    shares = buy_shares(budget, intent.limit, account.fees, fill_up=benchmark)
     if not shares:
         raise Rejected(f"預算 {budget / 100:g} 元連 1 股都買不起")
+    if shares < LOT and not benchmark:
+        others = account.odd_tickers() - {ticker}
+        if len(others) >= MAX_ODD_TICKERS:
+            raise Rejected(f"零股最多 {MAX_ODD_TICKERS} 檔，目前已有 {'、'.join(sorted(others))}；要買 {ticker} 請提高比例買整張")
     return shares
 
 

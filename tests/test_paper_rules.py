@@ -14,6 +14,7 @@ from backend.paper.rules import (
     Quote,
     Rejected,
     Security,
+    Strategy,
 )
 
 TW = timezone(timedelta(hours=8))
@@ -117,7 +118,7 @@ def test_partial_fills_pay_the_same_total_as_one_fill():
 
 
 def test_single_stock_cap_counts_holdings_and_pending_orders():
-    account = Account("intraday", FEES, 900_000, {"2330": Position(10, 100_000)})
+    account = Account("intraday", FEES, 900_000, {"2330": Position(10, 100_000)}, max_weight=0.2)
     assert plan(buy(0.10), account, {"2330": 10000})[0].shares == 9
     with pytest.raises(Rejected, match="單股上限"):
         plan(buy(0.11), account, {"2330": 10000})
@@ -139,12 +140,27 @@ def test_todays_purchase_and_shares_already_on_sale_cannot_be_sold():
         plan(Intent("2330", "sell", 10000, "理由", shares=16), account, {"2330": 10000})
 
 
-def test_only_two_new_stocks_can_be_bought_intraday():
-    account = Account("intraday", FEES, 1_000_000, intraday_buys={"2317", "2454"})
-    with pytest.raises(Rejected, match="最多新買 2 檔"):
-        plan(buy(0.1), account, {"2330": 10000}, "10:30")
-    assert plan(buy(0.1, ticker="2317"), account, {"2317": 10000}, "10:30")
-    assert plan(buy(0.1), account, {"2330": 10000}, "08:30")
+def test_only_one_stock_may_be_held_as_an_odd_lot():
+    account = Account("intraday", FEES, 100_000_000, {"2317": Position(10, 100_000), "2454": Position(2000, 20_000_000)})
+    prices = {"2330": 10000, "2317": 10000, "2454": 10000}
+    with pytest.raises(Rejected, match="零股最多 1 檔，目前已有 2317"):
+        plan(buy(0.01), account, prices)
+    assert plan(buy(0.2), account, prices)[0].shares == 2000  # 整張不限檔數
+    assert plan(buy(0.01, ticker="2317"), account, prices)[0].board == "odd"  # 同一檔可以再買
+    account.positions.pop("2317")
+    account.pending = [Order("2881", "buy", "odd", 5, 10000, 3000, at("08:30"))]
+    with pytest.raises(Rejected, match="2881"):
+        plan(buy(0.01), account, prices)
+
+
+def test_without_a_cap_one_stock_can_take_all_the_cash():
+    assert plan(buy(1), Account("intraday", FEES, 1_000_000), {"2330": 10000})[0].shares == 99
+
+
+@pytest.mark.parametrize("bad", [{"max_weight": 0}, {"stop_loss": 1.5}, {"buy_logic": " "}])
+def test_a_strategy_needs_its_logic_and_sane_limits(bad):
+    with pytest.raises(ValueError):
+        Strategy(**{"version": "v1", "buy_logic": "買", "sell_logic": "賣", **bad})
 
 
 def test_etf_is_for_the_benchmark_account_only():
@@ -153,6 +169,8 @@ def test_etf_is_for_the_benchmark_account_only():
         rules.plan(buy(0.1, 9150, "0050"), Account("intraday", FEES, 1_000_000), market, at("08:30"))
     orders = rules.plan(buy(1, 9150, "0050"), Account("benchmark", FEES, 1_000_000), market, at("08:30"))
     assert [(o.shares, o.tax_ppm) for o in orders] == [(109, 1000)]
+    orders = rules.plan(buy(1, 9150, "0050"), Account("benchmark", FEES, 10_000_000), market, at("08:30"))
+    assert [(o.board, o.shares) for o in orders] == [("lot", 1000), ("odd", 91)]  # 基準要買滿，不留閒錢
 
 
 def test_missing_price_of_a_holding_blocks_buying():

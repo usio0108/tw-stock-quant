@@ -506,7 +506,7 @@ export interface PaperHolding {
   price: number | null // 最近一次官方收盤價，不是盤中價
   return_pct: number | null
   weight_pct: number | null
-  stop_distance_pct: number | null // 再跌多少 % 碰到停損；負數＝已跌破
+  stop_distance_pct: number | null // 再跌多少 % 碰到停損；負數＝已跌破；策略沒有固定停損時為 null
   sellable: number // 當天買進的不能當天賣
   frozen: boolean
 }
@@ -521,6 +521,10 @@ export interface PaperAccount {
   name: string
   kind: PaperKind
   strategy_version: string
+  buy_logic: string
+  sell_logic: string
+  max_weight: number | null // null＝不設上限
+  stop_loss: number | null // null＝由策略自己決定
   started_at: string
   initial_cents: number
   as_of: string | null // null＝還沒結算過，以下數字也是 null
@@ -532,7 +536,7 @@ export interface PaperAccount {
   cash_pct: number | null
   cost_pct: number // 手續費與稅占起始資金
   trades: number
-  curve: { date: string; return_pct: number }[]
+  curve: { date: string; return_pct: number }[] // 從第一次買進開始
   holdings: PaperHolding[]
   events: PaperEvent[] // 新到舊
   frozen: { ticker: string; name: string; since: string; reason: string }[]
@@ -540,7 +544,7 @@ export interface PaperAccount {
 
 export interface PaperReport {
   rules: {
-    initial_cents: number; max_weight: number; stop_loss: number; max_intraday_buys: number
+    initial_cents: number; max_odd_tickers: number
     commission_ppm: number; min_fee_cents: number; tax_ppm: number
   }
   accounts: PaperAccount[]

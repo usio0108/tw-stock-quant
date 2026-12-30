@@ -25,7 +25,8 @@ def _dividends(ticker: str) -> list[dict]:
     result: dict = fetch_dividends(ticker)
     if result["partial"]:  # 少一個來源就可能漏掉股利，等下次再結算
         raise RuntimeError(f"{ticker} 股利資料不完整")
-    return result["records"]
+    records: list[dict] = result["records"]
+    return records
 
 
 def close_price(market: sqlite3.Connection, ticker: str, day: str) -> int | None:

@@ -9,8 +9,7 @@ from backend.paper.close import close_price
 
 EVENT_LIMIT = 40
 RULES = {
-    "initial_cents": db.INITIAL_CENTS, "max_weight": rules.MAX_WEIGHT, "stop_loss": rules.STOP_LOSS,
-    "max_intraday_buys": rules.MAX_INTRADAY_BUYS, "commission_ppm": db.DEFAULT_FEES.ppm,
+    "initial_cents": db.INITIAL_CENTS, "max_odd_tickers": rules.MAX_ODD_TICKERS, "commission_ppm": db.DEFAULT_FEES.ppm,
     "min_fee_cents": db.DEFAULT_FEES.minimum, "tax_ppm": rules.TAX_PPM["stock"],
 }
 
@@ -35,10 +34,13 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
         drawdown = min(drawdown, day["equity"] / peak - 1)
     totals = conn.execute("SELECT COALESCE(SUM(fee_cents + tax_cents), 0), COUNT(DISTINCT order_id) FROM ledger"
                           " WHERE account_id=?", (account_id,)).fetchone()
+    first_buy = conn.execute("SELECT MIN(substr(occurred_at, 1, 10)) FROM ledger WHERE account_id=? AND kind='buy'",
+                             (account_id,)).fetchone()[0]
     last = days[-1] if days else None
     previous = days[-2]["equity"] if len(days) > 1 else initial
     return {
         "id": account_id, "name": row["name"], "kind": row["kind"], "strategy_version": row["strategy_version"],
+        "buy_logic": row["buy_logic"], "sell_logic": row["sell_logic"], "max_weight": row["max_weight"], "stop_loss": row["stop_loss"],
         "started_at": row["started_at"], "initial_cents": initial, "as_of": last and last["trade_date"], "days": len(days),
         "equity_cents": last and last["equity"],
         "return_pct": last and _pct(last["equity"] / initial - 1),
@@ -46,14 +48,15 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
         "max_drawdown_pct": last and _pct(drawdown),
         "cash_pct": last and _pct(last["cash_cents"] / last["equity"]),
         "cost_pct": _pct(totals[0] / initial), "trades": totals[1],
-        "curve": [{"date": day["trade_date"], "return_pct": _pct(day["equity"] / initial - 1)} for day in days],
-        "holdings": _holdings(conn, market, account_id, now), "events": _events(conn, account_id),
+        "curve": [{"date": day["trade_date"], "return_pct": _pct(day["equity"] / initial - 1)} for day in days
+                  if first_buy and day["trade_date"] >= first_buy],  # 從第一次買進開始畫
+        "holdings": _holdings(conn, market, account_id, now, row["stop_loss"]), "events": _events(conn, account_id),
         "frozen": [{"ticker": f["ticker"], "name": _name(f["ticker"]), "since": f["frozen_on"], "reason": f["reason"]} for f in conn.execute(
             "SELECT * FROM frozen WHERE account_id=? AND resolved_at IS NULL ORDER BY frozen_on", (account_id,))],
     }
 
 
-def _holdings(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, now) -> list[dict]:
+def _holdings(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, now, stop_loss: float | None) -> list[dict]:
     """持股用最近一次官方收盤價；不是盤中價。"""
     state = db.load_account(conn, account_id, now)
     priced = [(ticker, held, state.frozen.get(ticker) or close_price(market, ticker, now.date().isoformat()))
@@ -67,7 +70,7 @@ def _holdings(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: 
             "price": price and price / 100, "return_pct": price and _pct(price / average - 1),
             "weight_pct": price and _pct(held.shares * price / equity),
             # 現價還要再跌多少 % 才會碰到停損；負數代表已經跌破
-            "stop_distance_pct": price and _pct(1 - average * (1 - rules.STOP_LOSS) / price),
+            "stop_distance_pct": price and stop_loss and _pct(1 - average * (1 - stop_loss) / price),
             "sellable": state.sellable(ticker), "frozen": ticker in state.frozen,
         })
     return sorted(result, key=lambda item: -(item["weight_pct"] or 0))
