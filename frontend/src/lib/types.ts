@@ -548,4 +548,5 @@ export interface PaperReport {
     commission_ppm: number; min_fee_cents: number; tax_ppm: number
   }
   accounts: PaperAccount[]
+  engine_alert: string | null // 交易時間引擎停了或出錯
 }

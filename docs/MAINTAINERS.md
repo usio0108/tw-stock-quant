@@ -113,6 +113,18 @@ docker compose exec -T securities-sync sh -c "python -m backend.data.adjusted_pr
 
 最後補基本面歷史（`backend.screening.fundamental_history`）：官方只有最新一季財報與最新一月營收，缺的向 FinMind 逐檔補，補完重算名單。先補營收沒有衰退的股票，其餘排後面。全新安裝約 9 小時、沒有 `FINMIND_TOKEN` 約 16 小時後有名單，凌晨 1 點自己停，下一輪接著做；資料齊全時幾乎不發請求。來源查無資料的，30 天後才會再問。進度看管理頁，或 `docker compose logs --tail 20 securities-sync`。
 
+## 模擬交易
+
+`paper-engine` 服務在交易時間每分鐘撮合，還沒開戶時不做任何事。規則與進度見 [模擬交易計畫](reference/paper-trading.md)。目前只能開「只買 0050」帳戶；開戶後，下一個交易時間會自己買進：
+
+```bash
+docker compose -p tw-stock-quant exec -T paper-engine python -m backend.paper.accounts open benchmark
+docker compose -p tw-stock-quant exec -T paper-engine python -m backend.paper.accounts retire benchmark   # 停用，紀錄保留
+docker compose -p tw-stock-quant logs --tail 20 paper-engine
+```
+
+帳本 `data/paper.db` 是永久資料，刪掉無法重建，要和 market.db 一起備份。
+
 ## 補歷史資料與驗證
 
 要一次補多年的日行情、法人與融資、還原日 K（回測與事件研究用），在部署目錄執行：

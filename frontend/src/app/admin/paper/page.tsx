@@ -9,7 +9,7 @@ import { changeColor, changeTone, cn, formatDate } from "@/lib/utils"
 import { AdminHeader } from "../admin-header"
 import { AutoRefresh } from "../auto-refresh"
 import { PaperChart } from "./paper-chart"
-import { ACCOUNTS, Balance, curves, FOCUS, percent, Problems, signed, Stat } from "./shared"
+import { ACCOUNTS, Balance, curves, EngineAlert, FOCUS, percent, Problems, signed, Stat } from "./shared"
 
 export const metadata: Metadata = { title: "模擬交易｜台股分析" }
 
@@ -96,6 +96,7 @@ export default async function PaperPage() {
         </div>
         {!report ? <p role="alert" className="surface px-4 py-4 text-sm text-amber-300">暫時無法取得模擬帳戶，資料服務可能正在重新啟動。</p> : (
           <>
+            <EngineAlert message={report.engine_alert} />
             <Problems accounts={report.accounts} />
             <section aria-label="三個帳戶" className="grid gap-4 md:grid-cols-3">
               {ACCOUNTS.map((item) => (

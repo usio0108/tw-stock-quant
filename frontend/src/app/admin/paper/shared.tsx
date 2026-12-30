@@ -52,6 +52,10 @@ export function Stat({ name, help, children }: { name: string; help?: string; ch
   )
 }
 
+export function EngineAlert({ message }: { message: string | null }) {
+  return message && <p role="alert" className="flex items-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-5 py-4 text-sm font-medium text-amber-300"><TriangleAlert size={18} aria-hidden="true" className="shrink-0" />{message}</p>
+}
+
 export function Problems({ accounts }: { accounts: PaperAccount[] }) {
   const frozen = accounts.flatMap((account) => account.frozen.map((item) => ({ ...item, account: ACCOUNTS.find(({ kind }) => kind === account.kind)?.label ?? "" })))
   if (!frozen.length) return null

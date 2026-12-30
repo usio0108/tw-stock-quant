@@ -9,16 +9,25 @@ import os
 import sys
 import time
 from contextlib import closing
-from datetime import timedelta
+from datetime import datetime, timedelta
+from datetime import time as clock
 
 from backend.data.market_db import connect, log_fetch, now
 from backend.data.universe import stock_universe
 from backend.data_service.sources import adjusted
+from backend.paper import db as paper_db
 
 SPAN = timedelta(days=363)  # 和 adjusted 第一次抓的長度相同，一檔一次請求
 REQUEST_INTERVAL = 1.5  # 秒；Fugle 歷史行情每分鐘 60 次，留三分之一給看盤頁
 RETRY_WAIT = 60  # 秒；額度以分鐘計
 MAX_CONSECUTIVE_ERRORS = 5
+MARKET_FROM, MARKET_TO = clock(8, 50), clock(13, 30)  # 台北時間；盤中的額度留給模擬交易引擎
+
+
+def _yield_to_market() -> None:
+    current = now()
+    if paper_db.DB_PATH.exists() and current.weekday() < 5 and MARKET_FROM <= current.time() < MARKET_TO:
+        time.sleep((datetime.combine(current.date(), MARKET_TO, current.tzinfo) - current).total_seconds())
 
 
 def _update(ticker: str) -> str | None:
@@ -42,6 +51,7 @@ def sync(tickers: list[str]) -> dict:
         if fetched.get(ticker) == now().date().isoformat():
             counts["skipped"] += 1
             continue
+        _yield_to_market()
         time.sleep(REQUEST_INTERVAL)
         if _update(ticker):
             time.sleep(RETRY_WAIT)

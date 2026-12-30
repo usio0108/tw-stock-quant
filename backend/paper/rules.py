@@ -176,12 +176,16 @@ def reserve(order: Order, fees: Fees) -> int:
     return rest + fees.commission(order.filled_amount + rest) - order.charged
 
 
+def tick(price: int, kind: str) -> int:
+    return next(size for top, size in _TICKS[kind] if top is None or price < top)
+
+
 def check_limit(limit: int, security: Security) -> None:
     if limit <= 0:
         raise Rejected("限價必須大於 0")
-    tick = next(size for top, size in _TICKS[security.kind] if top is None or limit < top)
-    if limit % tick:
-        raise Rejected(f"限價 {limit / 100:g} 不符合跳動單位 {tick / 100:g}")
+    step = tick(limit, security.kind)
+    if limit % step:
+        raise Rejected(f"限價 {limit / 100:g} 不符合跳動單位 {step / 100:g}")
     if security.limit_up is not None and limit > security.limit_up:
         raise Rejected(f"限價高於漲停價 {security.limit_up / 100:g}")
     if security.limit_down is not None and limit < security.limit_down:
