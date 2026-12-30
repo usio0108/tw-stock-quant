@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
-import { LoadError, Panel } from "@/components/panel"
+import { LoadError, Panel, StaleNote } from "@/components/panel"
 import { useApi } from "@/lib/use-api"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -75,6 +75,7 @@ export function RankingsSection({ refreshKey }: { refreshKey: number }) {
     <Panel id="rankings" title="排行榜" note={note} updated={data?.date}>
       {!data ? (failed ? <LoadError what="排行榜" retry={retry} /> : <Skeleton className="m-4 h-64 bg-zinc-800" />) : (
         <Tabs defaultValue="sector" className="gap-0 p-3">
+          {failed && <StaleNote className="mb-2 px-1" />}
           <TabsList className="mb-1 bg-zinc-950 max-md:h-11!">
             <TabsTrigger value="sector">類股</TabsTrigger>
             <TabsTrigger value="volume">成交值</TabsTrigger>

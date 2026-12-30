@@ -32,3 +32,8 @@ export function LoadError({ what, retry }: { what: string; retry?: () => void })
     </div>
   )
 }
+
+/** 手動或自動更新失敗、畫面還留著上次的資料時顯示 */
+export function StaleNote({ className }: { className?: string }) {
+  return <p role="status" className={cn("text-[0.8125rem] text-amber-300", className)}>更新失敗，顯示的是上次成功的資料</p>
+}

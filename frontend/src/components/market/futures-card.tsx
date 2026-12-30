@@ -20,7 +20,7 @@ export function FuturesCards({ refreshKey }: { refreshKey: number }) {
     <>
       <StatCard label={`台指期 ${data.contract_month.slice(4)} 月`} value={data.tx_price.toLocaleString()} updated={data.date}
         change={{ text: data.tx_change == null ? "漲跌無資料" : signed(data.tx_change), value: data.tx_change }}
-        hint="盤後價，不含夜盤" help="期貨價格反映市場對未來的預期，常比現貨更早反應消息。這裡是最近月份契約。" />
+        hint={failed ? "更新失敗，是上次的資料" : "盤後價，不含夜盤"} help="期貨價格反映市場對未來的預期，常比現貨更早反應消息。這裡是最近月份契約。" />
       <StatCard label="正逆價差" value={data.basis == null ? "—" : signed(data.basis)} valueClassName={changeColor(data.basis)} updated={data.date}
         hint={data.basis == null ? "和指數日期不同，不計算" : "期貨減加權指數"}
         help="期貨收盤減同一天的加權指數收盤。除息旺季的逆價差多半反映股利，不一定是看空。期貨與指數不是同一天時不計算。" />

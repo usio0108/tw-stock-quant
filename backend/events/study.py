@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from backend.data import market_db
+from backend.data.price_gaps import missing_sessions
 from backend.data.universe import stock_universe
 from backend.screening.chip import FOREIGN_STREAK, MARGIN_SURGE, SURGE_DAYS, TRUST_STREAK
 
@@ -63,30 +64,41 @@ def load(start: str) -> dict:
 
 def signals(data: dict) -> dict[str, pd.DataFrame]:
     """每個訊號「剛成立」的那一天；持續成立的日子不重複計。"""
-    foreign, trust, margin = data["foreign_net"] > 0, data["trust_net"] > 0, data["margin_balance"]
+    foreign, trust, margin = data["foreign_net"], data["trust_net"], data["margin_balance"]
 
-    def reached(buying: pd.DataFrame, days: int) -> pd.DataFrame:
-        return buying.astype("float64").rolling(days).sum() == days
+    def streak(net: pd.DataFrame, days: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+        return (net > 0).astype("float64").rolling(days).sum() == days, net.notna().astype("float64").rolling(days).sum() == days
 
+    before = margin.shift(SURGE_DAYS)
+    # (成立, 資料齊全到足以判斷)
     states = {
-        "foreign_streak": reached(foreign, FOREIGN_STREAK),
-        "trust_streak": reached(trust, TRUST_STREAK),
-        "both_buying": foreign & trust,
-        "margin_surge": (margin > margin.shift(SURGE_DAYS) * (1 + MARGIN_SURGE)) & (margin >= MIN_MARGIN_LOTS),
+        "foreign_streak": streak(foreign, FOREIGN_STREAK),
+        "trust_streak": streak(trust, TRUST_STREAK),
+        "both_buying": ((foreign > 0) & (trust > 0), foreign.notna() & trust.notna()),
+        "margin_surge": ((before > 0) & (margin > before * (1 + MARGIN_SURGE)) & (margin >= MIN_MARGIN_LOTS),
+                         margin.notna() & before.notna()),
     }
-    # 第一天無從得知前一天的狀態，不算事件
-    return {name: state & ~state.shift(1, fill_value=True) for name, state in states.items()}
+    # 前一天資料不齊就不知道是不是剛成立，不算事件
+    return {name: state & known.shift(1, fill_value=False) & ~state.shift(1, fill_value=True) for name, (state, known) in states.items()}
 
 
 def excess_returns(data: dict, horizon: int) -> pd.DataFrame:
-    """訊號日隔天開盤買、第 horizon 個交易日收盤賣，減去同一天所有可交易股票的平均。買不到的留空。"""
+    """訊號日隔天開盤買、第 horizon 個交易日收盤賣（停牌就等復牌），減去同一天所有可交易股票的平均。買不到的留空。"""
     opened, close = data["open"], data["close"]
-    held = close.ffill()  # 停牌時沿用最後成交價
     entry = opened.shift(-1)
     liquid = data["turnover"].fillna(0).rolling(20).mean() >= MIN_TURNOVER
-    tradable = liquid & entry.notna() & (entry < held * LIMIT_UP_OPEN)
-    returns = (held.shift(-horizon) / entry - 1).where(tradable)
+    tradable = liquid & entry.notna() & (entry < close.ffill() * LIMIT_UP_OPEN)
+    returns = (close.bfill().shift(-horizon) / entry - 1).where(tradable)
     return returns.sub(returns.mean(axis=1), axis=0)
+
+
+def _t_value(monthly: pd.Series) -> float:
+    """月底的事件持有到下個月，相鄰兩個月會重疊；把正的相關加進變異數（Newey-West，落後一期）。"""
+    if len(monthly) < 3:
+        return 0.0
+    gaps = monthly - monthly.mean()
+    variance = gaps.var(ddof=1) + max((gaps.values[1:] * gaps.values[:-1]).sum() / (len(gaps) - 1), 0.0)
+    return float(monthly.mean() / np.sqrt(variance / len(monthly))) if variance > 0 else 0.0
 
 
 def summarize(event: pd.DataFrame, excess: pd.DataFrame, direction: int) -> dict | None:
@@ -97,8 +109,7 @@ def summarize(event: pd.DataFrame, excess: pd.DataFrame, direction: int) -> dict
     # 同一個月的事件互相影響，不能當成獨立樣本；以月平均為單位算 t 值
     monthly = values.groupby(days.str[:7]).mean()
     yearly = values.groupby(days.str[:4]).mean()
-    spread = monthly.std(ddof=1)
-    t = monthly.mean() / (spread / np.sqrt(len(monthly))) if len(monthly) > 1 and spread > 0 else 0.0
+    t = _t_value(monthly)
     mean = values.mean()
     same = (np.sign(yearly) == direction).mean()
     stable = direction * t >= MIN_T and len(monthly) >= MIN_MONTHS and same >= MIN_YEAR_SHARE and direction * mean > 0
@@ -143,6 +154,11 @@ def report(study: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m backend.events.study")
     parser.add_argument("--from", dest="start", type=date.fromisoformat, default=date(2000, 1, 1), help="起日，預設用全部歷史")
+    with closing(market_db.connect()) as conn:
+        missing = missing_sessions(conn)
+    if missing:
+        print(f"官方日行情缺 {len(missing)} 個交易日（{'、'.join(missing[:5])}…），持有天數會算錯；請先補齊再驗證")
+        return 1
     print(report(run(parser.parse_args(argv).start.isoformat())))
     return 0
 

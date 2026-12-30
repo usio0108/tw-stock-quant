@@ -63,7 +63,9 @@ export function TickerSearch({
     return () => document.removeEventListener("mousedown", onClickOutside)
   }, [])
 
+  const submission = useRef(0) // 送出後又改了字或選了別檔，先前的查詢就作廢
   function pick(ticker: string) {
+    submission.current++
     setOpen(false)
     setQuery("")
     onSelect(ticker)
@@ -74,18 +76,21 @@ export function TickerSearch({
     const q = query.trim().replace(/\.TWO?$/i, "")
     if (!q) return
     if (/^\d{4,6}[A-Z]?\d?$/i.test(q)) return pick(q.toUpperCase())
+    const turn = ++submission.current
     try {
       const res = await fetch(`/api/stock/search?q=${encodeURIComponent(q)}`)
       if (!res.ok) throw new Error()
       const found: TickerSearchResult[] = await res.json()
+      if (turn !== submission.current) return
       const best = found.find((r) => r.name === q) ?? found[0]
       if (best) pick(best.ticker)
       else setMessage(`找不到「${q}」，請確認代碼或名稱`)
     } catch {
-      setMessage("暫時無法搜尋，請稍後再試")
+      if (turn === submission.current) setMessage("暫時無法搜尋，請稍後再試")
     }
   }
 
+  const fresh = open && resultsFor === query.trim() // 還沒跟上輸入的舊建議不能選
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "ArrowDown") {
       e.preventDefault()
@@ -95,7 +100,7 @@ export function TickerSearch({
       setHighlighted((h) => Math.max(h - 1, 0))
     } else if (e.key === "Enter") {
       if (e.nativeEvent?.isComposing) return // 中文輸入法選字中的 Enter
-      if (open && resultsFor === query.trim() && results[highlighted]) pick(results[highlighted].ticker)
+      if (fresh && results[highlighted]) pick(results[highlighted].ticker)
       else submitRaw()
     } else if (e.key === "Escape") {
       setOpen(false)
@@ -110,11 +115,11 @@ export function TickerSearch({
           aria-label="股票代碼或名稱"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={open}
-          aria-controls={open ? listId : undefined}
-          aria-activedescendant={open && results[highlighted] ? `${listId}-${highlighted}` : undefined}
+          aria-expanded={fresh}
+          aria-controls={fresh ? listId : undefined}
+          aria-activedescendant={fresh && results[highlighted] ? `${listId}-${highlighted}` : undefined}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { submission.current++; setQuery(e.target.value) }}
           onKeyDown={handleKeyDown}
           onFocus={() => results.length > 0 && setOpen(true)}
           placeholder={placeholder}
@@ -131,7 +136,7 @@ export function TickerSearch({
         </Button>
       </div>
       {message && <p role="alert" className="mt-1.5 text-[0.8125rem] text-amber-300">{message}</p>}
-      {open && (
+      {fresh && (
         <div id={listId} role="listbox" aria-label="股票搜尋結果" className="absolute z-20 mt-1 w-full rounded-md border border-zinc-800 bg-zinc-900 shadow-lg overflow-hidden">
           {results.map((r, i) => (
             <button

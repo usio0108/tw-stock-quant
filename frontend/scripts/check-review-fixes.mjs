@@ -40,7 +40,7 @@ function harness(file, overrides = {}) {
     exports, console, AbortController, Event, Date,
     fetch: (...args) => overrides.fetch(...args),
     window: overrides.window,
-    document: { addEventListener() {}, removeEventListener() {}, hidden: false },
+    document: overrides.document ?? { addEventListener() {}, removeEventListener() {}, hidden: false },
     setInterval: () => 1, clearInterval() {}, setTimeout, clearTimeout,
     require(name) {
       if (name === "react") return react
@@ -168,6 +168,19 @@ assert.deepEqual(await typed("台積電", [{ ticker: "9999", name: "台積電二
 const [none, note] = await typed("沒這家", [])
 assert(none === undefined && note.includes("找不到"), "an unknown name stays on the page")
 
+{
+  const waiting = []
+  const h = harness("components/ticker-search.tsx", { fetch: () => new Promise((resolve) => waiting.push(resolve)) })
+  const box = () => nodes(h.render("TickerSearch", searchProps)).find((node) => node.props?.role === "combobox")
+  selectedTicker = undefined
+  box().props.onChange({ target: { value: "台積電" } })
+  box().props.onKeyDown({ key: "Enter" })
+  box().props.onChange({ target: { value: "2317" } })
+  waiting[0]({ ok: true, json: async () => [{ ticker: "2330", name: "台積電" }] })
+  await settle()
+  assert.equal(selectedTicker, undefined, "a superseded lookup does not navigate")
+}
+
 const charts = []
 function createChart() {
   const scale = { range: null, applyOptions() {}, width: () => 100,
@@ -204,6 +217,8 @@ chartArea.onPointerMoveCapture({ clientX: 50, buttons: 1 })
 chartArea.onPointerMoveCapture({ clientX: 90, buttons: 1 })
 assert.equal(requested, 2, "zooming out and dragging at the left edge each load once")
 const { readSettings } = harness("lib/settings.ts").exports
+const { saveSetting } = harness("lib/settings.ts", { document: { get cookie() { throw new Error("SecurityError") }, set cookie(_value) { throw new Error("SecurityError") } } }).exports
+assert.equal(saveSetting("home", "stock"), false, "blocked cookies are reported, not thrown")
 const saved = { "setting-home": "watchlist", "setting-tab": "//evil.example", "setting-interval": "1wk" }
 assert.deepEqual({ ...readSettings((name) => saved[name]) }, { home: "watchlist", text: "standard", tab: "overview", interval: "1wk", turnover: "0" },
   "saved settings apply; unknown or missing values fall back to defaults")
@@ -224,7 +239,7 @@ const { buildCandidates, selectCandidates } = harness("lib/candidates.ts").expor
 const tech = (ticker, turnover, rsi) => ({ ticker, name: ticker, industry: "半導體業", turnover, rsi, close: 1, volume_ratio: 2, score: 90, patterns: [] })
 const fund = (ticker, roe) => ({ ticker, name: ticker, industry: "食品工業", roe, revenue_yoy: [1, 2, 3], f_score: [6, 8], period: "2026-09-30", revenue_month: "2026-11", technical: false })
 const merged = buildCandidates(
-  { passed: [tech("1101", 5e7, null), tech("2330", 9e9, 60), tech("2317", 2e9, 50)] },
+  { as_of: "2026-12-28", passed: [tech("1101", 5e7, null), tech("2330", 9e9, 60), tech("2317", 2e9, 50)] },
   { passed: [fund("2330", 30), fund("1210", 40)], statuses: { 1101: "failed" } },
   { stocks: { 2330: [{ id: "a", positive: true, label: "" }], 2317: [{ id: "b", positive: false, label: "" }] } })
 const base = { view: "technical", query: "", industry: "", chipOnly: false, minTurnover: 0, sort: "turnover", desc: true }
@@ -237,6 +252,8 @@ assert.equal(pick({ chipOnly: true }), "2330", "margin warnings are not institut
 assert.equal(pick({ sort: "rsi", desc: false }), "2317,2330,1101", "missing values stay last in either direction")
 assert.equal(pick({ query: "23", industry: "半導體業" }), "2330,2317")
 assert.equal(merged.find((stock) => stock.ticker === "1101").fundamental, "failed")
+assert.equal(merged.find((stock) => stock.ticker === "1210").technical, false)
+assert.equal(buildCandidates(null, { passed: [fund("1210", 40)], statuses: {} }, null)[0].technical, null, "an unloaded scan is unknown, not a failure")
 
 const { institutionalStreaks, marginSurges } = harness("lib/stock-lists.ts").exports
 const buy = (id, days, share) => ({ id, positive: true, label: `${id === "trust_streak" ? "投信" : "外資"}連買 ${days} 日`, days, share })
@@ -255,4 +272,3 @@ recent.addRecent({ ticker: "5", name: "5" })
 assert.equal(Array.from(recent.readRecent(), (s) => s.ticker).join(), "5,9,8,7,6,4,3,2", "newest first, no repeats, at most eight")
 
 console.log("PASS: stock lists, recent stocks, candidate list, settings, watchlist import, screening failure/retry, storage read/write failures, quote refresh, search label, chart range")
-

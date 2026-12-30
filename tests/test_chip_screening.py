@@ -49,3 +49,9 @@ def test_latest_uses_the_last_day_both_markets_and_both_tables_have(tmp_path, mo
     assert [s["label"] for s in result["stocks"]["2330"]] == ["外資連買 6 日以上"]
     assert [s["id"] for s in result["stocks"]["1101"]] == ["both_buying"]
     assert result["names"] == {"1101": "1101", "2330": "2330", "6488": "6488"}
+
+
+def test_a_missing_day_breaks_the_streak_instead_of_joining_both_sides():
+    signal = chip.evaluate([1, 1, 1, None, 1, 1, 1, 1, 1], [0] * 9, [None] * 9, None)[0]
+    assert signal["label"] == "外資連買 5 日以上"
+    assert ids([1, 1, 1, None, 1, 1, 1], [0] * 7, [None] * 7, None) == []

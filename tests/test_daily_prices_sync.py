@@ -146,3 +146,13 @@ def test_default_range_is_last_14_days_through_today(env):
     assert dps.main([]) == 0
     days = sorted({d for _, d in env.requests})
     assert (days[0], days[-1], len(days)) == (date(2026, 9, 27), date(2026, 10, 10), 14)
+
+
+def test_one_empty_market_on_a_trading_day_is_an_error_and_asked_again(env, capsys):
+    env.respond = lambda m, d: _twse(d) if m == "TWSE" else _holiday(m, d)
+    assert env.run() == 1
+    assert "另一個市場有交易" in json.loads(capsys.readouterr().out)["errors"][0]
+    env.respond = lambda m, d: _twse(d) if m == "TWSE" else _tpex(d)
+    env.requests.clear()
+    assert env.run() == 0
+    assert [market for market, _ in env.requests] == ["TPEx"]

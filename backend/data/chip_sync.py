@@ -16,7 +16,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 
 from backend.data.announcements_sync import run_logged
-from backend.data.market_db import connect, is_final, now
+from backend.data.market_db import connect, is_final, is_trading_day, now
 
 REQUEST_INTERVAL = 2  # 秒；證交所每 5 秒最多 3 次
 DEFAULT_DAYS = 14
@@ -157,6 +157,8 @@ def sync_days(conn: sqlite3.Connection, days: list[date]) -> dict:
     def store(url: str, parse, fields: tuple, day: date):
         def work(started: str) -> int:
             rows = parse(json.loads(_fetch(url)), day)
+            if not rows and day < now().date() and is_trading_day(conn, day):
+                raise ValueError("交易日卻沒有資料")
             conn.executemany(
                 f"INSERT INTO chip_daily(ticker, trade_date, fetched_at, {', '.join(fields)}) VALUES (?,?,?{',?' * len(fields)})"
                 f" ON CONFLICT(ticker, trade_date) DO UPDATE SET fetched_at=excluded.fetched_at,"

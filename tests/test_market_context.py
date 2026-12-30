@@ -76,6 +76,10 @@ def test_update_excludes_today_and_failure_keeps_the_last_result(sources, monkey
     monkeypatch.setattr(context, "_yahoo", down)
     assert context.main() == 1
     assert main.get_market_context()["as_of"] == DAYS[-2]
+    monkeypatch.setattr(context, "_yahoo", lambda symbol: series(33))
+    monkeypatch.setattr(context, "_foreign", lambda start: pd.Series(dtype=float))  # HTTP 200 但沒有資料
+    assert context.main() == 1
+    assert main.get_market_context()["state"] == "空頭"
 
 
 def test_breadth_counts_common_stocks_above_their_own_average(tmp_path, monkeypatch):

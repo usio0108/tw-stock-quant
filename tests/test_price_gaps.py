@@ -24,7 +24,6 @@ def db(tmp_path, monkeypatch):
         for ticker in ("2330", "6488", "0050"):
             for day in ("2026-12-23", "2026-12-24", "2026-12-25", "2026-12-28"):
                 raw(ticker, day)
-        raw("2330", "2026-12-22")  # 早於涵蓋區間
         raw("2330", "2026-12-29")  # 今天
         conn.execute("UPDATE daily_prices_raw SET close_cents=NULL WHERE ticker='6488' AND trade_date='2026-12-24'")  # 沒有成交
         for ticker, days in (("2330", ("23", "25", "28")), ("6488", ("23", "25", "28")), ("0050", ())):
@@ -36,7 +35,8 @@ def db(tmp_path, monkeypatch):
 def test_reports_only_real_gaps(db, capsys):
     assert price_gaps.main([]) == 1
     summary = json.loads(capsys.readouterr().out)
-    assert (summary["stocks"], summary["days"], summary["examples"]) == (1, 1, {"2330": ["2026-12-24"]})
+    assert summary["gaps"] == {"stocks": 1, "days": 1, "examples": {"2330": ["2026-12-24"]}}
+    assert (summary["short"]["stocks"], summary["no_session"]["days"]) == (0, 0)
 
 
 def test_fix_refetches_the_whole_stock_and_checks_again(db, monkeypatch, capsys):
@@ -53,3 +53,15 @@ def test_fix_keeps_stored_days_when_the_source_returns_fewer(db, monkeypatch, ca
     assert "缺少已存日期" in json.loads(capsys.readouterr().out)["errors"][0]
     with db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM daily_prices_adjusted WHERE ticker='2330'").fetchone() == (3,)
+
+
+def test_missing_or_short_history_and_missing_sessions_are_reported(db, capsys):
+    with db() as conn:
+        conn.execute("INSERT INTO daily_prices_adjusted VALUES ('2330','2026-12-24',1,1,1,1,1)")
+        conn.execute("DELETE FROM adjusted_history WHERE ticker='6488'")
+        conn.execute("UPDATE adjusted_history SET covered_from='2026-12-25' WHERE ticker='2330'")
+        conn.execute("DELETE FROM daily_prices_raw WHERE trade_date='2026-12-25'")
+    assert price_gaps.main([]) == 1
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["short"]["examples"] == ["2330", "6488"]
+    assert summary["no_session"]["examples"] == ["2026-12-25"]

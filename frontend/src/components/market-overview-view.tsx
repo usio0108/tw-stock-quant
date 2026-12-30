@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { RotateCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -41,24 +41,28 @@ export function MarketOverviewView() {
   const [failed, setFailed] = useState<string[]>([])
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
 
+  const latest = useRef(0)
   const fetchData = useCallback(async (silent = false) => {
+    const turn = ++latest.current // 切回分頁會多送一次；較早送出的回應晚到時丟掉
     setRefreshKey((key) => key + 1)
     if (!silent) setLoading(true)
     // 兩個來源分開：一邊失敗時，那一邊保留舊值，另一邊照常更新
     const load = async <T,>(url: string, apply: (json: T) => void) => {
       const res = await fetch(url)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      apply(await res.json())
+      const json = await res.json()
+      if (turn === latest.current) apply(json)
     }
     const results = await Promise.allSettled([
       load<MarketOverviewData>("/api/market", setData),
       load<MarketIndicesData>("/api/market/indices", setIndices),
     ])
+    if (turn !== latest.current) return
     const names = ["市場總覽", "指數"].filter((_, i) => results[i].status === "rejected")
     setFailed(names)
     if (!names.length) setUpdatedAt(new Date())
     if (!silent || !names.length) setError(names.length ? names.join("、") : null)
-    if (!silent) setLoading(false)
+    setLoading(false)
   }, [])
 
   useEffect(() => {
