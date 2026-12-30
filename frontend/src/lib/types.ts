@@ -489,6 +489,6 @@ export interface AdminTask {
 export interface AdminStatus {
   tasks: AdminTask[]
   logs: { id: number; label: string; endpoint: string; started_at: string; status: "ok" | "empty" | "error"; row_count: number | null; error: string | null }[]
-  backfill: { done: number; total: number; per_hour: number } | null // 月營收歷史回補
+  backfill: { label: string; done: number; total: number; per_hour: number }[] // 歷史回補進度，單位檔
   database_bytes: number
 }

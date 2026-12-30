@@ -190,20 +190,20 @@ function Overview({ data, now }: { data: AdminStatus; now: number }) {
   )
 }
 
-function Backfill({ backfill, now, href }: { backfill: NonNullable<AdminStatus["backfill"]>; now: number; href: string }) {
-  const { done, total, per_hour } = backfill
-  if (done === 0 || done >= total) return null
+function Backfill({ backfill, now, href }: { backfill: AdminStatus["backfill"][number]; now: number; href: string }) {
+  const { label, done, total, per_hour } = backfill
+  if (done === 0 || done >= total * 0.98) return null // 剛上市的股票補不到，不會剛好 100%
   const percent = Math.floor((done / total) * 100)
   const finish = per_hour ? new Date(now + ((total - done) / per_hour) * 3600_000).toISOString() : null
   return (
-    <section aria-labelledby="backfill" className={cn(CARD, "px-5 py-4")}>
+    <section aria-labelledby={label} className={cn(CARD, "px-5 py-4")}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 id="backfill" className="text-[0.9375rem] font-medium text-zinc-100">月營收歷史回補</h2>
+        <h2 id={label} className="text-[0.9375rem] font-medium text-zinc-100">{label}</h2>
         <p className="text-[0.8125rem] text-zinc-400">{finish ? `預計 ${formatTimeShort(finish)} 補完` : "目前沒有在跑"}</p>
         <Link href={href} className={cn("text-[0.8125rem] text-sky-400 hover:underline", FOCUS)}>看紀錄</Link>
         <p className="ml-auto text-lg font-semibold tabular-nums text-white">{percent}%<span className="ml-2 text-[0.8125rem] font-normal text-zinc-400">{done.toLocaleString()} / {total.toLocaleString()} 檔</span></p>
       </div>
-      <div role="progressbar" aria-labelledby="backfill" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-3 h-2 overflow-hidden rounded-full bg-sky-400/12">
+      <div role="progressbar" aria-labelledby={label} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-3 h-2 overflow-hidden rounded-full bg-sky-400/12">
         <div className="h-full rounded-full bg-sky-400" style={{ width: `${(done / total) * 100}%` }} />
       </div>
     </section>
@@ -234,7 +234,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     const values = new URLSearchParams({ ...(next.task && { task: next.task }), ...(next.errors && { errors: "1" }) }).toString()
     return `/admin${values && `?${values}`}#logs`
   }
-  const selected = task === "backfill" ? "月營收歷史回補" : data?.tasks.find((item) => item.id === task)?.label
+  const selected = task === "backfill" ? "歷史回補" : data?.tasks.find((item) => item.id === task)?.label
   const groups = [["每日抓取", "點卡片看紀錄", data?.tasks.filter((item) => item.days.length > 0)],
     ["計算結果", "抓完資料後自動計算", data?.tasks.filter((item) => item.days.length === 0)]] as const
 
@@ -248,7 +248,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <>
             <div className="space-y-3">
               <Overview data={data} now={now} />
-              {data.backfill && <Backfill backfill={data.backfill} now={now} href={link({ task: "backfill" })} />}
+              {data.backfill.map((item) => <Backfill key={item.label} backfill={item} now={now} href={link({ task: "backfill" })} />)}
             </div>
 
             {groups.map(([title, note, tasks]) => (

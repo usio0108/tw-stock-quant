@@ -111,6 +111,8 @@ docker compose exec -T securities-sync python -m backend.data.daily_prices_sync 
 docker compose exec -T securities-sync sh -c "python -m backend.data.adjusted_prices_sync; python -m backend.screening.scan"
 ```
 
+最後補基本面歷史（`backend.screening.fundamental_history`）：官方只有最新一季財報與最新一月營收，缺的向 FinMind 逐檔補，補完重算名單。先補營收沒有衰退的股票，其餘排後面。全新安裝約 9 小時、沒有 `FINMIND_TOKEN` 約 16 小時後有名單，凌晨 1 點自己停，下一輪接著做；資料齊全時幾乎不發請求。來源查無資料的，30 天後才會再問。進度看管理頁，或 `docker compose logs --tail 20 securities-sync`。
+
 ## 補歷史資料與驗證
 
 要一次補多年的日行情、法人與融資、還原日 K（回測與事件研究用），在部署目錄執行：

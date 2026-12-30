@@ -42,9 +42,9 @@ docker compose -p tw-stock-quant up -d --build --wait
 | 市場總覽、個股分析、自選股 | 馬上 |
 | 籌碼名單 | 約 10 分鐘 |
 | 技術面名單、中期環境 | 約 1 小時 |
-| 基本面名單 | 全新安裝目前是空的：公開來源只給最新一季財報，補歷史的功能還沒做（見 [todo.md](todo.md)） |
+| 基本面名單 | 約 9 小時，沒填 `FINMIND_TOKEN` 約 16 小時（都不含凌晨暫停）。公開來源只給最新一季財報，歷史要向 FinMind 逐檔補，建議先[免費申請](https://finmindtrade.com)金鑰填進 `.env` |
 
-之後每天凌晨 02:00 自動更新。進度可以看管理頁，或執行 `docker compose -p tw-stock-quant logs --tail 20 securities-sync`。
+補歷史會在凌晨 1 點暫停，隔天接著補，不用手動處理。之後每天凌晨 02:00 自動更新。進度可以看管理頁，或執行 `docker compose -p tw-stock-quant logs --tail 20 securities-sync`。
 
 資料存在 Docker 的 `stock-data` volume。**不要執行 `docker compose down -v`，它會刪掉全部歷史資料。**
 
