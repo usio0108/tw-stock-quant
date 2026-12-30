@@ -1,6 +1,7 @@
 """開立或停用模擬帳戶。換策略或規則時停用舊帳戶、開新的，不接續舊成績。
 
-python -m backend.paper.accounts open benchmark
+python -m backend.paper.accounts open benchmark   # 只買 0050
+python -m backend.paper.accounts open rule        # 投資策略
 python -m backend.paper.accounts retire benchmark
 """
 import argparse
@@ -10,8 +11,8 @@ from contextlib import closing
 from backend.data import market_db
 from backend.paper import db, strategy
 
-# 只列出引擎真的會執行的帳戶；rule 與 agent 做好後再加
-STRATEGIES = {"benchmark": strategy.BENCHMARK}
+# 只列出引擎真的會執行的帳戶；agent 做好後再加
+STRATEGIES = {"benchmark": strategy.BENCHMARK, "rule": strategy.RULE}
 
 
 def main() -> int:
