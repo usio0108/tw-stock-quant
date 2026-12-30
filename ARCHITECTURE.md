@@ -135,12 +135,12 @@ tw-stock-quant/
 | `daily_prices_raw`（ticker, trade_date, open／high／low／close_cents, volume_shares, turnover_twd, trades, source, fetched_at） | 官方未還原日行情（TWSE `MI_INDEX`、TPEx `dailyQuotes`，不含權證），由 `backend/data/daily_prices_sync.py` 寫入；價格為 0.01 元整數，NULL＝當日無成交價。每次補最近 14 天，更早的用 `--from` 回補。用於訊號驗證與缺日核對 |
 | `daily_prices_adjusted`（ticker, trade_date, open／high／low／close_cents, volume_shares） | Fugle 還原日 K，看該股時抓（`sources/adjusted.py`），全部普通股另由 `backend/data/adjusted_prices_sync.py` 每日更新近一年；同一檔永遠只有單一還原基準，除權息後整檔替換。日／週／月 K 與指標都讀這張，最早 2008-01 |
 | `adjusted_history`（ticker, covered_from, fetched_at） | 每檔已抓到多早、上次核對尾端的時間（10 分鐘內不重查） |
-| `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日補最近 14 天；歷史可用 `--from` 回補標題 |
-| `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at, prior_year_revenue） | 上市櫃月營收、官方表列的去年當月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最近 3 個月 |
+| `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日存最近一天 |
+| `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at, prior_year_revenue） | 上市櫃月營收、官方表列的去年當月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最新一個月 |
 | `revenue_history`（ticker, month, revenue, fetched_at） | FinMind 的月營收歷史，只供訊號驗證，由 `backend/data/revenue_history.py` 手動補；和官方數字的 `monthly_revenue` 分開 |
 | `report_uploads`（ticker, period, kind, filename, note, uploaded_at, fetched_at） | 財報電子檔上傳時間，看個股時抓（`sources/report_uploads.py`），全市場用 `backend/data/report_uploads_sync.py` 手動回補；缺漏用 `backend/data/completeness.py` 查 |
 | `technical_scan`（ticker, as_of, status, passed, score, close_cents, volume_shares, rules, reason, scanned_at） | 最近一次全市場技術掃描，每次整表替換；`backend/screening/scan.py` 寫入，`/screening/technical` 讀取 |
-| `financial_summaries`（ticker, period, 損益與現金流累計、期末餘額, fetched_at） | 觀測站每季財報彙總，一頁含整個市場；`backend/data/financials_sync.py` 每日更新申報期內的季度 |
+| `financial_summaries`（ticker, period, 損益與現金流累計、期末餘額, fetched_at） | 交易所 OpenAPI 的每季財報，`backend/data/financials_sync.py` 每日更新最新一季；現金流由基本面掃描向 FinMind 補 |
 | `filing_facts`（ticker, year, facts, fetched_at） | 年報解析出的長債與是否發行普通股，只有會影響 F-score 是否過關的公司才查 |
 | `fundamental_scan`（ticker, status, period, rules, scanned_at） | 最近一次全市場基本面掃描，每次整表替換 |
 | `chip_daily`（ticker, trade_date, foreign／trust／dealer_net, margin_balance, short_balance, fetched_at） | 每日法人買賣超（股）與融資融券餘額（張），`backend/data/chip_sync.py`；每次補最近 14 天，更早用 `--from` |
@@ -180,5 +180,5 @@ tw-stock-quant/
 | 操作強度 | ⬜ 未提供 | 判斷規則未定義 |
 | 市場環境（`/api/market/context`） | ✅ 真實 | 每天凌晨計算，只供顯示 |
 | 全市場技術掃描（`/api/screening/technical`） | ✅ 真實 | `technical-v1` 每天凌晨掃描全部普通股；只有技術條件，驗證後看不出效果 |
-| 全市場基本面掃描（`/api/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自觀測站彙總表；金融業不適用 F-score、不會入選，尚未回測 |
+| 全市場基本面掃描（`/api/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自交易所 OpenAPI；金融業不適用 F-score、不會入選，尚未回測 |
 | 選股結果、投組配置（`/api/screening`） | ⬜ mock | 等綜合評分與投組配置完成 |

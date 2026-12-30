@@ -5,10 +5,9 @@
 ## 接下來
 
 - [ ] **驗證月營收成長**：程式完成；在 server 補月營收歷史後執行 `backend.events.study`（指令見 [維護文件](docs/MAINTAINERS.md#補歷史資料與驗證)），結果記進 [訊號驗證](docs/reference/event-study.md)
-- [ ] **把每日同步換成官方 OpenAPI**：觀測站舊站（`mopsov`）與 `doc.twse.com.tw` 的 `robots.txt` 不允許一般自動程式，證交所網站條款也限制自動下載；官方 OpenAPI 則註明歡迎介接。2026-12-30 實測：
-  - 可直接換：股票清單與產業（`t187ap03`）、日行情（`STOCK_DAY_ALL`、`tpex_mainboard_quotes`）、融資融券（`MI_MARGN`、`tpex_mainboard_margin_balance`）、上櫃法人（`tpex_3insti_daily_trading`）、月營收（`t187ap05`）、重大訊息（`t187ap04`）、損益表與資產負債表（`t187ap06`、`t187ap07`）
-  - 限制：只給最新一期，停機錯過就要用別的來源補；`MI_MARGN` 沒有日期欄
-  - 沒有對應：上市個股三大法人（FinMind 免費版只能逐檔查，一次查全市場要 Backer 方案，每月 699 元）、現金流量表（FinMind 可逐檔查）、年報的長債與普通股發行、財報上傳時間
+- [ ] **每日同步改用官方 OpenAPI，剩下的部分**（月營收、財報、重大訊息已換，2026-12-30）：
+  - 可以換：日行情（`STOCK_DAY_ALL`、`tpex_mainboard_quotes`）、融資融券（`MI_MARGN` 沒有日期欄、`tpex_mainboard_margin_balance`）、上櫃法人（`tpex_3insti_daily_trading`）。只有最近一天，停機錯過要另外補
+  - 沒有對應：上市個股三大法人（FinMind 一次查全市場要 Backer 方案，每月 699 元）、年報的長債與普通股發行、財報上傳時間
 - [ ] 依[主流方法](docs/strategy.md#和主流方法比較)補強並驗證：持有 60 個交易日以上、過去 6 與 12 個月漲幅、本益比與淨值比、負債與獲利穩定度；最後改成打分數排名，不用門檻
 - [ ] 驗證 ADX、布林通道、OBV、MFI（往後放：同樣是價量指標，預期差不多），直接用 TA-Lib 計算
 
