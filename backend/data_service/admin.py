@@ -5,10 +5,13 @@ from datetime import datetime, timedelta
 
 from backend.data import market_db
 from backend.data.universe import stock_universe
+from backend.screening import fundamental_history
 
 LOG_LIMIT = 100
 HISTORY_DAYS = 30
-BACKFILL = "finmind"  # 月營收歷史回補，一次兩千筆；有自己的進度卡，預設不列入紀錄
+# 歷史回補，一次兩千筆；有自己的進度卡，預設不列入紀錄
+BACKFILLS = {"finmind": "月營收歷史回補", fundamental_history.SOURCE: "財報歷史回補"}
+_NOT_BACKFILL = f"source NOT IN ({','.join('?' * len(BACKFILLS))})"
 STALE_AFTER = timedelta(hours=30)  # 每天同步一次，留幾小時緩衝
 
 # 任務: (名稱, fetch_log 的來源, 資料日期的 SQL)
@@ -54,8 +57,8 @@ def _history(conn: sqlite3.Connection) -> dict[str, dict[str, dict]]:
     since = (market_db.now().date() - timedelta(days=HISTORY_DAYS - 1)).isoformat()
     days: dict[str, dict[str, dict]] = {}
     for source, day, result, _ in conn.execute(
-            "SELECT source, substr(started_at, 1, 10) AS day, status, MAX(id) FROM fetch_log WHERE started_at >= ? AND source <> ?"
-            " GROUP BY source, day, endpoint", (since, BACKFILL)):
+            f"SELECT source, substr(started_at, 1, 10) AS day, status, MAX(id) FROM fetch_log WHERE started_at >= ? AND {_NOT_BACKFILL}"
+            " GROUP BY source, day, endpoint", (since, *BACKFILLS)):
         count = days.setdefault(source, {}).setdefault(day, {"pages": 0, "failed": 0})
         count["pages"] += 1
         count["failed"] += result == "error"
@@ -72,19 +75,25 @@ def _days(history: dict, sources: tuple[str, ...]) -> list[dict]:
     return result
 
 
-def _backfill(conn: sqlite3.Connection) -> dict:
-    """月營收歷史回補進度；per_hour 用最近一小時的速度，沒在跑是 0。"""
+def _backfill(conn: sqlite3.Connection) -> list[dict]:
+    """歷史回補進度；per_hour 是最近一小時補了幾檔，沒在跑是 0。"""
     now = market_db.now()
-    first, count = conn.execute("SELECT MIN(started_at), COUNT(*) FROM fetch_log WHERE source=? AND status<>'error' AND started_at >= ?",
-                                (BACKFILL, (now - timedelta(hours=1)).isoformat())).fetchone()
-    seconds = (now - datetime.fromisoformat(first)).total_seconds() if first else 0
-    return {"done": conn.execute("SELECT COUNT(DISTINCT ticker) FROM revenue_history").fetchone()[0],
-            "total": len(stock_universe()), "per_hour": round(count / seconds * 3600) if count >= 5 and seconds > 0 else 0}
+    total = len(stock_universe())
+    done = {"finmind": conn.execute("SELECT COUNT(DISTINCT ticker) FROM revenue_history").fetchone()[0],
+            fundamental_history.SOURCE: total - len(fundamental_history.pending(conn)["statements"])}
+    result = []
+    for source, label in BACKFILLS.items():
+        first, count = conn.execute("SELECT MIN(started_at), COUNT(*) FROM fetch_log WHERE source=? AND status<>'error' AND started_at >= ?",
+                                    (source, (now - timedelta(hours=1)).isoformat())).fetchone()
+        seconds = (now - datetime.fromisoformat(first)).total_seconds() if first else 0
+        result.append({"label": label, "done": done[source], "total": total,
+                       "per_hour": round(count / seconds * 3600) if count >= 5 and seconds > 0 else 0})
+    return result
 
 
 def status(task: str | None = None, errors_only: bool = False) -> dict:
     if not market_db.DB_PATH.exists():
-        return {"tasks": [], "logs": [], "backfill": None, "database_bytes": 0}
+        return {"tasks": [], "logs": [], "backfill": [], "database_bytes": 0}
     with closing(market_db.connect()) as conn:
         tasks = []
         history = _history(conn)
@@ -102,18 +111,18 @@ def status(task: str | None = None, errors_only: bool = False) -> dict:
             where.append(f"source IN ({','.join('?' * len(sources))})")
             values += sources
         elif task == "backfill":
-            where.append("source=?")
-            values.append(BACKFILL)
+            where.append(f"NOT {_NOT_BACKFILL}")
+            values += BACKFILLS
         else:
-            where.append("source<>?")
-            values.append(BACKFILL)
+            where.append(_NOT_BACKFILL)
+            values += BACKFILLS
         if errors_only:
             where.append("status='error'")
         logs = conn.execute("SELECT id, source, endpoint, started_at, finished_at, status, row_count, error FROM fetch_log"
                             + f" WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT ?",
                             (*values, LOG_LIMIT)).fetchall()
         backfill = _backfill(conn)
-    labels = {source: label for label, sources, _ in FETCHES.values() for source in sources} | {BACKFILL: "月營收歷史回補"}
+    labels = {source: label for label, sources, _ in FETCHES.values() for source in sources} | BACKFILLS
     fields = ("id", "source", "endpoint", "started_at", "finished_at", "status", "row_count", "error")
     return {"tasks": tasks,
             "logs": [{**dict(zip(fields, row, strict=True)), "label": labels.get(row[1], row[1])} for row in logs],

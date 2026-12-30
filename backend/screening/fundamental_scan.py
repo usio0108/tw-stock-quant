@@ -12,7 +12,7 @@ from collections import Counter
 from contextlib import closing
 from datetime import date
 
-from backend.data import market_db
+from backend.data import market_db, revenue_history
 from backend.data.universe import industries, stock_universe
 from backend.data_service.sources import official
 from backend.data_service.sources.fundamental import fetch_records
@@ -25,7 +25,6 @@ from backend.indicators.fundamental import (
 )
 
 ROE_MIN, F_SCORE_MIN = 12, 6
-FINMIND_INTERVAL = 7.5  # 秒；每小時上限 600 次，留兩成給網站
 FILING_INTERVAL = 3  # 秒；觀測站查太快會被擋
 MAX_CONSECUTIVE_ERRORS = 5
 FINANCIAL = ("金融", "保險", "證券", "金控")
@@ -46,6 +45,11 @@ def due_month(today: date) -> str:
     """申報期限（次月 10 日）已過的最新營收月份。"""
     month = previous_month(today.replace(day=1).isoformat())
     return month if today.day > 10 else previous_month(month)
+
+
+def due_year(today: date) -> int:
+    """最近一份應已公布的年報。"""
+    return today.year - (1 if today.month > 3 else 2)
 
 
 def _single_quarter(reports: dict, period: str, field: str) -> int:
@@ -149,7 +153,7 @@ def _cash_flows(ticker: str, year: int) -> dict[str, int]:
             if row["type"] == "CashFlowsFromOperatingActivities" and row["date"].endswith("12-31") and row["value"] is not None}
 
 
-def _load(conn: sqlite3.Connection) -> tuple[dict, dict]:
+def load(conn: sqlite3.Connection) -> tuple[dict, dict]:
     reports: dict[str, dict] = {}
     for ticker, period, *values in conn.execute(f"SELECT ticker, period, {', '.join(_FIELDS)} FROM financial_summaries"):
         reports.setdefault(ticker, {})[period] = dict(zip(_FIELDS, values, strict=True))
@@ -157,19 +161,27 @@ def _load(conn: sqlite3.Connection) -> tuple[dict, dict]:
     for ticker, month, revenue, prior in conn.execute(
             "SELECT ticker, month, revenue, prior_year_revenue FROM monthly_revenue ORDER BY first_seen_at"):
         revenues.setdefault(ticker, {})[month] = (revenue, prior)  # 同月份留下最新一列
+    # 官方只有開始同步之後的月份；更早的用 FinMind 歷史補，不覆蓋官方數字
+    history = {(ticker, month): revenue for ticker, month, revenue in conn.execute(
+        "SELECT ticker, month, revenue FROM revenue_history WHERE month >= ?", (f"{market_db.now().year - 2}-01",))}
+    for (ticker, month), revenue in history.items():
+        official, prior = revenues.setdefault(ticker, {}).get(month, (revenue, None))
+        if prior is None:
+            prior = history.get((ticker, f"{int(month[:4]) - 1}{month[4:]}"))
+        revenues[ticker][month] = (official, prior)
     return reports, revenues
 
 
 def scan() -> dict:
     now = market_db.now()
     today = now.date()
-    year = today.year - (1 if today.month > 3 else 2)  # 最近一份應已公布的年報
+    year = due_year(today)
     tickers = [stock["ticker"] for stock in stock_universe()]
     sectors = industries()
     errors: list[str] = []
     downloaded = streak = cash_streak = 0
     with closing(market_db.connect()) as conn:
-        reports, revenues = _load(conn)
+        reports, revenues = load(conn)
         if sum(ticker in reports for ticker in tickers) < len(tickers) / 2:
             return {"status": "error", "errors": ["財報彙總不到一半公司，保留上次結果"]}
         filings = {ticker: json.loads(facts) for ticker, facts in
@@ -185,7 +197,7 @@ def scan() -> dict:
             undecided = all(others) and result["rules"]["f_score"]["met"] is None
             if (undecided and "positive_cfo" in result["rules"]["f_score"].get("unknown", [])
                     and f"{year}-12-31" in reports.get(ticker, {}) and cash_streak < MAX_CONSECUTIVE_ERRORS):
-                time.sleep(FINMIND_INTERVAL)
+                time.sleep(revenue_history.interval())
                 try:
                     flows = _cash_flows(ticker, year)
                     cash_streak = 0

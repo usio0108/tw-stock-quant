@@ -33,7 +33,7 @@ In `.env`, uncomment `FUGLE_API_KEY` and set your key ([free sign-up](https://de
 docker compose -p tw-stock-quant up -d --build --wait
 ```
 
-Open http://localhost:3000. The market and stock pages work at once. The first sync takes about one hour to fill the technical list, and then runs every day at 02:00 Taipei time. On a new install the fundamental list is empty, because the public source only has the latest quarter and the history import is not built yet.
+Open http://localhost:3000. The market and stock pages work at once. The first sync takes about one hour to fill the technical list, and then runs every day at 02:00 Taipei time. The fundamental list takes about 9 hours on a new install, or about 16 hours without a free `FINMIND_TOKEN`, because the history is fetched from FinMind one stock at a time.
 
 **Do not run `docker compose down -v`. It deletes all stored history.**
 
