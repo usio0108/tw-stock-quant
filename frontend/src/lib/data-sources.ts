@@ -1,4 +1,4 @@
-// 「資料參考書」（/docs）的內容：網站上每一個看得到的數字、圖表、表格，各自來自哪裡、代表什麼。
+// 「資料參考書」（/admin/docs）的內容：網站上每一個看得到的數字、圖表、表格，各自來自哪裡、代表什麼。
 // 這份是人工維護的目錄，寫的是「現在的程式」實際做的事（對照 backend/data_service、backend/indicators、
 // frontend/src/app/api）；規劃中的來源只出現在「示範資料」的注意事項裡，且明講尚未接上。
 // 接上新來源或換掉示範資料時，請同步改這裡的 status／source，並更新 ARCHITECTURE.md 的真實 vs mock 對照表。

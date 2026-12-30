@@ -63,6 +63,7 @@ tw-stock-quant/
 - **全市場掃描** ✅：`securities-sync` 每晚更新資料後，依序做基本面、技術面與市場環境掃描，結果存 market.db，由中台 `/screening/*` 與 `/market/context` 提供；籌碼訊號在查詢時計算。單股技術篩選另有 CLI `backend.api.screen_stock`。
 - **單股基本面** 🟡：中台取 FinMind 原始財報，附上交易所與官方年報的數字供自動核對，再由 `backend.api.screen_fundamental` 計算。整體 `passed` 保持 null，因為來源沒有全面驗證。見 [基本面計算](docs/reference/fundamental-screening.md)。
 - **使用者設定** ✅：`lib/settings.ts` 定義選項，每項存一個瀏覽器 cookie，由伺服器端讀取後輸出畫面；不進資料庫，掃描門檻不開放調整。
+- **管理頁** ✅：`/admin` 用 `ADMIN_PASSWORD` 登入，登入狀態是簽章過的 cookie，存 7 天，換密碼就全部失效；連錯 5 次鎖 1 分鐘。頁面在伺服器端確認登入後才向中台 `/admin/status` 要資料，只能看，不能操作。資料參考書也在裡面。
 - **自選股** ✅：存瀏覽器 localStorage（單機），可在設定頁下載與匯入；多裝置同步成為實際需求時再評估後端保存。
 
 ### 1.3 部署
@@ -152,7 +153,7 @@ tw-stock-quant/
 
 ## 四、真實 vs mock 資料對照
 
-**mock 絕對不能看起來像真的**——本系統產出投資決策，錯誤數據是安全問題。判斷標準：yfinance／twstock 免金鑰拿得到的就接真的，拿不到的用 mock 佔位但型別合約先定好。具體做法見 [NOTES.md](NOTES.md#資料誠實三條規則)。面向使用者的白話版見前端 `/docs`（資料參考書），改動下表時一併更新 `frontend/src/lib/data-sources.ts`。
+**mock 絕對不能看起來像真的**——本系統產出投資決策，錯誤數據是安全問題。判斷標準：yfinance／twstock 免金鑰拿得到的就接真的，拿不到的用 mock 佔位但型別合約先定好。具體做法見 [NOTES.md](NOTES.md#資料誠實三條規則)。白話版見管理頁的資料參考書，改動下表時一併更新 `frontend/src/lib/data-sources.ts`。
 
 | 資料 | 狀態 | 來源 / 等什麼 |
 |------|------|--------------|

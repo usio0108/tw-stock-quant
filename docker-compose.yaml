@@ -43,6 +43,7 @@ services:
     restart: unless-stopped
     environment:
       DATA_SERVICE_URL: http://data-service:8001
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000"
     depends_on:

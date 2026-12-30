@@ -58,6 +58,8 @@ sudo ./svc.sh start
 sudo ./svc.sh status
 ```
 
+管理頁（網站左下角「管理」）的密碼是 `.env` 的 `ADMIN_PASSWORD`，建議至少 12 個英文字母與數字，不要用 `$` 或引號。沒設就不能登入；改了要執行 `docker compose -p tw-stock-quant up -d` 才會生效。
+
 `.env` 必須有 `FUGLE_API_KEY`，否則個股 K 線端點回 503；也可設定 PORT/BIND_ADDRESS，預設綁 `127.0.0.1:3000`。
 同一台 server 上先確認 3000 未被其他服務使用。對外使用 HTTPS reverse proxy 或 SSH tunnel；
 公開到外網前先升級 Next.js，16.2.9 在 npm audit 有 critical 告警。

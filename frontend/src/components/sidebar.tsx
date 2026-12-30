@@ -2,16 +2,16 @@
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ChevronLeft, ChevronRight, BarChart2, BookOpen, LineChart, ListFilter, Settings, Star } from "lucide-react"
+import { ChevronLeft, ChevronRight, BarChart2, LineChart, ListFilter, Lock, Settings, Star } from "lucide-react"
 
 const navItems = [
   { label: "市場總覽", href: "/market",     match: "/market",    icon: BarChart2 },
   { label: "個股分析", href: "/stock",      match: "/stock",     icon: LineChart },
   { label: "自選股",   href: "/watchlist",  match: "/watchlist", icon: Star },
   { label: "每週選股", href: "/screening",  match: "/screening", icon: ListFilter },
-  { label: "資料參考書", href: "/docs",     match: "/docs",      icon: BookOpen },
 ]
 const settingsItem = { label: "設定", href: "/settings", match: "/settings", icon: Settings }
+const adminItem = { label: "管理", href: "/admin", match: "/admin", icon: Lock }
 
 export function Sidebar() {
   const pathname = usePathname()
@@ -74,12 +74,12 @@ export function Sidebar() {
         <nav className="flex-1 px-2 py-3 space-y-0.5">
           {navItems.map(renderItem)}
         </nav>
-        <div className="border-t border-zinc-800 px-2 py-2">{renderItem(settingsItem)}</div>
+        <div className="border-t border-zinc-800 space-y-0.5 px-2 py-2">{renderItem(settingsItem)}{renderItem(adminItem)}</div>
       </aside>
 
       {/* Mobile bottom nav */}
       <nav className="md:hidden fixed inset-x-0 bottom-0 z-50 h-14 flex items-stretch bg-zinc-900 border-t border-zinc-800">
-        {[...navItems, settingsItem].map(({ label, href, match, icon: Icon }) => {
+        {[...navItems, settingsItem, adminItem].map(({ label, href, match, icon: Icon }) => {
           const active = pathname.startsWith(match)
           return (
             <Link
