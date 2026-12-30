@@ -1,18 +1,17 @@
 import type { ReactNode } from "react"
-import { Eye, ListChecks, Sunrise, TriangleAlert, type LucideIcon } from "lucide-react"
+import { BrainCircuit, ChartPie, ListChecks, TriangleAlert, type LucideIcon } from "lucide-react"
 import { Term } from "@/components/info-popover"
-import { NEUTRAL } from "@/lib/chart-colors"
 import type { PaperAccount, PaperKind } from "@/lib/types"
-import { formatDate } from "@/lib/utils"
+import { changeColor, cn, formatDate } from "@/lib/utils"
 import type { PaperLine } from "./paper-chart"
 
 export const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 
 // 帳戶顏色避開紅綠（漲跌專用）；三色通過色盲檢查，圖上另有圖例與數字
-export const ACCOUNTS: { kind: Exclude<PaperKind, "benchmark">; label: string; how: string; color: string; icon: LucideIcon }[] = [
-  { kind: "intraday", label: "盤中觀察", how: "AI 開盤前決定，盤中再看走勢調整", color: "#3987e5", icon: Eye },
-  { kind: "preopen", label: "只看開盤前", how: "同一個 AI，開盤後就不再改", color: "#c98500", icon: Sunrise },
-  { kind: "rule", label: "照規則買", how: "照選股規則買，不經過 AI", color: "#d55181", icon: ListChecks },
+export const ACCOUNTS: { kind: PaperKind; label: string; how: string; color: string; icon: LucideIcon }[] = [
+  { kind: "agent", label: "AI 全面分析", how: "AI 參考系統裡所有資料，自己決定買賣", color: "#3987e5", icon: BrainCircuit },
+  { kind: "rule", label: "投資策略", how: "只照我們設計的投資策略買賣", color: "#d55181", icon: ListChecks },
+  { kind: "benchmark", label: "只買 0050", how: "只能買 0050，用來和大盤比較", color: "#c98500", icon: ChartPie },
 ]
 
 export const signed = (value: number, digits = 2) => `${value > 0 ? "+" : ""}${value.toFixed(digits)}`
@@ -21,10 +20,27 @@ export const money = (value: number) => Math.round(value).toLocaleString("en-US"
 
 /** 有買進紀錄的帳戶才有曲線 */
 export function curves(accounts: Map<PaperKind, PaperAccount>, kinds: PaperKind[]): PaperLine[] {
-  return [...ACCOUNTS, { kind: "benchmark" as const, label: "0050", color: NEUTRAL }].flatMap(({ kind, label, color }) => {
+  return ACCOUNTS.flatMap(({ kind, label, color }) => {
     const points = accounts.get(kind)?.curve
-    return kinds.includes(kind) && points?.length ? [{ id: kind, label, color, dashed: kind === "benchmark", points }] : []
+    return kinds.includes(kind) && points?.length ? [{ id: kind, label, color, points }] : []
   })
+}
+
+/** 餘額為主，右邊是賺賠 %；紅賺綠賠，還沒賺賠是灰色 */
+export function Balance({ account, initial }: { account?: PaperAccount; initial: number }) {
+  const result = account?.return_pct ?? 0 // 還沒開戶或還沒結算就是沒賺沒賠，另有標籤說明
+  const profit = ((account?.equity_cents ?? initial) - initial) / 100
+  return (
+    <div className="mt-5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+      <p className="whitespace-nowrap text-[2.125rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white">
+        {money((account?.equity_cents ?? initial) / 100)}<span className="ml-1.5 text-sm font-normal tracking-normal text-zinc-400">元</span>
+      </p>
+      <p className={cn("text-right tabular-nums", changeColor(result))}>
+        <span className="block text-xl font-semibold leading-none">{percent(result)}</span>
+        {profit !== 0 && <span className="mt-1.5 block text-[0.8125rem] leading-none">{profit > 0 ? "+" : "−"}{money(Math.abs(profit))} 元</span>}
+      </p>
+    </div>
+  )
 }
 
 export function Stat({ name, help, children }: { name: string; help?: string; children: ReactNode }) {
@@ -37,7 +53,7 @@ export function Stat({ name, help, children }: { name: string; help?: string; ch
 }
 
 export function Problems({ accounts }: { accounts: PaperAccount[] }) {
-  const frozen = accounts.flatMap((account) => account.frozen.map((item) => ({ ...item, account: ACCOUNTS.find(({ kind }) => kind === account.kind)?.label ?? "0050 基準" })))
+  const frozen = accounts.flatMap((account) => account.frozen.map((item) => ({ ...item, account: ACCOUNTS.find(({ kind }) => kind === account.kind)?.label ?? "" })))
   if (!frozen.length) return null
   return (
     <section aria-labelledby="problems" className="rounded-2xl border border-amber-400/40 bg-amber-400/10 px-5 py-4">

@@ -9,14 +9,14 @@ import { changeColor, changeTone, cn, formatDate } from "@/lib/utils"
 import { AdminHeader } from "../admin-header"
 import { AutoRefresh } from "../auto-refresh"
 import { PaperChart } from "./paper-chart"
-import { ACCOUNTS, curves, FOCUS, money, percent, Problems, signed, Stat } from "./shared"
+import { ACCOUNTS, Balance, curves, FOCUS, percent, Problems, signed, Stat } from "./shared"
 
 export const metadata: Metadata = { title: "模擬交易｜台股分析" }
 
 const TRIAL_DAYS = 20 // 前 20 個交易日只檢查系統，不判斷好壞
 
 function Verdict({ accounts, started }: { accounts: Map<PaperKind, PaperAccount>; started: boolean }) {
-  const main = accounts.get("intraday") ?? accounts.get("preopen") ?? accounts.get("rule")
+  const main = accounts.get("agent") ?? accounts.get("rule") ?? accounts.get("benchmark")
   if (!started || main?.return_pct == null) {
     return (
       <section aria-labelledby="verdict" className="surface px-5 py-5 md:px-6">
@@ -30,7 +30,7 @@ function Verdict({ accounts, started }: { accounts: Map<PaperKind, PaperAccount>
     )
   }
   const label = ACCOUNTS.find((item) => item.kind === main.kind)!.label
-  const rivals = ([["preopen", "只看開盤前"], ["benchmark", " 0050"]] as const).flatMap(([kind, name]) => {
+  const rivals = ([["rule", "投資策略"], ["benchmark", " 0050"]] as const).flatMap(([kind, name]) => {
     const other = accounts.get(kind)?.return_pct
     if (kind === main.kind || other == null) return []
     const gap = main.return_pct! - other
@@ -55,8 +55,7 @@ function AccountCard({ item, account, benchmark, initial }: {
 }) {
   const Icon = item.icon
   const settled = account?.return_pct != null
-  const result = account?.return_pct ?? 0 // 還沒開戶或還沒結算就是沒賺沒賠，另有標籤說明
-  const gap = settled && benchmark?.return_pct != null ? result - benchmark.return_pct : null
+  const gap = settled && benchmark?.return_pct != null && item.kind !== "benchmark" ? account.return_pct! - benchmark.return_pct : null
   return (
     <article className="surface group relative flex flex-col px-5 pb-4 pt-4 transition-[filter] hover:brightness-115">
       <div className="flex items-center gap-2.5">
@@ -66,19 +65,16 @@ function AccountCard({ item, account, benchmark, initial }: {
           ? <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-[0.8125rem] tabular-nums", changeTone(account.day_change_pct))}>當日 {percent(account.day_change_pct)}</span>
           : <span className="ml-auto rounded-full bg-zinc-400/10 px-2.5 py-0.5 text-[0.8125rem] text-zinc-300">{account ? "等第一次結算" : "還沒開戶"}</span>}
       </div>
-      <p className={cn("mt-6 text-[2.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums", result ? changeColor(result) : "text-zinc-100")}>{percent(result)}</p>
-      <p className="mt-2.5 text-sm tabular-nums text-zinc-400">
-        {settled ? `${signed((account.equity_cents! - account.initial_cents) / 100, 0).replace(/\B(?=(\d{3})+$)/g, ",")} 元・目前 ${money(account.equity_cents! / 100)} 元` : `起始資金 ${money(initial / 100)} 元`}
-      </p>
+      <Balance account={account} initial={initial} />
       {settled && (
         <dl className="relative mt-5 space-y-2 border-t border-white/7 pt-4">
-          <Stat name="和 0050 差距" help="報酬率減掉 0050 的報酬率，單位是百分點。正數代表贏過大盤。"><span className={changeColor(gap)}>{gap == null ? "—" : signed(gap)}</span></Stat>
+          {item.kind !== "benchmark" && <Stat name="和 0050 差距" help="報酬率減掉 0050 的報酬率，單位是百分點。正數代表贏過大盤。"><span className={changeColor(gap)}>{gap == null ? "—" : signed(gap)}</span></Stat>}
           <Stat name="最大跌幅" help="從最高點算起，最多跌掉多少。越接近 0 越穩。">{percent(account.max_drawdown_pct)}</Stat>
         </dl>
       )}
-      <p className="mt-5 flex items-center gap-1 border-t border-white/7 pt-3.5 text-[0.8125rem] text-zinc-400 group-hover:text-zinc-100">
+      <div className="mt-auto pt-5"><p className="flex items-center gap-1 border-t border-white/7 pt-3.5 text-[0.8125rem] text-zinc-400 group-hover:text-zinc-100">
         買賣邏輯與交易紀錄<ChevronRight size={15} aria-hidden="true" className="ml-auto" />
-      </p>
+      </p></div>
     </article>
   )
 }
@@ -87,7 +83,7 @@ export default async function PaperPage() {
   await requireAdmin()
   const report = await fetchFromDataService<PaperReport>("/admin/paper").catch(() => null)
   const accounts = new Map(report?.accounts.map((account) => [account.kind, account]))
-  const lines = curves(accounts, ["intraday", "preopen", "rule", "benchmark"])
+  const lines = curves(accounts, ["agent", "rule", "benchmark"])
 
   return (
     <>

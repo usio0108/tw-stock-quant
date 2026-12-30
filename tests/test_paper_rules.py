@@ -58,7 +58,7 @@ def test_buys_whole_lots_when_affordable_and_odd_lots_otherwise(budget, limit, s
 
 
 def test_a_sale_splits_into_lots_and_the_odd_remainder():
-    account = Account("intraday", FEES, 0, {"2330": Position(2500, 100)})
+    account = Account("agent", FEES, 0, {"2330": Position(2500, 100)})
     orders = plan(Intent("2330", "sell", 10000, "理由"), account, {"2330": 10000})
     assert [(o.board, o.shares) for o in orders] == [("lot", 2000), ("odd", 500)]
 
@@ -118,7 +118,7 @@ def test_partial_fills_pay_the_same_total_as_one_fill():
 
 
 def test_single_stock_cap_counts_holdings_and_pending_orders():
-    account = Account("intraday", FEES, 900_000, {"2330": Position(10, 100_000)}, max_weight=0.2)
+    account = Account("agent", FEES, 900_000, {"2330": Position(10, 100_000)}, max_weight=0.2)
     assert plan(buy(0.10), account, {"2330": 10000})[0].shares == 9
     with pytest.raises(Rejected, match="單股上限"):
         plan(buy(0.11), account, {"2330": 10000})
@@ -128,20 +128,20 @@ def test_single_stock_cap_counts_holdings_and_pending_orders():
 
 
 def test_cash_reserved_by_pending_orders_cannot_be_spent_twice():
-    account = Account("intraday", FEES, 200_000, {"2317": Position(80, 800_000)}, [order(shares=15)])
+    account = Account("agent", FEES, 200_000, {"2317": Position(80, 800_000)}, [order(shares=15)])
     with pytest.raises(Rejected, match="現金不足"):
         plan(buy(0.10, ticker="2454"), account, {"2317": 10000, "2454": 10000})
 
 
 def test_todays_purchase_and_shares_already_on_sale_cannot_be_sold():
-    account = Account("intraday", FEES, 0, {"2330": Position(30, 300_000, bought_today=10)}, [order("sell", 5)])
+    account = Account("agent", FEES, 0, {"2330": Position(30, 300_000, bought_today=10)}, [order("sell", 5)])
     assert account.sellable("2330") == 15
     with pytest.raises(Rejected, match="可賣 15 股"):
         plan(Intent("2330", "sell", 10000, "理由", shares=16), account, {"2330": 10000})
 
 
 def test_only_one_stock_may_be_held_as_an_odd_lot():
-    account = Account("intraday", FEES, 100_000_000, {"2317": Position(10, 100_000), "2454": Position(2000, 20_000_000)})
+    account = Account("agent", FEES, 100_000_000, {"2317": Position(10, 100_000), "2454": Position(2000, 20_000_000)})
     prices = {"2330": 10000, "2317": 10000, "2454": 10000}
     with pytest.raises(Rejected, match="零股最多 1 檔，目前已有 2317"):
         plan(buy(0.01), account, prices)
@@ -154,7 +154,7 @@ def test_only_one_stock_may_be_held_as_an_odd_lot():
 
 
 def test_without_a_cap_one_stock_can_take_all_the_cash():
-    assert plan(buy(1), Account("intraday", FEES, 1_000_000), {"2330": 10000})[0].shares == 99
+    assert plan(buy(1), Account("agent", FEES, 1_000_000), {"2330": 10000})[0].shares == 99
 
 
 @pytest.mark.parametrize("bad", [{"max_weight": 0}, {"stop_loss": 1.5}, {"buy_logic": " "}])
@@ -166,7 +166,9 @@ def test_a_strategy_needs_its_logic_and_sane_limits(bad):
 def test_etf_is_for_the_benchmark_account_only():
     market = {"0050": Security("etf", 9150, 10065, 8235)}
     with pytest.raises(Rejected, match="普通股"):
-        rules.plan(buy(0.1, 9150, "0050"), Account("intraday", FEES, 1_000_000), market, at("08:30"))
+        rules.plan(buy(0.1, 9150, "0050"), Account("agent", FEES, 1_000_000), market, at("08:30"))
+    with pytest.raises(Rejected, match="只能買 0050"):
+        plan(buy(0.1), Account("benchmark", FEES, 1_000_000), {"2330": 10000})
     orders = rules.plan(buy(1, 9150, "0050"), Account("benchmark", FEES, 1_000_000), market, at("08:30"))
     assert [(o.shares, o.tax_ppm) for o in orders] == [(109, 1000)]
     orders = rules.plan(buy(1, 9150, "0050"), Account("benchmark", FEES, 10_000_000), market, at("08:30"))
@@ -174,6 +176,6 @@ def test_etf_is_for_the_benchmark_account_only():
 
 
 def test_missing_price_of_a_holding_blocks_buying():
-    account = Account("intraday", FEES, 1_000_000, {"2317": Position(10, 100_000)})
+    account = Account("agent", FEES, 1_000_000, {"2317": Position(10, 100_000)})
     with pytest.raises(Rejected, match="缺少持股現價.*2317"):
         plan(buy(0.1), account, {"2330": 10000})

@@ -37,7 +37,7 @@ def adjusted(market, day, cents):
 
 def bought(conn, day=28):
     """10,000 元起始，用每股 100 元買 19 股，手續費 2 元。"""
-    account = db.open_account(conn, "a", "intraday", PLAN, at("08:00", day), initial_cents=1_000_000)
+    account = db.open_account(conn, "a", "agent", PLAN, at("08:00", day), initial_cents=1_000_000)
     [order] = db.submit_decision(conn, account, "k", "計畫", [buy(0.2)], MARKET, at("08:30", day))["order_ids"]
     db.fill_order(conn, order, quote("09:01", day=day))
     return account
@@ -169,7 +169,7 @@ def test_admin_report_figures(env):
 
 def test_curve_starts_at_the_first_purchase_and_stop_is_optional(env):
     conn, market = env
-    account = db.open_account(conn, "a", "intraday", Strategy("v1", "買", "賣"), at("08:00", 28))
+    account = db.open_account(conn, "a", "agent", Strategy("v1", "買", "賣"), at("08:00", 28))
     for day in (28, 29, 30):
         prices(market, day, 10000)
     [order] = db.submit_decision(conn, account, "k", "計畫", [buy(0.2)], MARKET, at("08:30", 29))["order_ids"]

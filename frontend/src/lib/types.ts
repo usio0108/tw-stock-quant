@@ -496,7 +496,7 @@ export interface AdminStatus {
 // ─── 中台 /admin/paper ──────────────────────────────────────────────────────────
 // [真實] data/paper.db 的模擬交易；沒有帳戶時 accounts 是空的，不放假資料
 
-export type PaperKind = "intraday" | "preopen" | "rule" | "benchmark"
+export type PaperKind = "agent" | "rule" | "benchmark"
 
 export interface PaperHolding {
   ticker: string

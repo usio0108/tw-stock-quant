@@ -11,7 +11,7 @@ import { changeColor, cn, formatDate, formatTimeShort } from "@/lib/utils"
 import { AdminHeader } from "../../admin-header"
 import { AutoRefresh } from "../../auto-refresh"
 import { PaperChart } from "../paper-chart"
-import { ACCOUNTS, curves, FOCUS, money, percent, Problems, Stat } from "../shared"
+import { ACCOUNTS, Balance, curves, FOCUS, money, percent, Problems, Stat } from "../shared"
 
 export const metadata: Metadata = { title: "模擬帳戶｜台股分析" }
 
@@ -125,7 +125,7 @@ function Rules({ rules }: { rules: PaperReport["rules"] }) {
       </summary>
       <ul className="list-disc space-y-1.5 pb-5 pl-9 pr-4 pt-1 text-sm leading-relaxed text-zinc-300">
         <li>每個帳戶 {money(rules.initial_cents / 100)} 元開始，中途不加錢。</li>
-        <li>錢夠買一張就只買整張，不夠才買零股。整張不限檔數，零股最多 {rules.max_odd_tickers} 檔。</li>
+        <li>錢夠買一張就只買整張，不夠才買零股。整張不限檔數，零股最多 {rules.max_odd_tickers} 檔。只買 0050 的帳戶會連零股一起買滿。</li>
         <li>當天買進的股票，當天不能賣。</li>
         <li>手續費買賣各 {rules.commission_ppm / 10_000}%，最低 {rules.min_fee_cents / 100} 元；賣出再收證交稅 {rules.tax_ppm / 10_000}%。</li>
       </ul>
@@ -141,7 +141,6 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
   const report = await fetchFromDataService<PaperReport>("/admin/paper").catch(() => null)
   const accounts = new Map(report?.accounts.map((entry) => [entry.kind, entry]))
   const account = accounts.get(item.kind)
-  const result = account?.return_pct ?? 0
   const own = curves(accounts, [item.kind])
   const Icon = item.icon
 
@@ -159,11 +158,10 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
                 <h1 id="account" className="flex items-center gap-2.5 text-lg font-semibold text-white">
                   <span className="flex size-8 items-center justify-center rounded-lg" style={{ background: `${item.color}26`, color: item.color }}><Icon size={17} aria-hidden="true" /></span>{item.label}
                 </h1>
-                <p className={cn("mt-5 text-[2.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums", result ? changeColor(result) : "text-zinc-100")}>{percent(result)}</p>
+                <Balance account={account} initial={account?.initial_cents ?? report.rules.initial_cents} />
                 <p className="mt-2.5 text-sm text-zinc-400">{account ? account.as_of ? `收盤資料 ${formatDate(account.as_of)}` : "等第一次收盤結算" : "還沒開戶"}</p>
               </div>
               <dl className="grid content-center gap-x-10 gap-y-2.5 sm:grid-cols-2">
-                <Stat name="總資產">{money((account?.equity_cents ?? account?.initial_cents ?? report.rules.initial_cents) / 100)} 元</Stat>
                 <Stat name="起始資金">{money((account?.initial_cents ?? report.rules.initial_cents) / 100)} 元</Stat>
                 <Stat name="當日漲跌"><span className={changeColor(account?.day_change_pct)}>{percent(account?.day_change_pct)}</span></Stat>
                 <Stat name="現金比例">{account?.cash_pct == null ? "—" : `${account.cash_pct.toFixed(0)}%`}</Stat>

@@ -19,7 +19,7 @@ def conn(tmp_path, monkeypatch):
         yield connection
 
 
-def account(conn, kind="intraday"):
+def account(conn, kind="agent"):
     return db.open_account(conn, kind, kind, PLAN, at("08:00", 29), initial_cents=1_000_000)
 
 
@@ -39,7 +39,7 @@ def test_cash_and_holdings_are_rebuilt_from_the_ledger_after_a_restart(conn):
 
 
 def test_accounts_start_with_100000_dollars(conn):
-    acc = db.open_account(conn, "a", "intraday", PLAN, at("08:00"))
+    acc = db.open_account(conn, "a", "agent", PLAN, at("08:00"))
     assert db.load_account(conn, acc, at("08:00")).cash == 100_000 * 100
 
 
@@ -83,7 +83,7 @@ def test_one_bad_order_rejects_the_whole_decision_but_keeps_a_record(conn):
 
 
 def test_orders_in_one_decision_share_the_same_cash_and_odd_lot_slot(conn):
-    acc = db.open_account(conn, "big", "intraday", Strategy("v1", "買", "賣"), at("08:00"), initial_cents=30_000_000)
+    acc = db.open_account(conn, "big", "agent", Strategy("v1", "買", "賣"), at("08:00"), initial_cents=30_000_000)
     lots = [buy(0.4), buy(0.4, ticker="2317")]
     assert "現金不足" in submit(conn, acc, *lots, buy(0.4, ticker="2454"))["rejected"]
     assert "零股最多" in submit(conn, acc, buy(0.1), buy(0.1, ticker="2317"), key="k2")["rejected"]
@@ -94,7 +94,7 @@ def test_cancelling_releases_the_cash_but_keeps_what_was_filled(conn):
     acc = account(conn)
     [order_id] = submit(conn, acc, buy(0.2))["order_ids"]
     db.fill_order(conn, order_id, quote("09:01", size=5))
-    other = db.open_account(conn, "other", "intraday", PLAN, at("08:00"))
+    other = db.open_account(conn, "other", "agent", PLAN, at("08:00"))
     assert not db.cancel_order(conn, other, order_id)
     assert db.cancel_order(conn, acc, order_id)
     assert not db.cancel_order(conn, acc, order_id)
@@ -104,8 +104,7 @@ def test_cancelling_releases_the_cash_but_keeps_what_was_filled(conn):
 
 
 def test_decision_time_rules(conn):
-    acc, morning = account(conn), account(conn, "preopen")
-    assert "09:00 前" in submit(conn, morning, now="09:00")["rejected"]
+    acc = account(conn)
     assert "是否還成立" in submit(conn, acc, now="10:30")["rejected"]
     assert submit(conn, acc, key="hold", now="10:30", thesis_holds=True)["rejected"] is None  # 不動作也留紀錄
     with pytest.raises(Rejected, match="已結束"):

@@ -3,13 +3,12 @@
 import { useEffect, useRef, useState } from "react"
 import { ColorType, createChart, CrosshairMode, LineSeries, LineStyle, type ISeriesApi } from "lightweight-charts"
 import { boundChartZoom } from "@/lib/chart-zoom-bound"
-import { cn, formatDate } from "@/lib/utils"
+import { formatDate } from "@/lib/utils"
 
 export interface PaperLine {
   id: string
   label: string
   color: string
-  dashed?: boolean
   points: { date: string; return_pct: number }[]
 }
 
@@ -34,7 +33,7 @@ export function PaperChart({ lines }: { lines: PaperLine[] }) {
     })
     const series: ISeriesApi<"Line">[] = lines.map((line) => {
       const item = chart.addSeries(LineSeries, {
-        color: line.color, lineWidth: 2, lineStyle: line.dashed ? LineStyle.Dashed : LineStyle.Solid, priceLineVisible: false,
+        color: line.color, lineWidth: 2, priceLineVisible: false,
       })
       item.setData(line.points.map((point) => ({ time: point.date, value: point.return_pct })))
       return item
@@ -54,7 +53,7 @@ export function PaperChart({ lines }: { lines: PaperLine[] }) {
           const value = hovered ? line.points.find((point) => point.date === hovered)?.return_pct : line.points.at(-1)?.return_pct
           return (
             <span key={line.id} className="flex items-center gap-2 text-zinc-300">
-              <span aria-hidden="true" className={cn("w-4 border-t-2", line.dashed && "border-dashed")} style={{ borderColor: line.color }} />
+              <span aria-hidden="true" className="h-0.5 w-4 rounded-full" style={{ background: line.color }} />
               {line.label}<span className="font-medium tabular-nums text-white">{value == null ? "—" : percent(value)}</span>
             </span>
           )

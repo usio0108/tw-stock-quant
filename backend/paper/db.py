@@ -31,7 +31,7 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
     id               INTEGER PRIMARY KEY,
     name             TEXT NOT NULL UNIQUE,
-    kind             TEXT NOT NULL CHECK(kind IN ('intraday','preopen','rule','benchmark')),
+    kind             TEXT NOT NULL CHECK(kind IN ('agent','rule','benchmark')),  -- benchmark 只能買 0050
     strategy_version TEXT NOT NULL,  -- 模型、提示詞或規則的版本；改了就開新帳戶
     buy_logic        TEXT NOT NULL,  -- 給人看的買進邏輯
     sell_logic       TEXT NOT NULL,
@@ -226,9 +226,7 @@ def _check_decision(conn: sqlite3.Connection, account_id: int, account: Account,
         raise Rejected("帳戶已停用")
     if not summary.strip():
         raise Rejected("決策要寫理由")
-    if account.kind == "preopen" and phase != "preopen":
-        raise Rejected("這個帳戶只能在 09:00 前決策")
-    if account.kind == "intraday" and phase == "intraday" and thesis_holds is None:
+    if account.kind == "agent" and phase == "intraday" and thesis_holds is None:
         raise Rejected("盤中決策要回答早上的理由是否還成立")
 
 

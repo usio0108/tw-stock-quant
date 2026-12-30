@@ -12,6 +12,7 @@ Board = Literal["lot", "odd"]  # 整股／零股，各有自己的報價
 LOT = 1000
 OPEN, LAST_MATCH = time(9, 0), time(13, 25)  # 13:25 起是收盤集合競價，不模擬
 TAX_PPM = {"stock": 3000, "etf": 1000}
+BENCHMARK = "0050"  # benchmark 帳戶唯一能買的標的
 MAX_ODD_TICKERS = 1  # 整張不限檔數，零股最多一檔
 _TICKS = {"stock": ((1000, 1), (5000, 5), (10000, 10), (50000, 50), (100000, 100), (None, 500)),
           "etf": ((5000, 1), (None, 5))}
@@ -209,6 +210,8 @@ def _plan_buy(intent: Intent, account: Account, market: dict[str, Security]) -> 
     ticker, benchmark = intent.ticker, account.kind == "benchmark"
     if intent.weight is None or not 0 < intent.weight <= 1:
         raise Rejected("買進要給 0 到 1 之間的資金比例")
+    if benchmark and ticker != BENCHMARK:
+        raise Rejected(f"這個帳戶只能買 {BENCHMARK}")
     if market[ticker].kind != "stock" and not benchmark:
         raise Rejected("只能買普通股")
     missing = [held for held in account.positions if held not in market]
