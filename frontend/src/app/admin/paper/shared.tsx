@@ -34,11 +34,11 @@ export function Balance({ account, initial }: { account?: PaperAccount; initial:
   const result = account?.return_pct ?? 0 // 還沒開戶或還沒結算就是沒賺沒賠，另有標籤說明
   const profit = ((account?.equity_cents ?? initial) - initial) / 100
   return (
-    <div className="mt-5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-      <p className="whitespace-nowrap text-[2.125rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white">
+    <div className="mt-5 flex items-end justify-between gap-x-3">
+      <p className="whitespace-nowrap text-[1.8125rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white">
         {money((account?.equity_cents ?? initial) / 100)}<span className="ml-1.5 text-sm font-normal tracking-normal text-zinc-400">元</span>
       </p>
-      <p className={cn("text-right tabular-nums", changeColor(result))}>
+      <p className={cn("whitespace-nowrap text-right tabular-nums", changeColor(result))}>
         <span className="block text-xl font-semibold leading-none">{percent(result)}</span>
         {profit !== 0 && <span className="mt-1.5 block text-[0.8125rem] leading-none">{profit > 0 ? "+" : "−"}{money(Math.abs(profit))} 元</span>}
       </p>

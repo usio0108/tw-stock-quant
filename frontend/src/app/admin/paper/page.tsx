@@ -97,7 +97,7 @@ export default async function PaperPage() {
           <>
             <EngineAlert message={report.engine_alert} />
             <Problems accounts={report.accounts} />
-            <section aria-label="三個帳戶" className="grid gap-4 md:grid-cols-3">
+            <section aria-label="三個帳戶" className="grid gap-4 xl:grid-cols-3">
               {ACCOUNTS.map((item) => (
                 <AccountCard key={item.kind} item={item} account={accounts.get(item.kind)}
                   initial={accounts.get(item.kind)?.initial_cents ?? report.rules.initial_cents} />
