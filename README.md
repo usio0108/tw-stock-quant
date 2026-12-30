@@ -82,11 +82,8 @@ docker compose -p tw-stock-quant up -d --build --wait
 | 踩過的坑、決策原因 | [NOTES.md](NOTES.md) |
 | 中台 API | [data_service/README.md](backend/data_service/README.md) |
 
-## 參考專案
-
-- [kevin801221/stock-strategies-only](https://github.com/kevin801221/stock-strategies-only)（MIT）：選股因子
-- [locupleto/streamlit-lightweight-charts-v5](https://github.com/locupleto/streamlit-lightweight-charts-v5)（MIT）：圖表
-
 ## 授權
 
 [MIT](LICENSE)
+
+圖表使用 [TradingView](https://www.tradingview.com/) 的 Lightweight Charts™（Apache 2.0，Copyright © TradingView, Inc.）。

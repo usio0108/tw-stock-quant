@@ -30,9 +30,11 @@ def test_state_follows_the_latest_try_of_each_page(log):
     assert state("chip")["state"] == "never"
     log("twse_t86", "a", "error", 7, "HTTP 502")
     log("twse_margin", "b", "ok", 7)
-    assert (state("chip")["state"], state("chip")["failing"]) == ("error", 1)
+    assert (state("chip")["state"], state("chip")["failing"]) == ("partial", 1)
     log("twse_t86", "a", "ok", 6)
     assert state("chip")["state"] == "ok"
+    log("financials", "x", "error", 6)
+    assert state("financials")["state"] == "error"
 
 
 def test_old_success_is_stale_and_old_errors_are_not_current(log):
@@ -56,3 +58,22 @@ def test_logs_are_newest_first_limited_and_filterable(log):
 
 def test_missing_database_is_empty(log):
     assert main.get_admin_status()["tasks"] == []
+
+
+def test_history_counts_pages_per_day_and_forgives_a_successful_retry(log):
+    log("twse_t86", "a", "error", 26)
+    log("twse_t86", "a", "ok", 25)
+    log("twse_margin", "b", "error", 3)
+    days = state("chip")["days"]
+    assert len(days) == admin.HISTORY_DAYS and days[-1] == {"date": "2026-12-30", "pages": 1, "failed": 1}
+    assert days[-2] == {"date": "2026-12-29", "pages": 1, "failed": 0} and days[0]["pages"] == 0
+
+
+def test_backfill_has_its_own_progress_and_does_not_flood_the_logs(log):
+    log("financials", "x", "ok", 8)
+    for number in range(10):
+        log("finmind", str(number), "ok", number * 0.05)
+    result = main.get_admin_status()
+    assert [row["source"] for row in result["logs"]] == ["financials"]
+    assert result["backfill"]["per_hour"] == pytest.approx(22, abs=1)
+    assert len(main.get_admin_status(task="backfill")["logs"]) == 10

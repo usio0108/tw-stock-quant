@@ -56,3 +56,5 @@ Most data sources restrict redistribution. Do not publish or share the database.
 ## License
 
 [MIT](LICENSE)
+
+Charts use Lightweight Charts™ by [TradingView](https://www.tradingview.com/) (Apache 2.0, Copyright © TradingView, Inc.).
