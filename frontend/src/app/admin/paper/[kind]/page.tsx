@@ -15,7 +15,7 @@ import { ACCOUNTS, Balance, curves, FOCUS, money, percent, Problems, Stat } from
 
 export const metadata: Metadata = { title: "模擬帳戶｜台股分析" }
 
-const CELL = "whitespace-nowrap px-3 py-3 text-right tabular-nums"
+const CELL = "whitespace-nowrap px-2.5 py-3 text-right tabular-nums"
 
 function Holdings({ rows }: { rows: PaperHolding[] }) {
   if (!rows.length) return <p className="px-4 pb-5 pt-3 text-sm text-zinc-400">目前全部是現金，沒有持股。</p>
@@ -33,11 +33,11 @@ function Holdings({ rows }: { rows: PaperHolding[] }) {
           </li>
         ))}
       </ul>
-      <table className="hidden w-full text-sm md:table">
+      <div className="hidden overflow-x-auto md:block"><table className="w-full text-sm">
         <thead className="text-[0.8125rem] text-zinc-400">
           <tr className="border-b border-white/7">
             <th scope="col" className="px-4 py-2 text-left font-normal">股票</th>
-            {["股數", "平均成本", "收盤價", "報酬率", "占比"].map((name) => <th key={name} scope="col" className="px-3 py-2 text-right font-normal">{name}</th>)}
+            {["股數", "平均成本", "收盤價", "報酬率", "占比"].map((name) => <th key={name} scope="col" className="px-2.5 py-2 text-right font-normal">{name}</th>)}
             <th scope="col" className="px-4 py-2 text-right font-normal">狀態</th>
           </tr>
         </thead>
@@ -54,7 +54,7 @@ function Holdings({ rows }: { rows: PaperHolding[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </>
   )
 }
