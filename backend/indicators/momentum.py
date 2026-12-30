@@ -2,6 +2,8 @@
 
 import pandas as pd
 
+from .smoothing import wilder
+
 
 def rsi(close: pd.Series, window: int = 14) -> pd.Series:
     """RSI，用 Wilder's smoothing（TA-Lib、TradingView、券商看盤軟體的標準算法）。
@@ -14,18 +16,10 @@ def rsi(close: pd.Series, window: int = 14) -> pd.Series:
     gain = delta.clip(lower=0)
     loss = (-delta).clip(lower=0)
 
-    avg_gain = pd.Series(index=close.index, dtype="float64")
-    avg_loss = pd.Series(index=close.index, dtype="float64")
     if len(close) <= window:
-        return avg_gain
+        return pd.Series(index=close.index, dtype="float64")
 
-    avg_gain.iloc[window] = gain.iloc[1 : window + 1].mean()
-    avg_loss.iloc[window] = loss.iloc[1 : window + 1].mean()
-    for i in range(window + 1, len(close)):
-        avg_gain.iloc[i] = (avg_gain.iloc[i - 1] * (window - 1) + gain.iloc[i]) / window
-        avg_loss.iloc[i] = (avg_loss.iloc[i - 1] * (window - 1) + loss.iloc[i]) / window
-
-    rs = avg_gain / avg_loss
+    rs = wilder(gain, window) / wilder(loss, window)
     # 全段沒下跌時 avg_loss=0 → rs=inf → RSI=100，是定義上的正確值
     return 100 - 100 / (1 + rs)
 
@@ -49,14 +43,14 @@ def kd(
     # 填 50 會在價格沒變時算出假的金叉
     rsv = (close - lowest) / span * 100
 
-    k = pd.Series(index=close.index, dtype="float64")
-    d = pd.Series(index=close.index, dtype="float64")
+    k = [float("nan")] * len(close)
+    d = k.copy()
     prev_k = prev_d = 50.0
-    for i in range(len(close)):
-        if pd.isna(rsv.iloc[i]):
+    for i, value in enumerate(rsv.tolist()):
+        if pd.isna(value):
             continue
-        prev_k = prev_k * 2 / 3 + rsv.iloc[i] / 3
+        prev_k = prev_k * 2 / 3 + value / 3
         prev_d = prev_d * 2 / 3 + prev_k / 3
-        k.iloc[i] = prev_k
-        d.iloc[i] = prev_d
-    return k, d
+        k[i] = prev_k
+        d[i] = prev_d
+    return pd.Series(k, index=close.index, dtype="float64"), pd.Series(d, index=close.index, dtype="float64")
