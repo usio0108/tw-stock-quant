@@ -1,17 +1,21 @@
 import numpy as np
 import pandas as pd
 import pytest
-import talib
 
 from backend.indicators.momentum import kd, rsi
 from backend.indicators.trend import crossover
 
 
-def test_rsi_matches_talib_exactly(ohlcv):
-    # TA-Lib 的 RSI 就是 Wilder 原版（SMA 種子 + 遞迴平滑），應該逐根吻合
-    ours = rsi(ohlcv["close"], 14)
-    ref = talib.RSI(ohlcv["close"].to_numpy(), 14)
-    np.testing.assert_allclose(ours.to_numpy()[14:], ref[14:], atol=1e-8)
+def test_rsi_hand_computed():
+    # 種子：漲 2、跌 1 → 平均漲 1、跌 0.5 → RSI 66.67；再漲 1 → 平均漲 1、跌 0.25 → RSI 80
+    out = rsi(pd.Series([10.0, 12.0, 11.0, 12.0]), 2)
+    assert out.iloc[:2].isna().all()
+    np.testing.assert_allclose(out.iloc[2:], [200 / 3, 80.0])
+
+
+def test_rsi_is_missing_until_the_price_moves():
+    out = rsi(pd.Series([100.0] * 30 + [101.0]), 14)
+    assert out.iloc[:30].isna().all() and out.iloc[30] == 100.0
 
 
 def test_rsi_too_short_is_all_nan():

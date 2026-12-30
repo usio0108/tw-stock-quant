@@ -1,16 +1,15 @@
 import numpy as np
 import pandas as pd
-import talib
 
 from backend.indicators.volatility import atr
 
 
-def test_atr_matches_talib_exactly(ohlcv):
-    ours = atr(ohlcv["high"], ohlcv["low"], ohlcv["close"], 14)
-    ref = talib.ATR(
-        ohlcv["high"].to_numpy(), ohlcv["low"].to_numpy(), ohlcv["close"].to_numpy(), 14
-    )
-    np.testing.assert_allclose(ours.to_numpy()[14:], ref[14:], atol=1e-8)
+def test_atr_hand_computed():
+    # 真實波幅 2、4（跳空，用前收盤算）→ 種子 3；下一根 5 → (3 + 5) / 2 = 4
+    high, low, close = pd.Series([11.0, 12.0, 15.0, 15.0]), pd.Series([9.0, 10.0, 13.0, 10.0]), pd.Series([10.0, 11.0, 14.0, 12.0])
+    out = atr(high, low, close, 2)
+    assert out.iloc[:2].isna().all()
+    np.testing.assert_allclose(out.iloc[2:], [3.0, 4.0])
 
 
 def test_atr_too_short_is_all_nan():

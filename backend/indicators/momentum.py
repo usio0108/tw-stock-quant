@@ -1,27 +1,13 @@
 """動能類指標：RSI / KD。"""
 
 import pandas as pd
-
-from .smoothing import wilder
+import talib
 
 
 def rsi(close: pd.Series, window: int = 14) -> pd.Series:
-    """RSI，用 Wilder's smoothing（TA-Lib、TradingView、券商看盤軟體的標準算法）。
-
-    種子＝前 window 根漲跌幅的簡單平均，之後遞迴平滑（等價於 alpha=1/window 的 EMA）。
-    用簡單移動平均算出來的數字會跟看盤軟體差 2～5，使用者對照時會以為系統算錯。
-    資料不足一個 window 時整段回 NaN，由呼叫端決定怎麼呈現。
-    """
-    delta = close.diff()
-    gain = delta.clip(lower=0)
-    loss = (-delta).clip(lower=0)
-
-    if len(close) <= window:
-        return pd.Series(index=close.index, dtype="float64")
-
-    rs = wilder(gain, window) / wilder(loss, window)
-    # 全段沒下跌時 avg_loss=0 → rs=inf → RSI=100，是定義上的正確值
-    return 100 - 100 / (1 + rs)
+    """RSI（Wilder's smoothing，和券商看盤軟體相同）；資料不足一個 window 時為 NaN。"""
+    # 股價還沒動過時 RSI 無定義（0/0），TA-Lib 會回 0，看起來像超賣
+    return talib.RSI(close, window).where(close.diff().abs().cumsum() > 0)
 
 
 def kd(
