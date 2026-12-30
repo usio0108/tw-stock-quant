@@ -1,8 +1,6 @@
 # CI 與 server 部署
 
-GitHub 雲端 CI 用 `pytest -q` 執行完整離線測試，涵蓋指標、個股 JSON、上市櫃來源、快取及單股技術與基本面研究，再跑 production image build、image 內離線 Node 指標判讀檢查、容器健康檢查及前端到中台的搜尋請求。
-搜尋使用 `data/market.db`（沒資料時退回 twstock 本機代碼表），測試一律隔離 market.db，不把外部行情來源的暫時失敗當成 CI 失敗。
-所有 push 都跑 CI；只有 main 的 CI 成功後會自動部署。PR 不會使用正式 server runner。
+所有 push 都跑 CI：離線測試、image 建置與容器健康檢查。只有 main 的 CI 成功後才會自動部署。
 
 | 項目 | 設定 |
 |---|---|
@@ -26,15 +24,6 @@ docker compose -p tw-stock-quant ps
 
 `PORT` 控制宿主機映射，容器內仍是 3000，中台仍是 Compose 內網的 8001。PowerShell 的設定只影響目前視窗與子程序，不會修改 server。若要固定本機設定，可在未追蹤的根目錄 `.env` 加入 `PORT=3107`，保留其他既有設定；同名 shell 環境變數優先於 `.env`。
 
-手動檢查以下位置：
-
-1. 「K 線圖」展開「圖表指標怎麼看」；副圖由上至下為成交量、RSI、MACD、KD、ATR。
-2. 「速查指標」查看 KD(9,3,3)、ATR(14) 卡片，滑過或點按有虛線的指標名稱可看說明。
-3. 切換週期確認每根 K 棒時間提示，資料不足時顯示 —。今日分鐘線是否不足取決於當時實際資料根數。
-4. 控制欄看不到捲軸，仍能滾動至五檔報價。
-
-`stale_adjust` 是異常狀態，不需刻意改正式資料觸發；已有離線及本機測試中台驗證 503、舊資料隱藏與後續恢復。數值對照及限制見 [indicator-review.md](reference/indicator-review.md)。
-
 離線檢查可在根目錄執行：
 
 ```powershell
@@ -43,13 +32,6 @@ uv run --no-sync pytest -q
 docker run --rm --network none --mount "type=bind,src=$PWD/frontend,dst=/checks,readonly" tw-stock-quant:latest node --experimental-strip-types /checks/scripts/check-indicators.mjs
 ```
 
-最後一條使用剛建置的專案 image 和唯讀原始碼，無需額外安裝 Node 測試框架。
-
-單股技術面篩選需運行中的中台，可執行 `uv run python -m backend.api.screen_stock 2330`，
-或 `docker compose exec -T -w /app frontend python -m backend.api.screen_stock 2330`。
-此功能尚未接到選股頁；JSON 分數為規則符合度，CLI 一律排除當日 K，需檢查 `as_of`。
-完整規則與狀態見 [technical-screening.md](reference/technical-screening.md)。
-
 ## Server 首次設定
 
 使用能操作 Docker 的 genton 帳號，將 repo clone 到部署目錄；runner 安裝目錄與 clone 分開。
@@ -57,7 +39,7 @@ docker run --rm --network none --mount "type=bind,src=$PWD/frontend,dst=/checks,
 
 ```bash
 mkdir -p /mnt/ssd/self-proj
-git clone https://github.com/neilyonglu/tw-stock-quant.git /mnt/ssd/self-proj/tw-stock-quant
+git clone https://github.com/usio0108/tw-stock-quant.git /mnt/ssd/self-proj/tw-stock-quant
 cd /mnt/ssd/self-proj/tw-stock-quant
 git switch main
 git fetch origin main
@@ -78,7 +60,7 @@ sudo ./svc.sh status
 
 `.env` 必須有 `FUGLE_API_KEY`，否則個股 K 線端點回 503；也可設定 PORT/BIND_ADDRESS，預設綁 `127.0.0.1:3000`。
 同一台 server 上先確認 3000 未被其他服務使用。對外使用 HTTPS reverse proxy 或 SSH tunnel；
-公開前先升級 Next.js 16.2.9，現有版本在 npm audit 有 critical 安全告警。
+公開到外網前先升級 Next.js，16.2.9 在 npm audit 有 critical 告警。
 
 ## 部署與驗收
 
@@ -94,6 +76,11 @@ docker compose -p tw-stock-quant logs --tail 100
 ```
 
 部署後手動打開上市 2330 與上櫃 6488，確認搜尋、K 線與基本面都有資料；容器健康檢查不會驗證外部行情來源。
+
+不要使用 `down -v`，它會刪除正式 SQLite volume。
+要重新部署，可在 Actions → Test and deploy stock dashboard → Run workflow 選 main 手動重跑。
+
+## 每日同步與手動回補
 
 清單與市場解析可在根目錄離線驗證：
 
@@ -121,6 +108,8 @@ docker compose exec -T securities-sync python -m backend.data.daily_prices_sync 
 ```bash
 docker compose exec -T securities-sync sh -c "python -m backend.data.adjusted_prices_sync; python -m backend.screening.scan"
 ```
+
+## 補歷史資料與驗證
 
 要一次補多年的日行情、法人與融資、還原日 K（回測與事件研究用），在部署目錄執行：
 
@@ -159,7 +148,3 @@ docker compose exec -T securities-sync python -m backend.data.completeness
 每個月份與季度、每個市場印一行，`missing` 是缺的公司。每月 10 日前營收還沒公布完，有缺是正常的。財報沒回補過全市場時，幾乎都會列為缺。
 
 中斷後重跑同一指令即可，已定案的日期會略過。輸出 `status` 為 `error` 時看 `errors` 與 `fetch_log`；某市場連續失敗 3 次會停止請求，稍後再重跑。
-
-不要使用 `down -v`，它會刪除正式 SQLite volume。
-可在 Actions → Test and deploy stock dashboard → Run workflow 選 main 手動重跑。
-CI／部署是否可用以 GitHub 實際執行結果為準；workflow 推送成功不代表 server 已部署。

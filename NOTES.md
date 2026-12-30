@@ -9,22 +9,18 @@
 |------|------|
 | 不用 FinLab | 付費，要完全自控 |
 | 推播用 Telegram Bot | LINE Notify 已於 2025 停止服務 |
-| 籌碼面用 FinMind | TWSE 官方 API 格式散，FinMind 整合好（免費 600 req/hr） |
-| 事件研究自建（`statsmodels`+`scipy`） | PyPI 無現成台股套件，約 100 行 |
+| 事件研究自建（只用 pandas／numpy） | PyPI 無現成台股套件；正式 image 不含研究套件 |
 | Dashboard 用 Next.js（非 Streamlit） | 目標使用者是一般大眾，需手機支援與視覺公信力 |
 | Docker Compose＋self-hosted runner 部署 | 同一 Node＋Python image 分別跑前端與中台，main CI 通過後部署指定 SHA；取代早期 Vercel／Railway／Render 規劃，設定見 [MAINTAINERS.md](docs/MAINTAINERS.md) |
 | 資料中台獨立成 `backend/data_service/`（FastAPI） | 前後端都要 raw 資料；隊友需要穩定的 HTTP contract，不該讀 Next.js 內部細節 |
 | 快取持久化選 SQLite 不選 Parquet | 每日補 K 棒、除權息覆寫都是逐列 upsert，SQLite 天生支援；Parquet 一次寫整檔不適合快取，降級為未來回測匯出格式（2026-07-23） |
 | 指標共用入口在 `backend/indicators/`，個股 wrapper 在 `backend/api/get_stock_data.py` | 個股頁與未來批次掃描共用計算，JSON 組裝不混入資料中台 |
 | 深色主題寫死 `<html className="dark">`，不用 next-themes | 本來就沒有亮色 variant、沒有 toggle UI；系統偏好偵測整套用不到 |
-| 選股表排序手刻 `useState`，不裝 TanStack Table | 只有 3 欄要排序；表格複雜度提高再換 |
-| 正式排程用 GitHub Actions，APScheduler 僅本機測試 | 雲端免費、電腦關著也能跑 |
 | Route Handler 用 `uv run python` 不用系統 `python3` | Windows PATH 的 `python3` 會解析到 Store stub 靜默失敗；順帶讓前後端共用同一個 `.venv`，TA-Lib 兩邊都可用（2026-09-20） |
 | Phase 維持水平順序推進（1→2→…→6），不改成先跑通最小管線 | 2026-09-22 討論後決定；Phase 3 回測是隊友範圍，跳過而非重排 |
 | PTT 情緒分析直接呼叫 Claude API | 不跑本地 NLP 模型 |
 | 圖表漲跌色與文字漲跌色不統一 | `--stock-up/--stock-down` 是圖表用色（#EF5350/#26A69A），文字用的 `text-red-400`/`text-emerald-400` 依 WCAG 對比度實測選定；硬統一會破壞無障礙合規。只集中重複的圖表色碼（`frontend/src/lib/chart-colors.ts`），兩邊都註記區別 |
 | 證券清單存永久庫 `data/market.db`，不放 `cache.db`；用 `active`＋`last_seen_on`，不存下市日；同步有 5% 安全閥（2026-11） | cache.db 是可重建的行情快取，market.db 是不能隨手刪的永久資料（變動歷史 `securities_changes`、`fetch_log`）。ISIN 清單只列現存證券，沒有下市日，所以只能記「最後一次在清單上」；`isin_listed_on` 也不一定是首次掛牌日。頁面壞掉或改版時（某市場零股票列、或單市場一次下架超過 5%）整批中止、不寫任何資料，只記 `fetch_log` error，避免誤把全市場標成下市 |
-| 單股技術篩選只放 Python／CLI，不新增 HTTP endpoint、不替換 `/api/screening` | technical-v1 權重是實驗設定，分數不代表勝率；中台 contract 改動需先問使用者 |
 
 ## API 合約原則（接後端時的關鍵）
 
@@ -62,7 +58,7 @@
 - Yahoo 指數日 K 會漏日或給空值（2026-12-28 日經缺列、上證為 NaN），不可用最近兩根相減算漲跌；用 `history_metadata` 的現價、前收與報價時間。
 - K 線 period 的左緣語意（沿用 yfinance，2330 基準實測）：日線＝首根 >= 切點；週線＝含切點那週的週一；月線＝切點後下一個月初（切點是 1 號則含當月）。
 - 漲跌停用交易所數字，不自己算 ±10%：ETF 跳動單位不同（0050 會差 0.05 元）、槓桿 ETF 幅度加倍。來源以 99999.95／0.01 表示無漲跌幅限制，回 `no_price_limit: true`；取不到才是 `null` 加 `false`。假日回上一個交易日的限制，看 `limit_date`。2026-12-28 抽 11 檔各類商品，與證交所 MIS 一致。
-- RSI 用 Wilder's smoothing（種子＝前 14 根簡單平均，之後遞迴平滑），簡單移動平均會與 TradingView／券商對不上。資料不足一個 window 時退回中性值 50，不可 `IndexError`。
+- RSI 與 ATR 用 TA-Lib（Wilder 平滑），和券商一致。股價沒動過時 TA-Lib 的 RSI 回 0，看起來像超賣，所以改回缺值。
 - 除權息重抓失敗回 `stale_adjust`：K 棒原封不動、把核對時間設為過期，下次請求會重新偵測，跨重啟有效。重抓結果缺任何已存日期也算失敗。
 - `ttl_cache` 以固定 64 把分段鎖合併同 key 請求，最多保存 256 筆，不同 key 碰撞時可能串行。
 - 市場資料與歷史 K 快取不提交；`data/cache.db*`、`data/raw/` 皆 gitignored。
@@ -71,8 +67,7 @@
 **股票清單**
 - `backend/data/universe.py` 優先讀 `data/market.db`（`securities_sync` 從證交所 ISIN 清單同步），沒有資料才退回已安裝的 twstock 代碼表（快照，曾為上市 1045、上櫃 880；2026-11-13 與 ISIN 清單逐筆比對，上市缺 15 檔、上櫃缺 24 檔），退回時記一次 warning。
 - 創新板在 ISIN 清單是獨立區段，市場別寫「上市臺灣創新板」。它是普通股，納入股票清單與搜尋；原本漏掉 31 檔，是拿營收表交叉比對才發現。
-- 名稱以 ISIN 清單為準。2026-12-29 和交易所公司基本資料（`t187ap03_L`、`mopsfin_t187ap03_O`）逐檔比對 1,998 家：市場別全部一致；清單多出的 3 家是當天剛掛牌，基本資料多出的 10 家都是存託憑證（DR）。
-- 13 家簡稱不同，清單的名稱都和交易所行情相同。10 家只是縮寫長短，3489 森寶（長耀地產）與 6474 華豫寧（維夫拉克控股）推測是公司已改名、交易簡稱還沒換，4527 則是用字不同。簡稱換掉後每日同步會自動更新並記進 `securities_changes`。
+- 名稱以 ISIN 清單為準，和交易所行情相同；公司剛改名時簡稱會晚一點更新。2026-12-29 和交易所公司基本資料（`t187ap03_L`、`mopsfin_t187ap03_O`）逐檔比對 1,998 家：市場別全部一致；清單多出的 3 家是當天剛掛牌，基本資料多出的 10 家都是存託憑證（DR）。
 - ETF／權證／特別股不進選股清單，但已知 ETF 等直接查詢保留；未知或不支援市場回 HTTP 404，不猜上市櫃別。舊的錯誤後綴快取不自動刪除或挪用。
 
 **Fugle 還原日 K（`daily_prices_adjusted`）**
@@ -128,10 +123,13 @@
 - 每項各自帶資料日期，取不到就空著，不拿別天的湊；期貨價差只在期貨與現貨同一天時才算。
 - 證交所 `MI_INDEX` 不帶日期會回最近交易日，一次就有指數、漲跌家數、成交統計與全部個股。漲跌欄是 `X` 代表不比價（除權息等），櫃買中心則直接寫「除息」，排行與類股平均都排除。
 - FinMind 新聞時間沒寫時區，實際是 UTC（2026-12-29 比對 6 家媒體原文都差 8 小時）。免費方案一次只給一天。
-- 操作強度沒有定義規則，不顯示結論。
 
 **指標計算**
 - 指標一律用比畫面更早的歷史計算，最後才裁成顯示區間（日 K 多 330 天、週 K 多 1,750 天、月 K 用全部、分鐘 K 多 0～75 天）。原本只用所選區間，同一天的 MACD 柱會因切換區間正負反轉。約 220 根後起點的影響小於顯示精度；日 K 選 330 天，是因為 1 個月區間加上去仍在 Fugle 單次查詢一年內。
+- KD 自己算，不用 TA-Lib：台灣券商用遞迴平滑、初始 50，TA-Lib 的 STOCH 用簡單平均，數字會差好幾點，加長歷史也不會變一致。
+- MACD 用收盤價，和 TradingView 相同；Yahoo 用（最高＋最低＋2×收盤）÷ 4，所以會有小差。2026-12-29 用相同行情和 Yahoo 比對 2330、6488：KD、均線、RSI 完全相同。
+- 網站直接對照 Yahoo 仍有小差：本專案用還原價，Yahoo 用未還原價，除權息後約 60 根內的均線最明顯。
+- 本專案的 EMA 從第一根起算，TA-Lib 先取平均當起點，歷史短時 MACD 會不同。
 - 無法計算就回 null，不用中性值代替。KD 在近 9 根完全沒波動時填 50，會在價格沒變時算出假金叉。
 - 現價旁的漲跌固定是「成交價減交易所當日參考價」，和 K 線週期無關；相對前一根的漲跌另放 `bar_change`。
 
@@ -150,26 +148,22 @@
 - 上櫃行情約九成是權證，以「6 碼且 7 開頭」排除（2026-10-01 逐筆核對，無誤刪）。
 
 **基本面（FinMind 與官方財報）**
+- 損益表是單季，現金流是年初起累計。`EquityAttributableToOwnersOfParent` 在損益表是歸母淨利，在資產負債表是歸母權益；`_per` 欄位是百分比。
+- 公司的簡報可能和正式財報差一點（6488 的 2025 Q4 EPS：簡報 4.60、財報推導 4.61），以完整財報為準。
+- 月營收 API 的日期是公布月：查 4/1～6/30 會拿到 3～5 月的營收。
 - 月營收 `date` 與所屬月不同；`create_time` 是 FinMind 入庫日而非正式公告日，報表期末也不是公告日，所以 `end_date` 不能當歷史回測的「當時可知資料」保證。
-- 單季損益與累計現金流不能直接混算；科目必須以資料表區分（如 `EquityAttributableToOwnersOfParent` 在損益表是歸母淨利）。
 - 保留 0／負值／null 與 UTC 抓取時間；錯誤明確回 404／422／502／503／504，失敗不快取、不補 mock。每次只查一類資料。
 - 損益表用交易所整批累計核對營收、淨利、歸母淨利，不比 EPS（各季股數不同，相加本來就不等於累計）。2026 Q3 抽 36 家：淨利全部一致，營收只有 6208 不符。資產負債表比期末總資產、權益、流動資產、流動負債，抽 33 家全部一致；權益比的是含非控制權益的總計。
 - 月營收核對近三個月與各自的去年同月，共 6 個月份。最新月份用交易所整批，其餘用 `monthly_revenue` 的 `revenue` 與 `prior_year_revenue`（同一張官方表列的去年當月營收，已重編時是新數字，所以不用回補歷史月份）。2026-12-29 抽 40 家共 240 筆，231 筆相符；不符的 9 筆是 2851、2881、2816 的去年同月，三家都有保險業務，推測是 2026 年適用新保險會計準則後官方重編（原因未查證）。這種情況年增率兩邊口徑不同，故意擋下不判定。
 - 股利的官方決議金額和 FinMind 金額不同是正常的：FinMind 是除權息時依實際股數調整後的每股金額（5314 決議 0.2 元、實際 0.0485 元），不可當成資料錯誤。FinMind 的 `date` 是基準日、晚於除息日，查詢迄日要放到未來才拿得到即將除息的紀錄。
 - 現金流量沒有官方整批資料，改用 MOPS 合併年報核對全年營業現金流，一份年報含兩個年度，正好是 F-score 要的。每份約 1～2 MB，存 `cache.db`，24 小時內不重抓；全市場掃描不可走這條路。11 家抽樣 20 筆全部一致。
 - 銀行、金控的稅後淨利在 FinMind 是 `IncomeAfterTax`，一般公司是 `IncomeAfterTaxes`，由 `FIELD_ALIASES` 對應。
-- ROE 口徑固定為四季合併淨利／期初期末平均合併權益，不混歸母口徑；EPS 分季判斷不加總；營收 YoY 保留三個所屬月與去年同月本值。
 - 年報缺「應付公司債」這一列時，只有非流動負債各大項加總等於合計才當作零。租賃例外：金額小的公司會併入「其他非流動負債」，加總仍相符（6488），所以缺列一律未知。自動結果與三家人工核對共 6 筆完全相同。
 - F-score 採完整前兩年度，九項輸入齊備才回總分，缺長債或普通股發行時不湊分；長債＝非流動公司債＋長期借款＋非流動租賃（排除流動部分與非借款負債），普通股發行看年報股本變動的逐列原因，不看淨變動（21 家兩年度 42 組的明細加總都等於期末減期初）；增資、可轉債轉換、員工配股都算發行。一般產業版本不套金融業。
-- 人工核對補充（`fundamental_supplements.json`）逐筆保留來源 SHA、頁碼與核對日期；新資料不改寫舊日期；未補年度的股票不沿用。原始 XBRL 缺值不自動改零。
 - 品質結果只有 `can_screen:false`（已知落後／差異／缺值）或 `null`（尚未全面驗證），**永不回 true**；整體與各 rule.passed 保持 null，不宣稱完成已驗證候選清單。
 - 公告自動追蹤只支援 2330／2409／6488／3481 的官方近期來源（每類最多兩份季業績摘要／四筆月營收，近期頁不保證歷史或月報連續完整）；環球晶聯合新聞須在正文確認 GWC 6488，不混用 SAS 5483；3481 用官方 EN/ir 新聞 API 首頁；每頁讀取上限 4,000,000 bytes、逾時 5 秒；僅納入公告日不晚於查詢截止日者。其他股票仍 unsupported。
-- 2330 業績摘要（尚未經董事會通過）與完整核閱財報以 `source_kind` 區分；來源只有 Q2 時最新期別條件暫不判定。
-- 依指定的 clsung/tw-stock-agent 核對實際程式的結論：它只提供行情／公司基本資料與技術分析，沒有可核對財報的工具，不能當財報來源。
-- 詳細資料差異、來源與待查項目見 [基本面資料核對](docs/reference/fundamental-data-review.md)；計算規格見 [基本面計算](docs/reference/fundamental-screening.md)。
 
-**技術篩選（technical-v1）**
-- 權重固定為趨勢 30／MACD 25／動能 25／量能 15／當根偏多型態 5，前四項必須全過，分數不代表勝率；金叉比較相鄰兩根。
+**技術篩選**（規則見 [技術篩選規格](docs/reference/technical-screening.md)）
 - CLI 保守排除台北日期的當日 K（含已收盤情況），輸出實際 `as_of`，不冒充今日訊號；資料不足、異常或還原失敗回 null 分數及原因。規則見 [技術篩選規格](docs/reference/technical-screening.md)。
 
 ## 前端慣例與踩坑
@@ -201,15 +195,7 @@
 **開發環境**
 - Turbopack persistent cache（Next 16.1+ 預設開）：dev 時出現詭異 hydration 警告且 overlay 帶 `(stale)` 標籤 → 是快取跟編輯中程式碼對不上，`pkill -f "next dev"` + `rm -rf .next` 重開即可，不要在程式碼裡找 bug。
 - recharts `Pie` 要加 `isAnimationActive={false}`，否則 headless 截圖驗證會拍到動畫第一格（空圖）。
-- 環境沒有 `chromium-cli`：驗證用 scratchpad `npm install playwright --no-save`（`~/.cache/ms-playwright` 已有 Chromium），不進專案 `package.json`。
 
 ## 部署與流程備忘
 
 - main 設有 branch protection ruleset：改 main 一律走 PR（禁直接 push）、禁 force-push、禁刪除，不強制 review。日常流程＝branch → push → PR → merge。
-- 分支 push 只跑 CI；合併 main 後通過 CI 才部署到 server，不能以本機驗證代替部署成功紀錄。
-- 正式環境排除 research／dev 依賴，本機 `uv sync` 仍裝原有工具。Docker 的 SQLite volume 與既有 API、port、容器名稱維持原樣。
-- 設定與驗收見 [MAINTAINERS.md](docs/MAINTAINERS.md)；中台 endpoint 見 [中台文件](backend/data_service/README.md)。
-
-## 領域速查
-
-台股費率、漲跌停與慣例見 [taiwan-market-notes](docs/reference/taiwan-market-notes.md)。回測必含交易成本：手續費買賣各 0.1425%、賣出證交稅 0.3%（ETF 0.1%）。
