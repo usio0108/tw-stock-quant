@@ -5,6 +5,7 @@ import { Panel } from "@/components/panel"
 import { Skeleton } from "@/components/ui/skeleton"
 import { IntradayChart } from "@/components/charts/intraday-chart"
 import type { IntradaySeries } from "@/lib/types"
+import { HELP } from "@/lib/help"
 
 export function MarketIntradaySection({ refreshKey }: { refreshKey: number }) {
   const [data, setData] = useState<IntradaySeries | null>(null)
@@ -30,7 +31,7 @@ export function MarketIntradaySection({ refreshKey }: { refreshKey: number }) {
   // 點的時間是台北壁鐘，去掉時區標記後照原樣顯示
   const updated = lastPoint && new Date(lastPoint.time * 1000).toISOString().slice(0, 19)
   return (
-    <Panel id="intraday" title="加權指數走勢" note="今日分時" updated={updated}>
+    <Panel id="intraday" title="加權指數走勢" help={HELP.indexIntraday} note="今日分時" updated={updated}>
       <div className="p-3">
         {error && !data && <div className="flex h-50 items-center justify-center text-sm text-zinc-400">暫時無法載入分時走勢（非交易時段可能沒有今日資料）</div>}
         {!error && !data && <Skeleton className="h-100 w-full bg-zinc-800" />}

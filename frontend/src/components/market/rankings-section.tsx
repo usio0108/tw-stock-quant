@@ -4,6 +4,7 @@ import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
 import { LoadError, Panel, StaleNote } from "@/components/panel"
 import { useApi } from "@/lib/use-api"
+import { HELP } from "@/lib/help"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { MarketRankings, RankedItem, SectorPerformance } from "@/lib/types"
@@ -72,7 +73,7 @@ export function RankingsSection({ refreshKey }: { refreshKey: number }) {
   const note = data && `收盤，${data.markets.join("、")}普通股${data.markets.length === 1 ? "（櫃買中心資料暫時取不到）" : ""}`
 
   return (
-    <Panel id="rankings" title="排行榜" note={note} updated={data?.date}>
+    <Panel id="rankings" title="排行榜" help={HELP.rankings} note={note} updated={data?.date}>
       {!data ? (failed ? <LoadError what="排行榜" retry={retry} /> : <Skeleton className="m-4 h-64 bg-zinc-800" />) : (
         <Tabs defaultValue="sector" className="gap-0 p-3">
           {failed && <StaleNote className="mb-2 px-1" />}

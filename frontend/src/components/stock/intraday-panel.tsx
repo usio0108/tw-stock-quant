@@ -4,6 +4,7 @@ import { Panel } from "@/components/panel"
 import { Skeleton } from "@/components/ui/skeleton"
 import { IntradayChart } from "@/components/charts/intraday-chart"
 import type { IntradaySeries } from "@/lib/types"
+import { HELP } from "@/lib/help"
 import { useApi } from "@/lib/use-api"
 
 export function IntradayPanel({ ticker, refreshKey }: { ticker: string; refreshKey: number }) {
@@ -13,7 +14,7 @@ export function IntradayPanel({ ticker, refreshKey }: { ticker: string; refreshK
   const updated = lastPoint && new Date(lastPoint.time * 1000).toISOString().slice(0, 19)
 
   return (
-    <Panel title="今日走勢" updated={updated}>
+    <Panel title="今日走勢" help={HELP.stockIntraday} updated={updated}>
       <div className="p-3">
         {!data ? (failed
           ? <div className="flex h-50 items-center justify-center px-4 text-center text-sm text-zinc-400">暫時無法載入分時走勢（非交易時段可能沒有今日資料）</div>

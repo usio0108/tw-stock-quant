@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react"
 import { ChevronDown } from "lucide-react"
+import { Term } from "@/components/info-popover"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { FundamentalAnalysis, FundamentalRule, MonthlyRevenue } from "@/lib/types"
+import { HELP } from "@/lib/help"
 import { changeColor, formatDate, formatDateTime } from "@/lib/utils"
 
 const signalLabels: Record<string, string> = {
@@ -87,14 +89,14 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <StatCard label="ROE（近四季）" value={roe?.value ? `${roe.value.percent.toFixed(2)}%` : "—"}
         sub={roe?.value ? `截至 ${formatDate(roe.value.periods.at(-1) ?? "")}` : undefined}
-        hint={`${verdict(roe)}；門檻 > 12%`} help="近四季合併本期淨利 ÷ 期初與期末平均合併權益。衡量公司使用股東投入資金創造獲利的能力；本版不是單季數字乘四，與採歸母或平均季末權益的平台可能不同。" />
+        hint={`${verdict(roe)}；門檻 > 12%`} help="近四季合併本期淨利 ÷ 期初與期末平均合併權益。衡量公司使用股東投入資金創造獲利的能力；本版不是單季數字乘四，與採歸母或平均季末權益的平台可能不同。銀行與金控靠高槓桿經營，不宜和一般公司直接比較。" />
       <StatCard label="Piotroski F-score" value={fscore?.value?.score != null ? `${fscore.value.score} / 9` : "—"}
         sub={fscore?.value ? `${fscore.value.year} 年度 · 可計算 ${fscore.value.known_signals} 項` : undefined}
-        hint={`${verdict(fscore)}；完整總分門檻 ≥ 6`} help="以獲利、現金流、槓桿、流動性、普通股發行與經營效率九項財務訊號各計一分。九項資料齊備才計總分；可計算七項不是七分。採 IFRS 研究口徑，不能當成獲利保證。" />
+        hint={`${verdict(fscore)}；完整總分門檻 ≥ 6`} help="以獲利、現金流、槓桿、流動性、普通股發行與經營效率九項財務訊號各計一分。九項資料齊備才計總分；可計算七項不是七分。現金增資、可轉債轉換、員工認股都算有發行新股。採 IFRS 研究口徑，不能當成獲利保證。" />
     </div>
     <div className="surface p-4">
-      <h4 className="text-sm text-zinc-200">最近四季每股盈餘（EPS）</h4>
-      <p className="mt-1 text-[0.8125rem] text-zinc-400">{verdict(eps)}；四季均須大於 0，與上方近四季 EPS 卡片口徑不同。上傳日是財報檔案送到交易所網站的日期，公司可能更早就公布數字。</p>
+      <h4 className="text-sm text-zinc-200"><Term help={HELP.quarterlyEps} className="text-sm text-zinc-200">最近四季每股盈餘（EPS）</Term></h4>
+      <p className="mt-1 text-[0.8125rem] text-zinc-400">{verdict(eps)}；四季均須大於 0，與上方近四季 EPS 卡片口徑不同。</p>
       {eps?.value ? <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">{eps.value.map((item) => <div key={item.period}>
         <dt className="text-xs text-zinc-400">{formatDate(item.period)}</dt><dd className="mt-1 text-lg tabular-nums text-zinc-100">{item.eps.toFixed(2)} <span className="text-xs text-zinc-400">元</span></dd>
         {item.filing?.uploaded_at && <dd className="mt-1 text-[0.8125rem] text-zinc-400">{formatDate(item.filing.uploaded_at.slice(0, 10))} 上傳</dd>}
@@ -108,7 +110,7 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
       </li>)}</ul> : <p className="pb-4 text-sm text-zinc-400">此股票目前缺少可用資料，或不適用一般產業版本。</p>}
     </details>
     <div className="surface p-4">
-      <h4 className="text-sm text-zinc-200">近六個月營收 {latestMonth && <span className="text-xs text-zinc-400">· 截至 {formatDate(latestMonth)}</span>}</h4>
+      <h4 className="text-sm text-zinc-200"><Term help={HELP.revenue} className="text-sm text-zinc-200">近六個月營收</Term> {latestMonth && <span className="text-xs text-zinc-400">· 截至 {formatDate(latestMonth)}</span>}</h4>
       <p className="my-2 text-xs text-zinc-400">{verdict(revenue)}；最近三個月的年增率均須大於 0%。</p>
       {rows.length ? <Table><TableHeader><TableRow className="border-zinc-800"><TableHead>月份</TableHead><TableHead className="text-right">營收（億元）</TableHead><TableHead className="text-right">年增率</TableHead><TableHead className="text-right">公布日</TableHead></TableRow></TableHeader>
         <TableBody>{rows.map((row) => <TableRow key={row.month} className="border-zinc-800"><TableCell className="text-zinc-300">{formatDate(row.month)}</TableCell>
@@ -116,7 +118,6 @@ export function FundamentalPanel({ ticker }: { ticker: string }) {
           <TableCell className={`text-right tabular-nums ${row.yoy == null ? "text-zinc-400" : changeColor(row.yoy)}`}>{row.yoy != null ? `${row.yoy > 0 ? "+" : ""}${row.yoy.toFixed(2)}%` : "—"}</TableCell>
           <TableCell className="text-right tabular-nums text-zinc-400">{releaseDate(row.released)}</TableCell>
         </TableRow>)}</TableBody></Table> : <p className="text-sm text-zinc-400">暫無可用月營收，未以示範資料替代。</p>}
-      <p className="mt-2 text-[0.8125rem] leading-relaxed text-zinc-400">年增率比較去年同月；去年同月缺值或為零時顯示 —。營收月份依實際所屬年月，並非資料入庫日期。公布日優先用公司重大訊息的日期，沒有的話顯示觀測站首次出現的區間；開始每日記錄之前的月份顯示 —。</p>
     </div>
     <details className="surface group px-4">
       <summary className="flex min-h-11 cursor-pointer items-center text-sm text-zinc-200">資料來源、期間與限制<ChevronDown size={14} aria-hidden="true" className="ml-auto text-zinc-400 transition-transform group-open:rotate-180" /></summary>

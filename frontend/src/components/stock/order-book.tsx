@@ -3,6 +3,7 @@
 import { LoadError, Panel } from "@/components/panel"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { OrderBookData } from "@/lib/types"
+import { HELP } from "@/lib/help"
 import { useApi } from "@/lib/use-api"
 
 export function OrderBook({ ticker, refreshKey }: { ticker: string; refreshKey: number }) {
@@ -11,7 +12,7 @@ export function OrderBook({ ticker, refreshKey }: { ticker: string; refreshKey: 
   const maxVol = Math.max(1, ...(data ? [...data.asks, ...data.bids].map((level) => level.volume) : []))
 
   return (
-    <Panel title="五檔報價" note={data?.is_close && !empty ? "已收盤，最後掛單" : undefined} updated={data?.quoted_at}>
+    <Panel title="五檔報價" help={HELP.orderBook} note={data?.is_close && !empty ? "已收盤，最後掛單" : undefined} updated={data?.quoted_at}>
       {/* 舊掛單會誤導，更新失敗就不顯示 */}
       {failed ? <LoadError what="五檔報價" retry={retry} />
         : !data ? <Skeleton className="m-4 h-64 bg-zinc-800" />

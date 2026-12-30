@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Panel } from "@/components/panel"
 import { StatCard } from "@/components/stat-card"
 import type { StockChipData } from "@/lib/types"
+import { HELP } from "@/lib/help"
 import { changeColor, formatDate } from "@/lib/utils"
 
 function fmtSigned(n: number) {
@@ -60,6 +61,7 @@ export function ChipTab({ ticker }: { ticker: string }) {
       <div className="grid sm:grid-cols-3 gap-3">
         <StatCard
           label="融資餘額"
+          help={HELP.margin}
           value={margin ? `${margin.margin_balance.toLocaleString()} 張` : "—"}
           change={margin ? { text: fmtSigned(margin.margin_balance_change), value: margin.margin_balance_change } : undefined}
           updated={margin?.date}
@@ -67,6 +69,7 @@ export function ChipTab({ ticker }: { ticker: string }) {
         />
         <StatCard
           label="融券餘額"
+          help={HELP.short}
           value={margin ? `${margin.short_balance.toLocaleString()} 張` : "—"}
           change={margin ? { text: fmtSigned(margin.short_balance_change), value: margin.short_balance_change } : undefined}
           updated={margin?.date}
@@ -74,13 +77,14 @@ export function ChipTab({ ticker }: { ticker: string }) {
         />
         <StatCard
           label="千張大戶持股比例"
+          help={HELP.bigHolder}
           value={data.big_holder ? `${data.big_holder.ratio.toFixed(2)}%` : "—"}
           updated={data.big_holder?.date}
-          hint="持有超過 1,000 張的股東占集保庫存的比例，每週更新。比例高代表籌碼集中，但大戶也包含公司派、外資保管帳戶"
+          hint="比例高代表籌碼集中，每週更新"
         />
       </div>
 
-      <Panel title="三大法人買賣超" note="近 5 個交易日，單位張">
+      <Panel title="三大法人買賣超" help={HELP.institutional} note="近 5 個交易日，單位張">
         <div className="px-2 pb-4">
         <Table>
           <TableHeader>

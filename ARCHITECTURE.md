@@ -153,7 +153,7 @@ tw-stock-quant/
 
 ## 四、真實 vs mock 資料對照
 
-**mock 絕對不能看起來像真的**——本系統產出投資決策，錯誤數據是安全問題。判斷標準：yfinance／twstock 免金鑰拿得到的就接真的，拿不到的用 mock 佔位但型別合約先定好。具體做法見 [NOTES.md](NOTES.md#資料誠實三條規則)。白話版見管理頁的資料參考書，改動下表時一併更新 `frontend/src/lib/data-sources.ts`。
+**mock 絕對不能看起來像真的**——本系統產出投資決策，錯誤數據是安全問題。判斷標準：yfinance／twstock 免金鑰拿得到的就接真的，拿不到的用 mock 佔位但型別合約先定好。具體做法見 [NOTES.md](NOTES.md#資料誠實三條規則)。改動下表時，一併更新來源總表 `frontend/src/app/admin/docs/page.tsx`；單一數字的白話說明在 `frontend/src/lib/help.ts`，滑過名稱顯示。
 
 | 資料 | 狀態 | 來源 / 等什麼 |
 |------|------|--------------|
