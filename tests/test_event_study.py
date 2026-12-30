@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from backend.events import study
+from backend.screening.technical import evaluate_technical
 
 
 def frame(rows, columns="ABCD"):
@@ -70,7 +71,7 @@ def test_a_planted_effect_is_found_and_costs_decide_the_verdict():
     assert study.summarize(event, excess, 1)["verdict"] in ("有效但不夠付成本", "看不出效果")
     event, excess = simulate(-0.002, 1)
     assert study.summarize(event, excess, -1)["verdict"] == "有效（避開用）"
-    assert study.summarize(event, excess, 1)["verdict"] == "看不出效果"  # 方向和預期相反不算有效
+    assert study.summarize(event, excess, 1)["verdict"] == "和預期相反"
 
 
 def test_random_signals_are_not_called_effective():
@@ -94,3 +95,43 @@ def test_overlapping_months_lower_the_t_value():
     alternating = pd.Series([0.01, 0.03] * 4)
     assert study._t_value(pd.Series(sorted(trending))) < independent
     assert study._t_value(alternating) == pytest.approx(alternating.mean() / (alternating.std(ddof=1) / np.sqrt(8)))
+
+
+def random_bars(seed, size=200):
+    rng = np.random.default_rng(seed)
+    close = 100 * np.exp(np.cumsum(rng.normal(0.001, 0.02, size)))
+    opened = close * np.exp(rng.normal(0, 0.01, size))
+    return pd.DataFrame({"open": opened, "high": np.maximum(opened, close) * 1.01, "low": np.minimum(opened, close) * 0.99,
+                         "close": close, "volume": rng.integers(1000, 5000, size).astype(float)},
+                        index=pd.bdate_range("2025-01-01", periods=size))
+
+
+def test_technical_rules_match_the_screening_page_every_day():
+    seen = set()
+    for seed in range(4):
+        bars = random_bars(seed)
+        rules = study.technical_rules(bars)
+        for end in range(70, len(bars), 3):
+            official = evaluate_technical(bars.iloc[:end + 1])
+            assert official["status"] == "evaluated"
+            today = rules.iloc[end]
+            assert today["known"]
+            assert [bool(today[name]) for name in study.RULES] == [rule["passed"] for rule in official["rules"][:4]]
+            seen.add(official["passed"])
+    assert seen == {True, False}
+
+
+def test_technical_signals_need_enough_history_and_skip_days_without_trades():
+    bars = random_bars(0)
+    index = bars.index.strftime("%Y-%m-%d")
+    data = {name: pd.DataFrame({"A": column.values, "B": column.values}, index=index) for name, column in bars.items()}
+    for name in bars.columns:
+        data[name].iloc[150:153, 1] = np.nan
+        data[name] = data[name].assign(C=np.nan)
+    states = study.technical_states(data)
+    assert not states["known"]["A"].iloc[:59].any() and states["known"]["A"].iloc[60:].all()
+    assert not states["known"]["B"].iloc[150:153].any() and not states["known"]["C"].any()
+    buying = data["close"] * 0 + 1
+    events = study.signals({**data, "foreign_net": buying, "trust_net": buying, "margin_balance": buying})
+    assert set(events) == set(study.SIGNALS)
+    assert events["technical"]["A"].any() and (events["technical_chip"] <= events["technical"]).all().all()

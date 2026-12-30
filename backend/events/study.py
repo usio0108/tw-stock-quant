@@ -1,4 +1,4 @@
-"""事件研究：籌碼訊號出現之後，股價有沒有比同一天的其他股票好（只讀 market.db，不連外）。
+"""事件研究：籌碼與技術訊號出現之後，股價有沒有比同一天的其他股票好（只讀 market.db，不連外）。
 
 python -m backend.events.study [--from YYYY-MM-DD]
 規則在看到結果之前就定好，理由與限制見 docs/reference/event-study.md；結果是研究證據，不是買賣建議。
@@ -14,6 +14,7 @@ import pandas as pd
 from backend.data import market_db
 from backend.data.price_gaps import missing_sessions
 from backend.data.universe import stock_universe
+from backend.indicators import add_indicators
 from backend.screening.chip import FOREIGN_STREAK, MARGIN_SURGE, SURGE_DAYS, TRUST_STREAK
 
 HORIZONS = (5, 10, 20)  # 持有交易日數
@@ -29,7 +30,14 @@ SIGNALS = {
     "trust_streak": (f"投信連買滿 {TRUST_STREAK} 日", 1),
     "both_buying": ("外資投信開始同買", 1),
     "margin_surge": (f"融資 {SURGE_DAYS} 日增逾 {MARGIN_SURGE:.0%}", -1),
+    "technical": ("技術面四項全部符合（選股頁名單）", 1),
+    "technical_chip": ("技術面全部符合，且法人在買", 1),
+    "trend": ("單看均線：收盤 > SMA20 > SMA60", 1),
+    "macd": ("單看 MACD：大於 0 或剛金叉", 1),
+    "momentum": ("單看動能：RSI 40–70 或 KD 剛金叉", 1),
+    "volume": ("單看量能：超過前 5 日均量 1.5 倍", 1),
 }
+RULES = ("trend", "macd", "momentum", "volume")
 
 
 def _wide(conn, sql: str, start: str, tickers: list[str], values: list[str]) -> dict[str, pd.DataFrame]:
@@ -44,8 +52,9 @@ def load(start: str) -> dict:
     universe = {stock["ticker"]: stock["market"] for stock in stock_universe()}
     tickers = list(universe)
     with closing(market_db.connect()) as conn:
-        prices = _wide(conn, "SELECT ticker, trade_date, open_cents AS open, close_cents AS close FROM daily_prices_adjusted"
-                       " WHERE trade_date >= ?", start, tickers, ["open", "close"])
+        prices = _wide(conn, "SELECT ticker, trade_date, open_cents AS open, high_cents AS high, low_cents AS low, close_cents AS close,"
+                       " volume_shares AS volume FROM daily_prices_adjusted WHERE trade_date >= ?", start, tickers,
+                       ["open", "high", "low", "close", "volume"])
         turnover = _wide(conn, "SELECT ticker, trade_date, turnover_twd AS turnover FROM daily_prices_raw WHERE trade_date >= ?",
                          start, tickers, ["turnover"])["turnover"]
         chip = _wide(conn, "SELECT ticker, trade_date, foreign_net, trust_net, margin_balance FROM chip_daily WHERE trade_date >= ?",
@@ -60,6 +69,37 @@ def load(start: str) -> dict:
             # 法人表只列有買賣的股票，沒列到就是零；整個市場都沒有才是缺資料
             frame.loc[published, members] = frame.loc[published, members].fillna(0)
     return data
+
+
+def technical_rules(bars: pd.DataFrame) -> pd.DataFrame:
+    """單一股票每天的四項條件，規則和 screening/technical.py 相同；known 是當天指標齊全、可以判斷。"""
+    ind = add_indicators(bars)
+
+    def golden(fast: pd.Series, slow: pd.Series) -> pd.Series:
+        return (fast.shift(1) <= slow.shift(1)) & (fast > slow)
+
+    baseline = bars["volume"].shift(1).rolling(5).mean()
+    return pd.DataFrame({
+        "trend": (ind["close"] > ind["sma20"]) & (ind["sma20"] > ind["sma60"]),
+        "macd": (ind["macd"] > 0) | golden(ind["macd"], ind["macd_signal"]),
+        "momentum": ind["rsi14"].between(40, 70) | (golden(ind["k"], ind["d"]) & (ind["k"] < 80)),
+        "volume": bars["volume"] / baseline.where(baseline > 0) > 1.5,
+        "known": ind[["sma60", "macd_signal", "rsi14", "k", "d"]].notna().all(axis=1) & (baseline > 0)})
+
+
+def technical_states(data: dict) -> dict[str, pd.DataFrame]:
+    """每檔用自己有成交的日子算指標，再放回共同的交易日；沒成交的日子是未知。"""
+    columns = ["open", "high", "low", "close", "volume"]
+    days, tickers = data["close"].index, data["close"].columns
+    states = {name: np.zeros((len(days), len(tickers)), dtype=bool) for name in (*RULES, "known")}
+    for position, ticker in enumerate(tickers):
+        bars = pd.DataFrame({column: data[column][ticker] for column in columns})
+        traded = bars.notna().all(axis=1).to_numpy()
+        if traded.sum() >= 60:
+            rules = technical_rules(bars[traded])
+            for name, state in states.items():
+                state[traded, position] = rules[name]
+    return {name: pd.DataFrame(state, index=days, columns=tickers) for name, state in states.items()}
 
 
 def signals(data: dict) -> dict[str, pd.DataFrame]:
@@ -78,6 +118,14 @@ def signals(data: dict) -> dict[str, pd.DataFrame]:
         "margin_surge": ((before > 0) & (margin > before * (1 + MARGIN_SURGE)) & (margin >= MIN_MARGIN_LOTS),
                          margin.notna() & before.notna()),
     }
+    if "high" in data:
+        rules = technical_states(data)
+        known = rules.pop("known")
+        passed = rules["trend"] & rules["macd"] & rules["momentum"] & rules["volume"]
+        buying = states["foreign_streak"][0] | states["trust_streak"][0] | states["both_buying"][0]
+        states |= {name: (rule & known, known) for name, rule in rules.items()}
+        states |= {"technical": (passed & known, known),
+                   "technical_chip": (passed & known & buying, known & states["both_buying"][1])}
     # 前一天資料不齊就不知道是不是剛成立，不算事件
     return {name: state & known.shift(1, fill_value=False) & ~state.shift(1, fill_value=True) for name, (state, known) in states.items()}
 
@@ -112,8 +160,12 @@ def summarize(event: pd.DataFrame, excess: pd.DataFrame, direction: int) -> dict
     t = _t_value(monthly)
     mean = values.mean()
     same = (np.sign(yearly) == direction).mean()
-    stable = direction * t >= MIN_T and len(monthly) >= MIN_MONTHS and same >= MIN_YEAR_SHARE and direction * mean > 0
-    if not stable:
+    enough = len(monthly) >= MIN_MONTHS
+    stable = enough and direction * t >= MIN_T and same >= MIN_YEAR_SHARE and direction * mean > 0
+    reversed_ = enough and direction * t <= -MIN_T and (np.sign(yearly) == -direction).mean() >= MIN_YEAR_SHARE
+    if reversed_:
+        verdict = "和預期相反"  # 事後才發現的方向，不能直接反過來用
+    elif not stable:
         verdict = "看不出效果"
     elif direction > 0:
         verdict = "有效" if mean > COST else "有效但不夠付成本"
