@@ -12,7 +12,7 @@ for (const authorization of [undefined, "Bearer wrong", `Bearer ${process.env.MC
 const client = new Client({ name: "check", version: "1" })
 await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { authorization: `Bearer ${process.env.MCP_TOKEN}` } } }))
 const { tools } = await client.listTools()
-assert.equal(tools.length, 6)
+assert.equal(tools.length, 9)
 assert(tools.every((tool) => tool.annotations?.readOnlyHint))
 
 const call = async (name, args = {}) => {
@@ -26,12 +26,17 @@ assert((await call("search_stocks", { query: "台積" })).some((stock) => stock.
 assert((await call("get_stock_price", { ticker: "2330" })).latest.price > 0)
 assert((await call("get_stock_price", { ticker: "9999" })).error)
 assert((await call("get_stock_price", { ticker: "../x" })).error)
-const [fundamentals, chip, screening, market] = await Promise.all([
+const [fundamentals, chip, screening, market, dividends, news, rankings] = await Promise.all([
   call("get_stock_fundamentals", { ticker: "2330" }), call("get_stock_chip", { ticker: "2330" }), call("get_screening", { list: "fundamental" }), call("get_market"),
+  call("get_stock_dividends", { ticker: "2330" }), call("get_stock_news", { ticker: "2330" }), call("get_rankings"),
 ])
 assert(fundamentals.valuation && fundamentals.rules.length === 4)
 assert(chip.institutional.length > 0)
 assert(screening.stocks.length > 0 && screening.stocks.length <= 30)
 assert(market.indices && market.overview)
+assert(dividends.records.length > 0)
+assert(news.announcements && news.news)
+assert(rankings.gainers.length > 0)
+assert((await call("get_stock_news", { ticker: "9999" })).error)
 await client.close()
-console.log("PASS: 金鑰、6 個唯讀工具")
+console.log("PASS: 金鑰、9 個唯讀工具")
