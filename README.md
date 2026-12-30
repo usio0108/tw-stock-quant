@@ -1,202 +1,91 @@
-# tw-stock-quant
+# 台股分析
 
-[繁體中文](README.zh-TW.md) | English
+繁體中文 | [English](README.en.md)
 
-A personal quantitative research dashboard for the Taiwan stock market (TWSE/TPEX). It provides market data, technical indicators, single-stock research calculations, and data-quality checks. Daily scans apply the technical rules and four fundamental thresholds to every listed common stock. Multi-factor screening, portfolio optimization, and Telegram notifications remain planned.
+個人用的台灣股市（上市、上櫃）看股與選股網站。可以看個股的走勢、技術指標、基本面、籌碼與新聞，每天凌晨自動掃描全市場，列出符合條件的股票。
 
-> **Disclaimer**: For personal learning and research only. Not investment advice.
+> **免責聲明**：本專案僅供個人學習與研究，不構成任何投資建議。
 
----
+## 功能
 
-## Features
+| 狀態 | 內容 |
+|---|---|
+| ✅ 可以用 | 市場總覽、個股分析、自選股、每週選股（技術面、基本面、籌碼）、資料參考書、設定 |
+| 🟡 示範資料 | 每週選股頁最下方的「評分與投組配置」，畫面上有標示 |
+| ⬜ 還沒做 | 綜合評分、投組配置、Telegram 推播 |
+| 隊友負責 | 策略回測 |
 
-| Status | Capability |
-|--------|------------|
-| Connected | Single-stock candles and technical indicators, watchlists, search, market indices, breadth, institutional flows, futures, rankings, chip data and news |
-| Research calculations | Single-stock technical rules and scores; EPS, TTM ROE, revenue YoY, and F-score with quality limits. Reviewed annual supplements cover four stocks; verified screening pass remains unknown. |
-| Sample UI | Weekly multi-factor picks and portfolio allocation (the full-market technical and fundamental scans above them are real) |
-| Planned | Multi-factor screening, chip analysis, portfolio optimization, Friday scheduling, and Telegram notifications |
-| Separate branch | Strategy backtesting contributed by a teammate, pending integration |
+網站上每個數字的意思與來源，見網站的「資料參考書」（`/docs`）。目前進度見 [todo.md](todo.md)。
 
-Installed research libraries such as `backtesting.py`, `pyportfolioopt`, and TA-Lib provide tools. Their presence does not mean every indicator or workflow is connected to the dashboard.
+## 在自己的電腦執行
 
-Fundamental warnings distinguish earnings releases from reviewed financial statements and show the actual source period; affected rules remain blocked until the required data is available.
-
----
-
-## Installation
-
-Install Git, [uv](https://docs.astral.sh/uv/), Python 3.12 or later, and Node.js 22 with npm. The Docker build also uses Node.js 22. `uv sync` installs Python dependencies; `npm ci` separately installs the frontend lockfile.
+需要 Git、[uv](https://docs.astral.sh/uv/)、Python 3.12 以上、Node.js 22。
 
 ```bash
-git clone https://github.com/neilyonglu/tw-stock-quant.git
+git clone https://github.com/usio0108/tw-stock-quant.git
 cd tw-stock-quant
 uv sync
 npm --prefix frontend ci
 ```
 
-Copy `.env.example` to `.env` if needed. `FUGLE_API_KEY` ([apply here](https://developer.fugle.tw)) is required for all stock candles; other keys are optional. FinMind uses anonymous access without a token and reports quota or source failures explicitly. `scripts/dev.sh` loads `.env`; to start the data service alone, run `uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 8001`; Docker Compose passes it automatically.
-
----
-
-## Dashboard
-
-Source layout: `frontend/` contains the Next.js UI and Route Handlers;
-`backend/api/` contains Python stock calculations; `backend/data_service/`
-contains the FastAPI service, market sources and caches. Docker/Compose entry
-files remain at the root. See [Architecture](ARCHITECTURE.md) for the directory
-map and the planned overall architecture.
-
-A web-based analysis dashboard built with **Next.js 16 + Tailwind v4 + shadcn/ui + TradingView lightweight-charts**, served alongside a Python data layer.
-
-| Step | Page | Status |
-|------|------|--------|
-| 0 | Project scaffold (Next.js + shadcn + lightweight-charts) | ✅ Done |
-| 1 | App shell (sidebar + 3-page routing) | ✅ Done |
-| 2 | Stock analysis page — 6-pane chart (candles + SMA20/60, volume + MA5/10, RSI, MACD, KD, ATR), indicator help, 7 timeframes, intraday/fundamentals/chip/order-book/news tabs (real data) | ✅ Done |
-| 3 | Market overview page — indices, institutional flows, breadth, rankings, futures and news (real data, end-of-day except indices) | ✅ Done |
-| 4 | Weekly screening results page — sortable table, portfolio allocation pie chart, CSV export (mock data) | ✅ Done |
-| 5 | Polish pass — dark theme hardcoded (dropped `next-themes`, no light variant needed), responsive sidebar (mobile bottom nav / tablet icon-bar / desktop full width), mobile layout fixes at 375px, chart zoom lower-bound (can't zoom past the actual data span), unified `zh-TW` date/time formatting, red-up/green-down color audit; follow-up UI/UX accessibility audit — contrast fixes, 44px touch targets, aria-labels/aria-sort, restored the emerald brand accent color | ✅ Done |
-| 6 | Watchlist + live refresh — iOS-Stocks-style watchlist with intraday sparklines (stored in browser localStorage), background auto-refresh matching the data tier's cache TTLs (30s quotes / 60s K-line, paused while the tab is hidden), stock landing page with gainer/loser rankings, ticker **and company-name** keyword search with autocomplete, and an explicit "ticker not found" state | ✅ Done |
-| 7 | Data reference page (`/docs`, 資料參考書) — beginner-friendly catalog of every number, chart and table on the site: what it observes, actual source, unit, cache TTL, caveats, and a real / estimated / sample-data badge. Includes a sticky table of contents and client-side search; the content lives in `frontend/src/lib/data-sources.ts` | ✅ Done |
-| 8 | Settings page (`/settings`, 設定) — start page, text size, default stock tab, default K-line interval, minimum turnover for screening, order and visibility of the stock landing cards, and watchlist download / import. Preferences are kept in browser cookies | ✅ Done |
-
-The stock page includes expandable indicator definitions, timeframe explanations and KD/ATR charts and cards. Missing readings show “—”; failed price adjustments stop calculations and return HTTP 503 until data recovers. Historical indicator validation included Python tests, a native Node indicator check, production/Docker builds, and desktop/mobile browser checks. Run `uv run pytest -q` for the current Python suite. See [indicator review](docs/reference/indicator-review.md) for numerical comparisons and platform differences.
-
-See [ARCHITECTURE.md](ARCHITECTURE.md#五真實-vs-mock-資料對照) for the full real-vs-mock data inventory per field.
-
-Sample sections must show a visible "示範資料" marker. A sample market stance or allocation is not a calculated recommendation. Missing values from real sources display "—".
-
-### Architecture: data tier / frontend / backend
-
-Run `uv run python -m backend.api.check_fundamentals 2330` to report actual periods and known discrepancies against manual references. Unknown data stays unverified; this is a quality report, not a screening result. See [data quality](docs/reference/fundamental-data-review.md).
-Run `uv run python -m backend.api.screen_fundamental 6488` for four quarterly EPS values, TTM ROE, three monthly revenue YoY values and nine F-score signals. Reviewed company filings supplement debt and equity issuance for 2330, 6488, 2409 and 3481 in 2025/2024; other company/years keep missing values. Final verified pass remains null. See [calculation definitions](docs/reference/fundamental-screening.md).
-The stock Fundamentals tab now shows these metrics, expandable F-score signals, real six-month revenue and data periods/quality. It identifies manually reviewed annual inputs and handles unavailable data and retries. The weekly screening page still uses sample data. The guide includes formulas, commands, source evidence and validation limits.
-
-Run `uv run python -m backend.api.audit_financials 2409 3481 1303 --year 2025` to fetch official annual filings through the data tier, compare available borrowing/bond amounts with FinMind and group exceptions. Use `--all` for the local ordinary-stock universe. Official documents are versioned in SQLite and cached for 24 hours; screening remains blocked. See [batch verification](docs/reference/fundamental-data-review.md#官方年度文件批次查證).
-
-Audit reports include two years of ordinary-share movements and opening/change/closing reconciliation. Whether new ordinary shares were issued is judged from the itemized reasons and stays unknown when a reason is unclear. These reports do not update the manual F-score supplements.
-
-The data tier provides raw income statements, balance sheets, cash flows, monthly revenue and dividends from FinMind: `/stocks/2330/fundamentals?dataset=income_statement`. See the [API contract](backend/data_service/README.md#基本面原始資料) for dataset names and date limitations. Verified full-market screening remains pending.
-
-The **data tier** (`backend/data_service/`, FastAPI) fetches external data. It uses in-memory TTL caches for realtime data and SQLite for adjusted daily candles and versioned official filing originals. Weekly and monthly candles are built from the daily ones, and a stock's whole history is replaced when a dividend changes the adjustment basis. The frontend displays data; the backend calculates indicators and single-stock research results. Portfolio optimization remains planned, and backtesting is contributed from a teammate's branch. Both layers request raw data from the data tier. See [backend/data_service/README.md](backend/data_service/README.md) for the API contract.
-
-After installing both sets of dependencies, local dev needs the data tier and the frontend running. In Bash, `./scripts/dev.sh` starts both (Ctrl+C stops both). Alternatively, run these commands in separate terminals:
+把 `.env.example` 複製成 `.env`，填入 `FUGLE_API_KEY`（[免費申請](https://developer.fugle.tw)）。沒有填的話，看不到個股 K 線。
 
 ```bash
-uv run uvicorn backend.data_service.main:app --reload --port 8001   # data tier
-npm --prefix frontend run dev                                  # frontend
+./scripts/dev.sh
 ```
 
----
+打開 http://localhost:3000 。按 Ctrl+C 結束。
 
-## Docker and automatic deployment
-
-The image packages the frontend, data service and shared `backend/indicators/`
-modules. Stock requests run `python -m backend.api.get_stock_data` in the frontend
-container. The stock JSON includes KD/ATR series; failed price adjustments return
-HTTP 503 with `stale_adjust: true` instead of prices and indicators.
+也可以用 Docker：
 
 ```bash
 docker compose -p tw-stock-quant up -d --build --wait
 ```
 
-For local Windows preview alongside Forge or another service using port 3000:
+資料存在 Docker 的 `stock-data` volume。**不要執行 `docker compose down -v`，它會刪掉全部歷史資料。**
 
-```powershell
-$env:PORT = "3107"
-docker compose -p tw-stock-quant up -d --build --wait
-```
+合併到 `main` 並通過測試後，會自動部署到 server。部署與歷史資料回補見 [維護文件](docs/MAINTAINERS.md)。
 
-Open http://localhost:3107/stock/2330 and check the chart's KD/ATR panes,
-quick-reference cards and expandable help. Rebuild after pulling changes;
-container port 3000 stays unchanged. See [local preview](docs/MAINTAINERS.md#本機預覽與重新建置)
-for persistent port settings and verification steps.
+## 怎麼運作
 
-The shared Node + Python image runs the frontend and data service separately.
-Only `127.0.0.1:3000` is published; use an SSH tunnel or HTTPS reverse proxy for
-remote access. SQLite persists in the `stock-data` volume; `down -v` deletes it.
-Local `data/cache.db` is not automatically migrated. Research/dev dependencies
-are excluded from the image; local `uv sync` still installs the existing tools.
-Builds need access to registries and Google Fonts; live quotes need their sources.
-Before public deployment, update Next.js 16.2.9, which has critical npm audit findings.
+| 部分 | 位置 | 做什麼 |
+|---|---|---|
+| 中台 | `backend/data_service/` | 唯一向外抓資料的地方，只給原始資料 |
+| 計算 | `backend/indicators/`、`backend/screening/`、`backend/events/` | 算指標、選股、驗證訊號有沒有用 |
+| 每日同步 | `backend/data/` | 每天凌晨 02:00 更新資料庫並掃描全市場 |
+| 前端 | `frontend/` | Next.js 網站，只負責顯示 |
 
-All pushes run cloud CI. Successful main runs deploy through the server's
-self-hosted runner labelled `tw-stock`, at `/mnt/ssd/self-proj/tw-stock-quant`.
-See [MAINTAINERS.md](docs/MAINTAINERS.md) for setup and verification.
+## 資料來源
 
-The stock universe and market suffix resolver share one list: the official TWSE ISIN
-lists (listed and OTC) synced daily by the `securities-sync` service into the permanent
-SQLite file `data/market.db`, falling back to the installed `twstock.codes` snapshot
-when that table is empty. Candles, intraday data, profiles and SQLite keys use `.TW` for TWSE and
-`.TWO` for TPEX. Search and the universe include ordinary shares only (Innovation Board included); known ETFs
-remain available through direct requests. Unknown or unsupported market codes
-return 404 instead of guessing an exchange. New listings appear after the next sync.
+| 來源 | 用途 |
+|---|---|
+| Fugle | K 線、分時、即時報價、五檔、漲跌停價 |
+| 證交所、櫃買中心、公開資訊觀測站 | 官方日行情、法人與融資、月營收、財報、重大訊息 |
+| [FinMind](https://finmind.github.io/) | 個股財報、籌碼、股利、新聞 |
+| Yahoo 股市（yfinance） | 國際指數、匯率、美債、分析師目標價 |
+| 國發會、期交所、集保結算所、中央社 | 景氣燈號、期貨、千張大戶、財經新聞 |
 
-The same service then stores official unadjusted daily quotes for both markets in the
-`daily_prices_raw` table, covering the last 14 days. Charts and indicators do not read this
-table yet. It also stores company announcements, which appear on the stock page's news tab. To backfill older dates, run:
+多數來源限制資料再散布，資料庫不要公開或轉給別人。
 
-```bash
-uv run python -m backend.data.daily_prices_sync --from 2026-10-01 --to 2026-10-31
-```
+## 其他文件
 
-```bash
-uv run python -m backend.data.universe
-```
+| 想知道 | 看這份 |
+|---|---|
+| 做到哪、接下來做什麼 | [todo.md](todo.md) |
+| 技術選股規則 | [technical-screening.md](docs/reference/technical-screening.md) |
+| 基本面選股規則 | [fundamental-screening.md](docs/reference/fundamental-screening.md) |
+| 多頭、盤整、空頭怎麼判斷 | [market-context.md](docs/reference/market-context.md) |
+| 選股訊號過去有沒有用 | [event-study.md](docs/reference/event-study.md) |
+| 台股名詞速查 | [taiwan-market-notes.md](docs/reference/taiwan-market-notes.md) |
+| 系統架構、資料表 | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| 踩過的坑、決策原因 | [NOTES.md](NOTES.md) |
+| 中台 API | [data_service/README.md](backend/data_service/README.md) |
 
-This offline command prints the listed/OTC counts. Python callers can use
-`stock_universe()` from `backend.data.universe` to obtain sorted
-`ticker`, `name`, `market` and `symbol` records.
-Bulk scanning is a later step.
+## 參考專案
 
----
+- [kevin801221/stock-strategies-only](https://github.com/kevin801221/stock-strategies-only)（MIT）：選股因子
+- [locupleto/streamlit-lightweight-charts-v5](https://github.com/locupleto/streamlit-lightweight-charts-v5)（MIT）：圖表
 
-## Roadmap
-
-Single-stock daily technical screening is available through
-`uv run python -m backend.api.screen_stock 2330` with the data service running.
-It returns five rule results, a 0–100 rule-match score and explicit unavailable-data
-states. The CLI excludes today's bar, including after market close; inspect `as_of`.
-It does not replace the sample screening page or provide a validated trading strategy.
-See [technical screening v1](docs/reference/technical-screening.md) for rules and Docker commands.
-
-| Phase | Description | Status |
-|-------|-------------|--------|
-| 0 | Environment setup | ✅ Done |
-| 1 | Data pipeline — full-market scan | Universe + TWSE/TPEX routing implemented; SQLite already available. Bulk scanning and rate control remain. |
-| 2 | Technical indicators | Implemented and connected, including KD/ATR, help and adjustment-quality handling. KD, moving averages and RSI match the Yahoo Taiwan charts on the same prices; MACD differs slightly because Yahoo uses a different input price — see [indicator review](docs/reference/indicator-review.md). |
-| 3 | Strategy backtesting (backtesting.py) | Teammate's scope (separate branch) |
-| 4 | Fundamental integration (FinMind) | Stock Fundamentals UI and real revenue connected; a daily full-market scan lists stocks passing four thresholds, using official MOPS summaries; financial companies are not rated |
-| 5 | Chip data + macro context (FinMind) | Pending |
-| 6 | Stock screener + portfolio optimizer + scheduling | Single-stock technical rules/score/reasons implemented; batch and multi-factor screening, portfolio and scheduling remain pending. |
-| 7 | Factor validation + event study | Pending |
-| 8 | Sentiment (Google Trends / pytrends) | Pending |
-| 9 | Data service (FastAPI) | ✅ Done — `backend/data_service/` on port 8001 |
-
----
-
-## Data Sources
-
-| Tool | Purpose |
-|------|---------|
-| [twstock](https://github.com/mlouielu/twstock) | Fallback stock list |
-| [FinMind](https://finmind.github.io/) | Institutional flow, margin data, financial statements |
-| [CasualMarket](https://github.com/sacahan/CasualMarket) | Optional MCP research tool; runtime fundamental data uses FinMind |
-| TWSE OpenAPI | Market breadth, official price data |
-| Fugle | Adjusted daily candles, minute candles, quotes, order book, price limits |
-| yfinance | Indices, USD/TWD exchange rate, US treasury yield |
-| data.gov.tw | Taiwan business cycle indicators |
-
----
-
-## References
-
-- [locupleto/streamlit-lightweight-charts-v5](https://github.com/locupleto/streamlit-lightweight-charts-v5) (MIT)
-- [kevin801221/stock-strategies-only](https://github.com/kevin801221/stock-strategies-only) (MIT)
-
----
-
-## License
+## 授權
 
 [MIT](LICENSE)
