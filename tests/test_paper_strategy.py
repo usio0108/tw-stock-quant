@@ -40,7 +40,7 @@ def closes(data, ticker, last, usual=100):
 
 
 def account(conn):
-    return db.open_account(conn, "rule", "rule", strategy.RULE, at("20:00", 28))
+    return db.open_account(conn, "rule", "rule", strategy.RULE, at("20:00", 28), initial_cents=10_000_000)
 
 
 def decisions(conn):

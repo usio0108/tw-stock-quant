@@ -38,9 +38,9 @@ def test_cash_and_holdings_are_rebuilt_from_the_ledger_after_a_restart(conn):
     assert (held.shares, held.cost, held.bought_today, state.pending) == (19, 190_200, 19, [])
 
 
-def test_accounts_start_with_100000_dollars(conn):
+def test_accounts_start_with_one_million_dollars(conn):
     acc = db.open_account(conn, "a", "agent", PLAN, at("08:00"))
-    assert db.load_account(conn, acc, at("08:00")).cash == 100_000 * 100
+    assert db.load_account(conn, acc, at("08:00")).cash == 1_000_000 * 100
 
 
 def test_shares_bought_today_can_be_sold_tomorrow(conn):

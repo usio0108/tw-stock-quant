@@ -24,7 +24,7 @@ function Verdict({ accounts, started }: { accounts: Map<PaperKind, PaperAccount>
           <CircleDashed size={20} aria-hidden="true" className="text-sky-400" />{accounts.size ? "等第一次收盤結算" : "還沒開始交易"}
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
-          {accounts.size ? "帳戶已經開立，隔天凌晨會算出第一筆報酬率。" : "三個帳戶會同一天、各用 10 萬元開始。開始買進後，這裡會畫出報酬率曲線。"}
+          {accounts.size ? "帳戶已經開立，隔天凌晨會算出第一筆報酬率。" : "三個帳戶會同一天、各用 100 萬元開始。開始買進後，這裡會畫出報酬率曲線。"}
         </p>
       </section>
     )

@@ -25,7 +25,7 @@ from backend.paper.rules import (
 
 DB_PATH = Path(__file__).resolve().parents[2] / "data" / "paper.db"
 DEFAULT_FEES = Fees()
-INITIAL_CENTS = 100_000 * 100
+INITIAL_CENTS = 1_000_000 * 100
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
