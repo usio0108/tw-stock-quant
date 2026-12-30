@@ -80,10 +80,42 @@
 
 為什麼不把門檻調到好看為止？同一份資料試得夠多次，一定會碰巧試出漂亮的數字，但以後不會重現。
 
+## 和主流方法比較
+
+2026-12-30 對照指數公司 MSCI、Anthropic 公開的金融分析範本，以及台股研究：
+
+| 項目 | 主流做法 | 我們 | 結論 |
+|---|---|---|---|
+| 驗證 | 規則先寫死、t 值至少 3、扣成本（[Harvey 等人](https://www.nber.org/papers/w20592)） | 相同 | ✅ 符合 |
+| 名單的用途 | 「名單是候選，不是結論」（[Anthropic](https://github.com/anthropics/financial-services/blob/main/plugins/vertical-plugins/equity-research/skills/idea-generation/SKILL.md)） | 相同 | ✅ 符合 |
+| 好公司 | ROE 高、負債低、獲利穩定（[MSCI](https://www.msci.com/indexes/documents/methodology/2_MSCI_Quality_Indexes_Methodology_20250520.pdf)） | ROE、四季獲利、F-score | 🟡 方向對，沒有直接看負債高低與獲利穩不穩定 |
+| 挑選方式 | 全部股票打分數再排名 | 過門檻才算 | 🟡 ROE 11.9% 和 12.1% 差很少，結果卻完全不同 |
+| 便宜與否 | 本益比低於同業等（Anthropic） | 沒看 | ❌ 缺 |
+| 股價趨勢 | 看過去 6 和 12 個月漲幅，跳過最近一個月，再除以波動（[MSCI](https://www.msci.com/indexes/documents/methodology/2_MSCI_Momentum_Indexes_Methodology_20250725.pdf)） | 均線、MACD、RSI 等短線指標 | ❌ 不同方法 |
+| 持有時間 | 半年調整一次（MSCI） | 目前只驗證 5 到 20 個交易日 | 🟡 太短，成本占比高 |
+| 賣出與分散 | 有明確規則 | 還沒做 | ❌ 缺 |
+
+台股自己的研究：
+
+- **月營收**：營收優於預期的公司，在下一次季報公布前，股價有持續上漲的傾向（[Chen & Yu 2022](https://ideas.repec.org/a/kap/rqfnac/v58y2022i1d10.1007_s11156-021-00994-1.html)）。這是我們接著驗證月營收的理由。
+- **技術指標**：結論不一。有研究扣掉成本與反覆嘗試的影響後，認為台股沒有獲利空間（[Chen 等人 2011](https://ideas.repec.org/a/wsi/rpbfmp/v14y2011i02ns0219091511002238.html)），也有研究認為均線有效。我們的結果接近前者。
+- **追漲**：國外常見的「過去一年漲最多的繼續漲」，多份研究指出在台股不明顯（[Why is there no momentum in the Taiwan stock market?](https://experts.nau.edu/en/publications/why-is-there-no-momentum-in-the-taiwan-stock-market/)）。不能直接照搬。
+
+## 法規
+
+依[證券投資信託及顧問法](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0400121)第 4 條，證券投資顧問是「直接或間接」**取得報酬**，提供證券投資分析或建議；第 107 條規定，沒有許可就經營最重可處五年徒刑。
+
+- 自己看、自己用：不屬於這種業務。
+- 收費、訂閱、廣告分潤，或因推薦股票拿到好處：可能需要許可，做之前先問律師。
+- 資料授權是另一回事：多數來源不允許把資料轉給別人。
+
+這是依條文的整理，不是法律意見。
+
 ## 還沒有的部分
 
 - **什麼時候賣**：只有草案，還沒做也沒驗證。例如跌破買進價 7% 停損。
 - **一檔買多少**：預計單檔最多 20%，還沒做。
+- **股價貴不貴**：選股時沒有看本益比、淨值比。
 - **四個角度合成總分**：等找到有用的條件，以及隊友的回測結果。
 
 ## 現在可以怎麼用
