@@ -63,7 +63,7 @@ export function ChipTab({ ticker }: { ticker: string }) {
           value={margin ? `${margin.margin_balance.toLocaleString()} 張` : "—"}
           change={margin ? { text: fmtSigned(margin.margin_balance_change), value: margin.margin_balance_change } : undefined}
           updated={margin?.date}
-          hint={margin ? "散戶借錢買股，餘額持續攀升代表籌碼浮動、容易追高被套" : "沒有資料；這檔股票可能不能融資融券"}
+          hint={margin ? "借錢買股、還沒還的張數；下跌時可能被迫賣出" : "沒有資料；這檔股票可能不能融資融券"}
         />
         <StatCard
           label="融券餘額"

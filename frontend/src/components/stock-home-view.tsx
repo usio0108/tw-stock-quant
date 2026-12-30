@@ -3,7 +3,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { TriangleAlert } from "lucide-react"
 import { LoadError, Panel } from "@/components/panel"
 import { TickerSearch } from "@/components/ticker-search"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -63,7 +62,7 @@ export function StockHomeView({ cards }: { cards: HomeCard[] }) {
     ),
     streaks: (
       <ListCard title="法人連買" note="外資或投信" updated={chip.data?.as_of} source={chip} empty={chip.data?.as_of ? "目前沒有連續買超的股票。" : NOT_READY}
-        footnote="天數相同時，買超占股本越高排越前"
+        footnote="過去五年只比平均好 0.1–0.3%，不夠付成本"
         rows={chip.data && institutionalStreaks(chip.data).slice(0, TOP).map(({ ticker, name, signal }) => (
           <StockRow key={ticker} ticker={ticker} name={name} className="text-red-400" sub={signal.share != null ? `占股本 ${(signal.share * 100).toFixed(2)}%` : undefined}>{signal.label}</StockRow>
         ))} />
@@ -76,10 +75,10 @@ export function StockHomeView({ cards }: { cards: HomeCard[] }) {
         ))} />
     ),
     margin: (
-      <ListCard title={<span className="inline-flex items-center gap-1.5 text-amber-300"><TriangleAlert size={15} aria-hidden="true" />融資過熱</span>} note="提醒，不是推薦"
-        updated={chip.data?.as_of} source={chip} empty={chip.data?.as_of ? "目前沒有融資大增的股票。" : NOT_READY} footnote="借錢買的人變多，下跌時賣壓容易放大"
+      <ListCard title="融資大增" note="5 日增逾 10%"
+        updated={chip.data?.as_of} source={chip} empty={chip.data?.as_of ? "目前沒有融資大增的股票。" : NOT_READY} footnote="只是觀察：過去五年，這些股票之後沒有比較差"
         rows={chip.data && marginSurges(chip.data).slice(0, TOP).map(({ ticker, name, signal }) => (
-          <StockRow key={ticker} ticker={ticker} name={name} className="text-amber-300">{signal.label}</StockRow>
+          <StockRow key={ticker} ticker={ticker} name={name}>{signal.label}</StockRow>
         ))} />
     ),
   }

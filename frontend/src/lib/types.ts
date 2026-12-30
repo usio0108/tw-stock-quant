@@ -435,7 +435,7 @@ export interface FundamentalScan {
 
 export interface ChipSignal {
   id: string
-  positive: boolean // true＝法人買進，false＝融資過熱等提醒
+  positive: boolean // true＝法人買進，false＝融資狀況，只供觀察
   label: string
   days?: number // 連買天數；只有連買訊號有
   share?: number | null // 連買期間合計買超占發行股數，0–1；沒有股數時 null

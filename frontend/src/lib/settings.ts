@@ -43,7 +43,7 @@ export function saveSetting(key: SettingKey | "cards", value: string) {
 
 /** 個股分析首頁的卡片，這裡的順序就是預設順序 */
 export const HOME_CARDS = {
-  watchlist: "自選股", volume: "成交值排行", movers: "漲跌幅排行", streaks: "法人連買", picks: "今日選股", margin: "融資過熱",
+  watchlist: "自選股", volume: "成交值排行", movers: "漲跌幅排行", streaks: "法人連買", picks: "今日選股", margin: "融資大增",
 } as const
 
 export type HomeCard = keyof typeof HOME_CARDS

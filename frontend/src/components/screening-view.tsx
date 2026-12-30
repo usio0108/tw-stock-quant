@@ -138,11 +138,11 @@ function OtherSide({ stock, view }: { stock: Candidate; view: CandidateView }) {
   return <span className={cn("whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.8125rem]", passed ? "bg-sky-400/12 text-sky-300" : "text-zinc-400")}>{text}</span>
 }
 
-// 紅＝法人在買；琥珀＝融資過熱的提醒，不是漲跌
+// 紅＝法人在買；灰＝融資狀況，只供觀察
 function Chips({ stock }: { stock: Candidate }) {
   return stock.chip.map((signal) => (
-    <span key={signal.id} className={cn("whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.8125rem]", signal.positive ? "bg-red-400/12 text-red-400" : "bg-amber-400/12 text-amber-300")}>
-      {signal.positive ? "" : "⚠ "}{signal.label}
+    <span key={signal.id} className={cn("whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.8125rem]", signal.positive ? "bg-red-400/12 text-red-400" : "bg-zinc-800 text-zinc-300")}>
+      {signal.label}
     </span>
   ))
 }
