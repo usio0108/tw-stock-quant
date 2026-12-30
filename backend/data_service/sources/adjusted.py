@@ -101,6 +101,10 @@ def _fetch_range(ticker: str, start: date, end: date) -> list[dict]:
                     if not previous < day <= chunk_end:
                         raise ValueError("日期超出區間或未遞增")
                     previous = day
+                    if item["open"] is None:
+                        # shortcut: 冷門股少數日子來源只缺開盤價，用收盤價代替（高低相同時就是正確值）；要精確再改用官方開盤價換算
+                        logger.warning("%s %s 沒有開盤價，以收盤價代替", ticker, day)
+                        item = {**item, "open": item["close"]}
                     rows.append({"time": day.isoformat(), **{k: _price(item[k]) for k in PRICES},
                                  "volume": int(item["volume"])})
             except (KeyError, TypeError, ValueError, ArithmeticError) as error:

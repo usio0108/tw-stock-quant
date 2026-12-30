@@ -315,3 +315,12 @@ def test_another_process_extending_history_is_not_overwritten(fugle):
         adjusted._fetch_range = real
     with closing(market_db.connect()) as conn:
         assert conn.execute("SELECT covered_from FROM adjusted_history").fetchone() == ("2024-01-01",)
+
+
+def test_a_missing_open_uses_the_close_but_other_gaps_are_rejected(fugle):
+    fugle.bars["2026-12-22"] = {**bar(100), "open": None}
+    rows, _, _ = adjusted.load("2330", date(2026, 6, 1))
+    assert next(row for row in rows if row["time"] == "2026-12-22")["open"] == 100
+    fugle.bars["2026-12-23"] = {**bar(100), "close": None}
+    with pytest.raises(adjusted.SourceError):
+        adjusted._fetch_range("2330", date(2026, 12, 1), date(2026, 12, 25))
