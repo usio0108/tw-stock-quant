@@ -11,7 +11,7 @@ import { changeColor, cn, formatDate, formatTimeShort } from "@/lib/utils"
 import { AdminHeader } from "../../admin-header"
 import { AutoRefresh } from "../../auto-refresh"
 import { PaperChart } from "../paper-chart"
-import { ACCOUNTS, Balance, curves, EngineAlert, FOCUS, money, percent, Problems, Stat } from "../shared"
+import { ACCOUNTS, Balance, curves, EngineAlert, FOCUS, money, percent, Problems, Stat, Totals } from "../shared"
 
 export const metadata: Metadata = { title: "模擬帳戶｜台股分析" }
 
@@ -163,9 +163,9 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
                 <p className="mt-2.5 text-sm text-zinc-400">{account ? account.as_of ? `收盤資料 ${formatDate(account.as_of)}` : "等第一次收盤結算" : "還沒開戶"}</p>
               </div>
               <dl className="grid content-center gap-x-10 gap-y-2.5 sm:grid-cols-2">
+                {account && <Totals account={account} />}
                 <Stat name="起始資金">{money((account?.initial_cents ?? report.rules.initial_cents) / 100)} 元</Stat>
                 <Stat name="當日漲跌"><span className={changeColor(account?.day_change_pct)}>{percent(account?.day_change_pct)}</span></Stat>
-                <Stat name="現金比例">{account?.cash_pct == null ? "—" : `${account.cash_pct.toFixed(0)}%`}</Stat>
                 <Stat name="最大跌幅" help="從最高點算起，最多跌掉多少。越接近 0 越穩。">{percent(account?.max_drawdown_pct)}</Stat>
                 <Stat name="費用" help="手續費與稅占起始資金的比例，已經從報酬率扣掉。">{account ? `${account.cost_pct.toFixed(2)}%` : "—"}</Stat>
                 <Stat name="交易筆數">{account?.trades ?? "—"}</Stat>
@@ -173,7 +173,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
               </dl>
             </section>
             <Panel title="買賣邏輯" note={account ? `${item.how}・版本 ${account.strategy_version}` : item.how}><Logic account={account} /></Panel>
-            {own.length > 0 && <Panel title="報酬率" note="從第一次買進開始"><PaperChart lines={curves(accounts, [item.kind, "benchmark"])} /></Panel>}
+            {own.length > 0 && <Panel title="總報酬率" note="從第一次買進開始"><PaperChart lines={own} /></Panel>}
             {account && (
               <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 <Panel title="目前持股"><Holdings rows={account.holdings} /></Panel>

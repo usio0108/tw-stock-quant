@@ -9,7 +9,7 @@ import { changeColor, changeTone, cn, formatDate } from "@/lib/utils"
 import { AdminHeader } from "../admin-header"
 import { AutoRefresh } from "../auto-refresh"
 import { PaperChart } from "./paper-chart"
-import { ACCOUNTS, Balance, curves, EngineAlert, FOCUS, percent, Problems, signed, Stat } from "./shared"
+import { ACCOUNTS, Balance, curves, EngineAlert, FOCUS, percent, Problems, Totals } from "./shared"
 
 export const metadata: Metadata = { title: "模擬交易｜台股分析" }
 
@@ -30,16 +30,15 @@ function Verdict({ accounts, started }: { accounts: Map<PaperKind, PaperAccount>
     )
   }
   const label = ACCOUNTS.find((item) => item.kind === main.kind)!.label
-  const rivals = ([["rule", "投資策略"], ["benchmark", " 0050"]] as const).flatMap(([kind, name]) => {
-    const other = accounts.get(kind)?.return_pct
-    if (kind === main.kind || other == null) return []
+  const rivals = ([[main.kind === "rule" ? null : accounts.get("rule")?.return_pct, "投資策略"], [main.market_pct, "一直持有 0050 "]] as const).flatMap(([other, name]) => {
+    if (other == null) return []
     const gap = main.return_pct! - other
     return [Math.abs(gap) < 0.005 ? `和${name}一樣` : `${gap > 0 ? "領先" : "落後"}${name} ${Math.abs(gap).toFixed(2)} 個百分點`]
   })
   return (
     <section aria-labelledby="verdict" className="surface px-5 py-5 md:px-6">
       <h2 id="verdict" className="text-xl font-semibold leading-snug text-white">
-        {label}目前 <span className={cn("tabular-nums", changeColor(main.return_pct))}>{percent(main.return_pct)}</span>
+        {label}總報酬率 <span className={cn("tabular-nums", changeColor(main.return_pct))}>{percent(main.return_pct)}</span>
         {rivals.length > 0 && <span className="font-normal text-zinc-200">，{rivals.join("，")}</span>}
       </h2>
       <p className="mt-1.5 text-sm text-zinc-400">
@@ -50,12 +49,11 @@ function Verdict({ accounts, started }: { accounts: Map<PaperKind, PaperAccount>
   )
 }
 
-function AccountCard({ item, account, benchmark, initial }: {
-  item: (typeof ACCOUNTS)[number]; account?: PaperAccount; benchmark?: PaperAccount; initial: number
+function AccountCard({ item, account, initial }: {
+  item: (typeof ACCOUNTS)[number]; account?: PaperAccount; initial: number
 }) {
   const Icon = item.icon
   const settled = account?.return_pct != null
-  const gap = settled && benchmark?.return_pct != null && item.kind !== "benchmark" ? account.return_pct! - benchmark.return_pct : null
   return (
     <article className="surface group relative flex flex-col px-5 pb-4 pt-4 transition-[filter] hover:brightness-115">
       <div className="flex items-center gap-2.5">
@@ -66,12 +64,7 @@ function AccountCard({ item, account, benchmark, initial }: {
           : <span className="ml-auto rounded-full bg-zinc-400/10 px-2.5 py-0.5 text-[0.8125rem] text-zinc-300">{account ? "等第一次結算" : "還沒開戶"}</span>}
       </div>
       <Balance account={account} initial={initial} />
-      {settled && (
-        <dl className="relative mt-5 space-y-2 border-t border-white/7 pt-4">
-          {item.kind !== "benchmark" && <Stat name="和 0050 差距" help="報酬率減掉 0050 的報酬率，單位是百分點。正數代表贏過大盤。"><span className={changeColor(gap)}>{gap == null ? "—" : signed(gap)}</span></Stat>}
-          <Stat name="最大跌幅" help="從最高點算起，最多跌掉多少。越接近 0 越穩。">{percent(account.max_drawdown_pct)}</Stat>
-        </dl>
-      )}
+      {account && <dl className="relative mt-5 space-y-2 border-t border-white/7 pt-4"><Totals account={account} /></dl>}
       <div className="mt-auto pt-5"><p className="flex items-center gap-1 border-t border-white/7 pt-3.5 text-[0.8125rem] text-zinc-400 group-hover:text-zinc-100">
         買賣邏輯與交易紀錄<ChevronRight size={15} aria-hidden="true" className="ml-auto" />
       </p></div>
@@ -98,14 +91,14 @@ export default async function PaperPage() {
           <>
             <EngineAlert message={report.engine_alert} />
             <Problems accounts={report.accounts} />
-            <section aria-label="三個帳戶" className="grid gap-4 md:grid-cols-3">
+            <section aria-label="三個帳戶" className="grid gap-4 xl:grid-cols-3">
               {ACCOUNTS.map((item) => (
-                <AccountCard key={item.kind} item={item} account={accounts.get(item.kind)} benchmark={accounts.get("benchmark")}
+                <AccountCard key={item.kind} item={item} account={accounts.get(item.kind)}
                   initial={accounts.get(item.kind)?.initial_cents ?? report.rules.initial_cents} />
               ))}
             </section>
             <Verdict accounts={accounts} started={lines.length > 0} />
-            {lines.length > 0 && <Panel title="報酬率比較" note="從第一次買進開始，每天收盤後更新"><PaperChart lines={lines} /></Panel>}
+            {lines.length > 0 && <Panel title="總報酬率比較" note="從第一次買進開始，每天收盤後更新"><PaperChart lines={lines} /></Panel>}
           </>
         )}
       </div>

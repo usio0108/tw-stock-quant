@@ -74,7 +74,7 @@ class Engine:
             return []
         quotes = _Quotes(self.fetch, now.date().isoformat())
         errors: list[str] = []
-        for row in self.conn.execute("SELECT id, name, kind, stop_loss FROM accounts WHERE active=1 ORDER BY id").fetchall():
+        for row in self.conn.execute("SELECT id, name, kind, stop_loss, strategy_version FROM accounts WHERE active=1 ORDER BY id").fetchall():
             try:  # 一個帳戶出錯不影響其他帳戶
                 self._account(row, quotes, now)
             except Exception as error:
@@ -90,14 +90,12 @@ class Engine:
         if row["stop_loss"] is not None:
             for ticker in sorted(ready):
                 self._stop(account_id, account, ticker, row["stop_loss"], quotes, now)
-        if row["kind"] == "benchmark" and ready == set(account.positions):
-            lot, odd = quotes.live(rules.BENCHMARK, "lot"), quotes.live(rules.BENCHMARK, "odd")
-            if lot and odd:
-                strategy.benchmark(self.conn, account_id, account, (lot, odd), now)
-        if row["kind"] == "rule" and ready == set(account.positions) - set(account.frozen):
+        decide = {"benchmark": (strategy.benchmark, strategy.BENCHMARK), "rule": (strategy.rule, strategy.RULE)}.get(row["kind"])
+        outdated = decide and decide[1].version != row["strategy_version"]
+        if decide and not outdated and ready == set(account.positions) - set(account.frozen):
             with closing(market_db.connect()) as market:
                 market.row_factory = sqlite3.Row
-                strategy.rule(self.conn, market, account_id, db.load_account(self.conn, account_id, now), quotes, now)
+                decide[0](self.conn, market, account_id, db.load_account(self.conn, account_id, now), quotes, now)
         for order in self.conn.execute("SELECT id, ticker, board FROM orders WHERE account_id=? AND status='pending' ORDER BY id",
                                        (account_id,)).fetchall():
             if order["ticker"] in account.positions and order["ticker"] not in ready:
@@ -105,6 +103,8 @@ class Engine:
             quote = quotes.live(order["ticker"], order["board"])
             if quote:
                 db.fill_order(self.conn, order["id"], quote)
+        if outdated:
+            raise RuntimeError("策略已經換版，這個帳戶不再下新單；請停用後重新開戶")
 
     def _check_reference(self, account_id: int, ticker: str, quotes: _Quotes) -> bool:
         """每天第一次交易前，確認昨天到今天的價格基準沒有變，或能用現金股利解釋；否則凍結。"""

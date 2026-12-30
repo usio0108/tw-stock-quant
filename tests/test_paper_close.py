@@ -155,12 +155,16 @@ def test_admin_report_figures(env):
     bought(conn)
     [before] = main.get_admin_paper()["accounts"]
     assert before["return_pct"] is None and before["curve"] == []
+    assert before["cash_cents"] == 1_000_000 - 190_000 - 200 and before["unrealized_pct"] is None  # 還沒有收盤價
     prices(market, 28, 12000)
     prices(market, 29, 11000)
     settle(env)
     [account] = main.get_admin_paper()["accounts"]
     assert (account["return_pct"], account["day_change_pct"], account["max_drawdown_pct"]) == (1.88, -1.83, -1.83)
     assert (account["buy_logic"], account["max_weight"], account["stop_loss"]) == ("站上季線", 0.2, 0.07)
+    # 現金不隨股價變動；未實現損益只看持股：19 股 × 110 元 − 成本 1,902 元
+    assert (account["cash_cents"], account["holdings_cents"], account["unrealized_cents"]) == (809_800, 209_000, 18_800)
+    assert account["unrealized_pct"] == 9.88
     [held] = account["holdings"]
     assert (held["name"], held["shares"], held["price"], held["sellable"]) == ("台積電", 19, 110, 19)
     assert held["return_pct"] == 9.88 and held["stop_distance_pct"] == 15.37

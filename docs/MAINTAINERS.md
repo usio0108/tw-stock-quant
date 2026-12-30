@@ -124,6 +124,8 @@ docker compose -p tw-stock-quant exec -T paper-engine python -m backend.paper.ac
 docker compose -p tw-stock-quant logs --tail 20 paper-engine
 ```
 
+策略換版後，舊帳戶不再下新單，管理頁會提醒；先 `retire` 再 `open`。
+
 帳本 `data/paper.db` 是永久資料，刪掉無法重建，要和 market.db 一起備份。
 
 ## 補歷史資料與驗證
