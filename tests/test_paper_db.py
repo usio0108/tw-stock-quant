@@ -19,7 +19,7 @@ def conn(tmp_path, monkeypatch):
 
 
 def account(conn, kind="intraday"):
-    return db.open_account(conn, kind, kind, "v1", at("08:00", 29))
+    return db.open_account(conn, kind, kind, "v1", at("08:00", 29), initial_cents=1_000_000)
 
 
 def submit(conn, account_id, *intents, key="k1", now="08:30", day=30, **extra):
@@ -35,6 +35,11 @@ def test_cash_and_holdings_are_rebuilt_from_the_ledger_after_a_restart(conn):
     assert state.cash == 1_000_000 - 190_000 - 200
     held = state.positions["2330"]
     assert (held.shares, held.cost, held.bought_today, state.pending) == (19, 190_200, 19, [])
+
+
+def test_accounts_start_with_100000_dollars(conn):
+    acc = db.open_account(conn, "a", "intraday", "v1", at("08:00"))
+    assert db.load_account(conn, acc, at("08:00")).cash == 100_000 * 100
 
 
 def test_shares_bought_today_can_be_sold_tomorrow(conn):

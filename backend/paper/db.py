@@ -99,7 +99,7 @@ def connect() -> sqlite3.Connection:
 
 
 def open_account(conn: sqlite3.Connection, name: str, kind: str, strategy_version: str, now: datetime,
-                 initial_cents: int = 1_000_000, fees: Fees = DEFAULT_FEES) -> int:
+                 initial_cents: int = 10_000_000, fees: Fees = DEFAULT_FEES) -> int:
     if initial_cents <= 0:
         raise ValueError("起始資金必須大於 0")
     with conn:
