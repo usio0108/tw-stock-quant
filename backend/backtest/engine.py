@@ -79,6 +79,7 @@ def run(spec: dict, market: MarketData) -> dict:
     trades: list[dict] = []
     equity: list[dict] = []
     deferred = {"limit": 0, "suspended": 0}
+    unaffordable: list[str] = []  # 錢不夠買一張而放棄的訊號日
 
     for day in days:
         for ticker in tickers:
@@ -100,7 +101,8 @@ def run(spec: dict, market: MarketData) -> dict:
                 lots = lots_affordable(cash, open_)
                 del orders[ticker]
                 if lots == 0:
-                    continue  # 錢不夠買一張
+                    unaffordable.append(order.signal_date.date().isoformat())
+                    continue
                 shares = lots * LOT
                 buy_fee = fee(shares * open_)
                 cash -= shares * open_ + buy_fee
@@ -167,7 +169,7 @@ def run(spec: dict, market: MarketData) -> dict:
     return {"trades": trades, "equity": equity, "open_positions": open_positions,
             "pending_orders": [{"ticker": t, "side": o.side, "signal_date": o.signal_date.date().isoformat()}
                                for t, o in orders.items()],
-            "deferred": deferred, "capital": capital}
+            "deferred": deferred, "unaffordable": unaffordable, "capital": capital}
 
 
 def buy_and_hold(market: MarketData, ticker: str, capital: float) -> list[dict]:

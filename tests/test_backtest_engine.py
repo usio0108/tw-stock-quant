@@ -123,9 +123,13 @@ def test_max_hold_days_and_multiple_exit_reasons():
 
 
 def test_not_enough_cash_for_one_lot_means_no_trade():
-    rows = [("2024-01-01", 10, 10), ("2024-01-02", 10, 11), ("2024-01-03", 20, 20)]
-    raw = engine.run(strategy(capital=19_000), market(rows))
+    rows = [("2024-01-01", 10, 10), ("2024-01-02", 10, 11), ("2024-01-03", 12, 12)]  # 一張 12,000 元
+    raw = engine.run(strategy(capital=11_000), market(rows))
     assert raw["trades"] == [] and raw["open_positions"] == []
+    assert raw["unaffordable"] == ["2024-01-02"]
+    result = report.backtest(strategy(capital=11_000), market(rows))
+    assert result["unaffordable_signals"] == ["2024-01-02"]
+    assert "unaffordable" in {w["code"] for w in result["warnings"]}
 
 
 @pytest.fixture(scope="module")

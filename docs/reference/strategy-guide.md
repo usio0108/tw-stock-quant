@@ -295,6 +295,7 @@ K 值低於 30 時出現黃金交叉就買；K 值到 80 以上，或持有滿 2
 | `few_trades` | 交易少於 30 筆 |
 | `open_position` | 期末仍持股，用最後收盤價計算，未扣賣出成本 |
 | `deferred_orders` | 有訂單因漲跌停或停牌順延 |
+| `unaffordable` | 有進場訊號因資金買不起一張而放棄，放棄的訊號日列在 `unaffordable_signals`；高價股要提高 `capital` |
 | `short_warmup` | 開始日前的資料不到 60 根，前段的長天期指標沒有值 |
 | `below_buy_and_hold` | 報酬低於一直持有 |
 

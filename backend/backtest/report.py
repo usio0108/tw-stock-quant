@@ -81,6 +81,10 @@ def warnings(raw: dict, market: MarketData, summary: dict) -> list[dict]:
     deferred = raw["deferred"]
     if deferred["limit"] or deferred["suspended"]:
         warn("deferred_orders", f"有訂單因開盤漲跌停順延 {deferred['limit']} 次、因停牌順延 {deferred['suspended']} 次")
+    if raw["unaffordable"]:
+        days = raw["unaffordable"]
+        warn("unaffordable", f"有 {len(days)} 次進場訊號因資金買不起一張而放棄（第一次 {days[0]}），"
+                             "結果低估策略；可提高 capital")
     start = pd.Timestamp(market.start)
     thin = [t for t, df in market.bars.items() if (df.index < start).sum() < MIN_WARMUP]
     if thin:
@@ -115,6 +119,7 @@ def backtest(spec: dict, market: MarketData) -> dict:
         "summary": summary,
         "trades": raw["trades"],
         "open_positions": raw["open_positions"],
+        "unaffordable_signals": raw["unaffordable"],
         "equity": [{**row, "buy_and_hold": bench["equity"]} for row, bench in zip(raw["equity"], benchmark, strict=True)],
         "warnings": warnings(raw, market, summary),
         "data": {"db_path": market.db_path, "fake": market.fake, "first_day": first, "last_day": last,
