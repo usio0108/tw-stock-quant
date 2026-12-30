@@ -479,11 +479,11 @@ export interface ScreeningData {
 export interface AdminTask {
   id: string
   label: string
-  state: "ok" | "error" | "stale" | "never"
+  state: "ok" | "partial" | "error" | "stale" | "never" // partial＝有幾頁沒抓到，error＝全部沒抓到
   finished_at: string | null
   failing: number // 最近仍在失敗的頁數
   data_date: string | null // YYYY-MM-DD 或 YYYY-MM
-  days: { date: string; pages: number; failed: number }[] // 最近 14 天，舊到新；掃描類沒有逐次紀錄，是空的
+  days: { date: string; pages: number; failed: number }[] // 最近 30 天，舊到新；掃描類沒有逐次紀錄，是空的
 }
 
 export interface AdminStatus {

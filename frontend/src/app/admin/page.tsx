@@ -1,9 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import {
-  Activity, BadgeCheck, CalendarDays, Check, ChevronDown, CircleDashed, ClockAlert, Compass, Database, FileSpreadsheet,
-  Landmark, LineChart, ListChecks, Megaphone, TriangleAlert, Users, Wallet, type LucideIcon,
-} from "lucide-react"
+import { Check, ChevronDown, CircleCheck, CircleDashed, CircleX, Clock, TriangleAlert, type LucideIcon } from "lucide-react"
 import { InfoPopover } from "@/components/info-popover"
 import { adminEnabled, isAdmin } from "@/lib/admin-auth"
 import { fetchFromDataService } from "@/lib/data-service-client"
@@ -15,17 +12,15 @@ import { LoginForm } from "./login-form"
 
 export const metadata: Metadata = { title: "管理｜台股分析" }
 
-// 不用紅綠，免得和漲跌混淆；每種狀態都有圖示和文字，不只靠顏色
+// 管理頁沒有股價，用一般監控的慣例：綠＝正常、黃＝要注意、紅＝失敗；都附圖示和文字，不只靠顏色
 const STATE: Record<AdminTask["state"], { label: string; icon: LucideIcon; tone: string }> = {
-  ok: { label: "正常", icon: Check, tone: "text-sky-300" },
-  error: { label: "失敗", icon: TriangleAlert, tone: "text-amber-300" },
-  stale: { label: "過期", icon: ClockAlert, tone: "text-amber-300" },
+  ok: { label: "正常", icon: CircleCheck, tone: "text-emerald-400" },
+  partial: { label: "部分失敗", icon: TriangleAlert, tone: "text-amber-400" },
+  error: { label: "失敗", icon: CircleX, tone: "text-red-400" },
+  stale: { label: "過期", icon: Clock, tone: "text-amber-400" },
   never: { label: "還沒跑過", icon: CircleDashed, tone: "text-zinc-400" },
 }
-const ICONS: Record<string, LucideIcon> = {
-  securities: ListChecks, prices: LineChart, announcements: Megaphone, revenue: Wallet, chip: Landmark, holders: Users,
-  financials: FileSpreadsheet, fundamental_scan: BadgeCheck, adjusted: CalendarDays, technical_scan: Activity, market_context: Compass,
-}
+const CARD = "rounded-xl border border-white/8 bg-[oklch(0.185_0.004_262)]"
 const LOG_STATUS = { ok: "成功", empty: "沒有資料", error: "失敗" }
 const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 
@@ -40,57 +35,57 @@ function untilNightly(now: number) {
   return minutes < 60 ? `${minutes} 分鐘後` : `${Math.round(minutes / 60)} 小時後`
 }
 
-function dataDate(value: string | null) {
-  return value === null ? "—" : value.length === 7 ? `${Number(value.slice(5))} 月` : formatDate(value).slice(5)
+function dataDate(value: string) {
+  return value.length === 7 ? `${Number(value.slice(5))} 月` : formatDate(value).slice(5)
 }
 
-function DayStrip({ task }: { task: AdminTask }) {
-  const failed = task.days.filter((day) => day.failed > 0).length
+/** 一天一條：綠＝全部成功、黃＝有幾頁失敗、紅＝整天沒抓到、灰＝沒有跑 */
+function dayTone({ pages, failed }: AdminTask["days"][number]) {
+  return pages === 0 ? "bg-zinc-700/50" : failed === 0 ? "bg-emerald-500" : failed < pages ? "bg-amber-400" : "bg-red-500"
+}
+
+function DayBars({ task }: { task: AdminTask }) {
+  const bad = task.days.filter((day) => day.failed > 0)
+  const ran = task.days.filter((day) => day.pages > 0).length
+  const summary = ran === 0 ? "還沒有紀錄" : bad.length ? `${bad.length} 天有失敗` : "沒有失敗"
   return (
-    <InfoPopover label={`${task.label}最近 14 天：${failed ? `${failed} 天有失敗` : "沒有失敗"}`} className="relative z-10 block w-full cursor-help py-1"
+    <InfoPopover label={`${task.label}最近 30 天：${summary}`} className="group/bars relative z-10 mt-4 block w-full cursor-help"
       trigger={(
-        <span aria-hidden="true" className="flex h-4 items-stretch gap-[3px]">
-          {task.days.map((day) => (
-            <span key={day.date} className={cn("flex-1 rounded-full", day.failed ? "bg-amber-400" : day.pages ? "bg-sky-500/75" : "bg-zinc-700/60")} />
-          ))}
-        </span>
+        <>
+          <span aria-hidden="true" className="flex h-8 items-stretch gap-[2px]">
+            {task.days.map((day) => <span key={day.date} className={cn("flex-1 rounded-[2px] group-hover/bars:brightness-110", dayTone(day))} />)}
+          </span>
+          <span aria-hidden="true" className="mt-2 flex items-center gap-3 text-xs text-zinc-400">
+            30 天前<span className="h-px flex-1 bg-white/8" /><span className="text-zinc-300">{summary}</span><span className="h-px flex-1 bg-white/8" />今天
+          </span>
+        </>
       )}>
-      <span className="mb-1 block font-medium text-zinc-100">最近 14 天</span>
-      {[...task.days].reverse().filter((day) => day.pages > 0).map((day) => (
+      <span className="mb-1 block font-medium text-zinc-100">{bad.length ? "有失敗的日子" : `最近 30 天跑了 ${ran} 天`}</span>
+      {bad.length ? [...bad].reverse().slice(0, 10).map((day) => (
         <span key={day.date} className="flex justify-between gap-6 tabular-nums">
-          <span className="text-zinc-400">{formatDate(day.date).slice(5)}</span>
-          <span className={day.failed ? "text-amber-300" : undefined}>{day.failed ? `${day.pages} 頁，${day.failed} 頁失敗` : `${day.pages} 頁成功`}</span>
+          <span className="text-zinc-400">{formatDate(day.date).slice(5)}</span><span>{day.pages} 頁中 {day.failed} 頁失敗</span>
         </span>
-      ))}
-      {task.days.every((day) => day.pages === 0) && <span className="text-zinc-400">沒有紀錄</span>}
+      )) : <span className="text-zinc-400">{summary}</span>}
     </InfoPopover>
   )
 }
 
 function TaskCard({ task, now, href, selected }: { task: AdminTask; now: number; href?: string; selected: boolean }) {
   const { label, icon: StateIcon, tone } = STATE[task.state]
-  const Icon = ICONS[task.id] ?? Database
-  const attention = task.state === "error" || task.state === "stale"
   return (
-    <article className={cn("surface relative flex flex-col px-4 py-4", selected && "surface-selected", href && "transition-[filter] hover:brightness-115")}>
-      <div className="flex items-center gap-2.5">
-        <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", attention ? "bg-amber-400/12 text-amber-300" : "bg-white/5 text-zinc-300")}>
-          <Icon size={17} aria-hidden="true" />
-        </span>
-        <h3 className="min-w-0 flex-1 text-[0.9375rem] font-medium text-zinc-100">
-          {href ? <Link href={href} className={cn("after:absolute after:inset-0 after:rounded-2xl", FOCUS)}>{task.label}</Link> : task.label}
+    <article className={cn(CARD, "relative px-5 py-4", selected ? "border-sky-400" : href && "transition-colors hover:border-white/20")}>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="min-w-0 text-[0.9375rem] font-medium text-zinc-100">
+          {href ? <Link href={href} className={cn("after:absolute after:inset-0 after:rounded-xl", FOCUS)}>{task.label}</Link> : task.label}
         </h3>
-        <span className={cn("flex shrink-0 items-center gap-1 text-[0.8125rem]", tone)}><StateIcon size={14} aria-hidden="true" />{label}</span>
+        <span className={cn("flex shrink-0 items-center gap-1.5 text-[0.8125rem]", tone)}><StateIcon size={15} aria-hidden="true" />{label}</span>
       </div>
-      <p className="mt-4 flex items-baseline gap-1.5">
-        <span className="text-[1.625rem] font-semibold leading-8 tracking-[-0.025em] tabular-nums text-white">{dataDate(task.data_date)}</span>
-        {task.data_date && <span className="text-[0.8125rem] text-zinc-400">的資料</span>}
-      </p>
-      <p className="mt-0.5 text-[0.8125rem] text-zinc-400">
+      <p className="mt-1 text-[0.8125rem] text-zinc-400">
+        {task.data_date && <><span className="tabular-nums text-zinc-200">{dataDate(task.data_date)}</span> 的資料・</>}
         {task.finished_at ? `${ago(task.finished_at, now)}更新` : "等下一次同步"}
-        {task.failing > 0 && <span className="text-amber-300">，{task.failing} 頁還沒抓到</span>}
+        {task.failing > 0 && `・${task.failing} 頁沒抓到`}
       </p>
-      {task.days.length > 0 && <div className="mt-auto pt-3"><DayStrip task={task} /></div>}
+      {task.days.length > 0 && <DayBars task={task} />}
     </article>
   )
 }
@@ -120,15 +115,15 @@ function shortEndpoint(endpoint: string) {
 
 function LogGroup({ logs }: { logs: Log[] }) {
   const failed = logs.filter((log) => log.status === "error").length
+  const { icon: StateIcon, tone } = STATE[failed === 0 ? "ok" : failed < logs.length ? "partial" : "error"]
   const rows = logs.reduce((sum, log) => sum + (log.row_count ?? 0), 0)
   return (
-    <li className="relative pl-9">
-      <span aria-hidden="true" className="absolute inset-y-0 left-[1.1875rem] w-px bg-white/8" />
-      <span aria-hidden="true" className={cn("absolute left-4 top-[1.125rem] size-[0.4375rem] rounded-full ring-4 ring-[oklch(0.21_0.006_262)]", failed ? "bg-amber-400" : "bg-sky-400")} />
+    <li>
       <details open={failed > 0} className="group">
-        <summary className={cn("flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 rounded-lg px-2 py-1.5 text-sm hover:bg-white/3 [&::-webkit-details-marker]:hidden", FOCUS)}>
+        <summary className={cn("flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 px-5 py-1.5 text-sm hover:bg-white/3 [&::-webkit-details-marker]:hidden", FOCUS)}>
+          <StateIcon size={15} aria-hidden="true" className={tone} />
           <span className="font-medium text-zinc-100">{logs[0].label}</span>
-          <span className={failed ? "text-amber-300" : "text-zinc-400"}>
+          <span className={failed ? tone : "text-zinc-400"}>
             {failed ? `${logs.length} 頁，${failed} 頁失敗` : rows > 0 ? `${logs.length} 頁，共 ${rows.toLocaleString()} 筆` : `${logs.length} 頁，沒有新資料`}
           </span>
           <span className="ml-auto flex items-center gap-2 text-[0.8125rem] tabular-nums text-zinc-400">
@@ -136,16 +131,16 @@ function LogGroup({ logs }: { logs: Log[] }) {
             <ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180" />
           </span>
         </summary>
-        <ul className="mb-2 ml-2 space-y-1.5 border-l border-white/6 pl-3 text-[0.8125rem]">
+        <ul className="space-y-1.5 bg-black/20 py-3 pl-[3.0625rem] pr-5 text-[0.8125rem]">
           {logs.map((log) => (
             <li key={log.id}>
               <div className="flex flex-wrap gap-x-3">
                 <span className="min-w-0 break-all text-zinc-300" title={log.endpoint}>{shortEndpoint(log.endpoint)}</span>
-                <span className={cn("ml-auto whitespace-nowrap tabular-nums", log.status === "error" ? "text-amber-300" : "text-zinc-400")}>
+                <span className={cn("ml-auto whitespace-nowrap tabular-nums", log.status === "error" ? "text-red-400" : "text-zinc-400")}>
                   {log.status === "ok" ? `${log.row_count?.toLocaleString() ?? 0} 筆` : LOG_STATUS[log.status]}
                 </span>
               </div>
-              {log.error && <p className="mt-0.5 break-all text-amber-300">{log.error}</p>}
+              {log.error && <p className="mt-0.5 break-all text-red-300">{log.error}</p>}
             </li>
           ))}
         </ul>
@@ -155,32 +150,43 @@ function LogGroup({ logs }: { logs: Log[] }) {
 }
 
 function Overview({ data, now }: { data: AdminStatus; now: number }) {
-  const problems = data.tasks.filter((task) => task.state === "error" || task.state === "stale")
+  const problems = data.tasks.filter((task) => task.state !== "ok" && task.state !== "never")
   const waiting = data.tasks.filter((task) => task.state === "never").length
-  const latest = data.tasks.map((task) => task.finished_at).filter((at) => at !== null).sort((a, b) => new Date(a).getTime() - new Date(b).getTime()).at(-1)
+  const broken = problems.some((task) => task.state === "error")
+  const latest = data.tasks.flatMap((task) => task.finished_at ?? []).sort((a, b) => new Date(a).getTime() - new Date(b).getTime()).at(-1)
   const Icon = problems.length ? TriangleAlert : waiting ? CircleDashed : Check
+  const days = data.tasks.flatMap((task) => task.days)
+  const pages = days.reduce((sum, day) => sum + day.pages, 0)
+  const failed = days.reduce((sum, day) => sum + day.failed, 0)
+  const figures = [
+    ["正常任務", `${data.tasks.filter((task) => task.state === "ok").length}`, `共 ${data.tasks.length} 個`],
+    ["抓取成功率", pages ? `${(Math.floor(((pages - failed) / pages) * 1000) / 10).toFixed(1)}%` : "—", "最近 30 天"],
+    ["下次更新", untilNightly(now), "每天 02:00"],
+    ["資料庫", `${(data.database_bytes / 1e9).toFixed(2)} GB`, "market.db"],
+  ]
   return (
-    <section aria-labelledby="overview" className="surface flex flex-wrap items-center gap-x-5 gap-y-4 px-5 py-6 md:px-7">
-      <span className={cn("grid size-14 shrink-0 place-items-center rounded-full ring-1", problems.length ? "bg-amber-400/12 text-amber-300 ring-amber-400/30" : "bg-sky-400/12 text-sky-300 ring-sky-400/30")}>
-        <Icon size={26} aria-hidden="true" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <h2 id="overview" className="text-[1.625rem] font-semibold leading-9 tracking-[-0.025em] text-white">
-          {problems.length ? `${problems.length} 個任務要注意` : waiting ? `${waiting} 個任務還沒跑過` : "一切正常"}
+    <>
+      <section aria-labelledby="overview" className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-5 py-4",
+        broken ? "border-red-500/40 bg-red-500/12" : problems.length ? "border-amber-400/40 bg-amber-400/10" : waiting ? "border-white/10 bg-white/4" : "border-emerald-500/40 bg-emerald-500/12")}>
+        <Icon size={20} aria-hidden="true" className={broken ? "text-red-400" : problems.length ? "text-amber-400" : waiting ? "text-zinc-300" : "text-emerald-400"} />
+        <h2 id="overview" className="text-lg font-semibold text-white">
+          {problems.length ? `${problems.length} 個任務要注意` : waiting ? `${waiting} 個任務還沒跑過` : "全部正常運作"}
         </h2>
-        <p className="mt-0.5 text-sm text-zinc-400">
-          {problems.length ? problems.map((task) => task.label).join("、") : latest ? `最近更新 ${ago(latest, now)}` : "還沒有同步過"}
-        </p>
-      </div>
-      <dl className="flex gap-8 max-md:w-full">
-        {[["正常", `${data.tasks.filter((task) => task.state === "ok").length} / ${data.tasks.length}`], ["下次更新", untilNightly(now)], ["資料庫", `${(data.database_bytes / 1e9).toFixed(2)} GB`]].map(([name, value]) => (
-          <div key={name}>
+        {problems.length > 0 && <p className="text-sm text-zinc-200">{problems.map((task) => task.label).join("、")}</p>}
+        {latest && <p className="ml-auto text-[0.8125rem] text-zinc-300">最近更新 {ago(latest, now)}</p>}
+      </section>
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {figures.map(([name, value, note]) => (
+          <div key={name} className={cn(CARD, "px-5 py-4")}>
             <dt className="text-[0.8125rem] text-zinc-400">{name}</dt>
-            <dd className="mt-0.5 whitespace-nowrap text-lg font-semibold tabular-nums text-white">{value}</dd>
+            <dd className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
+              <span className="whitespace-nowrap text-2xl font-semibold tracking-[-0.02em] tabular-nums text-white">{value}</span>
+              <span className="text-[0.8125rem] text-zinc-400">{note}</span>
+            </dd>
           </div>
         ))}
       </dl>
-    </section>
+    </>
   )
 }
 
@@ -190,7 +196,7 @@ function Backfill({ backfill, now, href }: { backfill: NonNullable<AdminStatus["
   const percent = Math.floor((done / total) * 100)
   const finish = per_hour ? new Date(now + ((total - done) / per_hour) * 3600_000).toISOString() : null
   return (
-    <section aria-labelledby="backfill" className="surface px-5 py-4 md:px-7">
+    <section aria-labelledby="backfill" className={cn(CARD, "px-5 py-4")}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 id="backfill" className="text-[0.9375rem] font-medium text-zinc-100">月營收歷史回補</h2>
         <p className="text-[0.8125rem] text-zinc-400">{finish ? `預計 ${formatTimeShort(finish)} 補完` : "目前沒有在跑"}</p>
@@ -229,7 +235,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     return `/admin${values && `?${values}`}#logs`
   }
   const selected = task === "backfill" ? "月營收歷史回補" : data?.tasks.find((item) => item.id === task)?.label
-  const groups = [["每日抓取", "點卡片看紀錄，圓點是最近 14 天", data?.tasks.filter((item) => item.days.length > 0)],
+  const groups = [["每日抓取", "點卡片看紀錄", data?.tasks.filter((item) => item.days.length > 0)],
     ["計算結果", "抓完資料後自動計算", data?.tasks.filter((item) => item.days.length === 0)]] as const
 
   return (
@@ -248,7 +254,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             {groups.map(([title, note, tasks]) => (
               <section key={title} aria-label={title}>
                 <h2 className="mb-3 px-1 text-[0.9375rem] font-semibold text-zinc-100">{title}<span className="ml-2 text-[0.8125rem] font-normal text-zinc-400">{note}</span></h2>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <div className={cn("grid gap-3 sm:grid-cols-2", title === "每日抓取" ? "xl:grid-cols-3" : "xl:grid-cols-4")}>
                   {tasks?.map((item) => (
                     <TaskCard key={item.id} task={item} now={now} selected={item.id === task} href={item.days.length > 0 ? link({ task: item.id, errors: errorsOnly }) : undefined} />
                   ))}
@@ -271,10 +277,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   ))}
                 </div>
               </div>
-              <div className="surface px-2 py-3">
+              <div className={cn(CARD, "overflow-hidden")}>
                 {data.logs.length === 0
                   ? <p className="px-3 py-6 text-center text-sm text-zinc-400">{errorsOnly ? "沒有失敗的紀錄" : "還沒有紀錄"}</p>
-                  : <ol>{groupLogs(data.logs).map((logs) => <LogGroup key={logs[0].id} logs={logs} />)}</ol>}
+                  : <ol className="divide-y divide-white/6">{groupLogs(data.logs).map((logs) => <LogGroup key={logs[0].id} logs={logs} />)}</ol>}
               </div>
             </section>
             <p className="px-1 text-[0.8125rem] text-zinc-400">每分鐘自動更新，畫面時間 {formatDateTime(new Date(now).toISOString())}</p>

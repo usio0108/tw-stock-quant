@@ -7,7 +7,7 @@ from backend.data import market_db
 from backend.data.universe import stock_universe
 
 LOG_LIMIT = 100
-HISTORY_DAYS = 14
+HISTORY_DAYS = 30
 BACKFILL = "finmind"  # 月營收歷史回補，一次兩千筆；有自己的進度卡，預設不列入紀錄
 STALE_AFTER = timedelta(hours=30)  # 每天同步一次，留幾小時緩衝
 
@@ -30,23 +30,23 @@ COMPUTED = {
 }
 
 
-def _state(finished: str | None, failing: int) -> str:
+def _state(finished: str | None, failing: int, pages: int) -> str:
     if failing:
-        return "error"
+        return "error" if failing == pages else "partial"
     if finished is None:
         return "never"
     return "stale" if market_db.now() - datetime.fromisoformat(finished) > STALE_AFTER else "ok"
 
 
-def _fetch_task(conn: sqlite3.Connection, sources: tuple[str, ...]) -> tuple[str | None, int]:
-    """（最近一次成功, 最近仍在失敗的頁數）；同一頁後來抓成功就不算失敗。"""
+def _fetch_task(conn: sqlite3.Connection, sources: tuple[str, ...]) -> tuple[str | None, int, int]:
+    """（最近一次成功, 最近仍在失敗的頁數, 最近抓的頁數）；同一頁後來抓成功就不算失敗。"""
     marks = ",".join("?" * len(sources))
     finished = conn.execute(f"SELECT MAX(finished_at) FROM fetch_log WHERE source IN ({marks}) AND status IN ('ok','empty')",
                             sources).fetchone()[0]
     recent = (market_db.now() - STALE_AFTER).isoformat()
-    failing = conn.execute(f"SELECT COUNT(*) FROM (SELECT status, MAX(id) FROM fetch_log WHERE source IN ({marks})"
-                           " AND started_at >= ? GROUP BY endpoint) WHERE status='error'", (*sources, recent)).fetchone()[0]
-    return finished, failing
+    failing, pages = conn.execute(f"SELECT COALESCE(SUM(status='error'), 0), COUNT(*) FROM (SELECT status, MAX(id) FROM fetch_log WHERE source IN ({marks})"
+                           " AND started_at >= ? GROUP BY endpoint)", (*sources, recent)).fetchone()
+    return finished, failing, pages
 
 
 def _history(conn: sqlite3.Connection) -> dict[str, dict[str, dict]]:
@@ -89,12 +89,12 @@ def status(task: str | None = None, errors_only: bool = False) -> dict:
         tasks = []
         history = _history(conn)
         for name, (label, sources, dated) in FETCHES.items():
-            finished, failing = _fetch_task(conn, sources)
-            tasks.append({"id": name, "label": label, "state": _state(finished, failing), "finished_at": finished,
+            finished, failing, pages = _fetch_task(conn, sources)
+            tasks.append({"id": name, "label": label, "state": _state(finished, failing, pages), "finished_at": finished,
                           "failing": failing, "data_date": conn.execute(dated).fetchone()[0], "days": _days(history, sources)})
         for name, (label, done, dated) in COMPUTED.items():
             finished = conn.execute(done).fetchone()[0]
-            tasks.append({"id": name, "label": label, "state": _state(finished, 0), "finished_at": finished,
+            tasks.append({"id": name, "label": label, "state": _state(finished, 0, 0), "finished_at": finished,
                           "failing": 0, "data_date": conn.execute(dated).fetchone()[0], "days": []})
         where, values = [], []
         if task in FETCHES:

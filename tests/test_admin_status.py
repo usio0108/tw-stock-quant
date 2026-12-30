@@ -30,9 +30,11 @@ def test_state_follows_the_latest_try_of_each_page(log):
     assert state("chip")["state"] == "never"
     log("twse_t86", "a", "error", 7, "HTTP 502")
     log("twse_margin", "b", "ok", 7)
-    assert (state("chip")["state"], state("chip")["failing"]) == ("error", 1)
+    assert (state("chip")["state"], state("chip")["failing"]) == ("partial", 1)
     log("twse_t86", "a", "ok", 6)
     assert state("chip")["state"] == "ok"
+    log("financials", "x", "error", 6)
+    assert state("financials")["state"] == "error"
 
 
 def test_old_success_is_stale_and_old_errors_are_not_current(log):
