@@ -1,4 +1,4 @@
-"""事件研究：籌碼與技術訊號出現之後，股價有沒有比同一天的其他股票好（只讀 market.db，不連外）。
+"""事件研究：籌碼、技術與月營收訊號出現之後，股價有沒有比同一天的其他股票好（只讀 market.db，不連外）。
 
 python -m backend.events.study [--from YYYY-MM-DD]
 規則在看到結果之前就定好，理由與限制見 docs/reference/event-study.md；結果是研究證據，不是買賣建議。
@@ -22,6 +22,9 @@ COST = 0.001425 * 2 + 0.003  # 買賣手續費（未打折）＋賣出證交稅
 MIN_TURNOVER = 10_000_000  # 近 20 日平均成交值（元）；太冷門的買不到
 MIN_MARGIN_LOTS = 500  # 融資原本只有幾張時，增幅沒有意義
 LIMIT_UP_OPEN = 1.095  # 隔天開盤就接近漲停，視為買不到
+REVENUE_DAY = 10  # 上個月營收的公布期限；遇假日順延到下一個交易日
+REVENUE_GROWTH = 0.10
+FINANCIAL = "金融"  # 金融保險業的營收不是銷貨收入，年增率沒有可比性
 MIN_T, MIN_MONTHS, MIN_YEAR_SHARE = 3.0, 24, 0.75
 
 # 代號: (名稱, 預期方向)；方向先寫死，不看結果再決定
@@ -36,6 +39,9 @@ SIGNALS = {
     "macd": ("單看 MACD：大於 0 或剛金叉", 1),
     "momentum": ("單看動能：RSI 40–70 或 KD 剛金叉", 1),
     "volume": ("單看量能：超過前 5 日均量 1.5 倍", 1),
+    "revenue_3m": ("月營收連 3 個月年增（基本面門檻）", 1),
+    "revenue_strong": (f"月營收年增超過 {REVENUE_GROWTH:.0%}", 1),
+    "revenue_high": ("月營收創近 12 個月新高", 1),
 }
 RULES = ("trend", "macd", "momentum", "volume")
 
@@ -59,6 +65,9 @@ def load(start: str) -> dict:
                          start, tickers, ["turnover"])["turnover"]
         chip = _wide(conn, "SELECT ticker, trade_date, foreign_net, trust_net, margin_balance FROM chip_daily WHERE trade_date >= ?",
                      start, tickers, ["foreign_net", "trust_net", "margin_balance"])
+        financial = {row[0] for row in conn.execute("SELECT ticker FROM securities WHERE industry LIKE ?", (f"%{FINANCIAL}%",))}
+        revenue = _wide(conn, "SELECT ticker, month AS trade_date, revenue FROM revenue_history WHERE month >= ?", "",
+                        [ticker for ticker in tickers if ticker not in financial], ["revenue"])["revenue"]
     days, columns = turnover.index, prices["close"].columns
     data = {name: frame.reindex(index=days, columns=columns) for name, frame in {**prices, "turnover": turnover, **chip}.items()}
     for name in ("foreign_net", "trust_net"):
@@ -68,7 +77,30 @@ def load(start: str) -> dict:
             published = frame[members].notna().any(axis=1)
             # 法人表只列有買賣的股票，沒列到就是零；整個市場都沒有才是缺資料
             frame.loc[published, members] = frame.loc[published, members].fillna(0)
+    data["revenue"] = revenue
     return data
+
+
+def revenue_states(revenue: pd.DataFrame, days: pd.Index, tickers: pd.Index) -> dict[str, tuple[pd.DataFrame, pd.DataFrame]]:
+    """月份 × 股票的營收 → 每個交易日當時已公布的那個月是否成立；公布期限前只看得到再前一個月。"""
+    dates = pd.DatetimeIndex(days)
+    visible = dates.to_period("M") - np.where(dates.day >= REVENUE_DAY, 1, 2)
+    revenue = revenue.set_axis(pd.PeriodIndex(revenue.index, freq="M"))
+    months = pd.period_range(visible.min() - 15, visible.max(), freq="M")
+    revenue = revenue.reindex(index=months, columns=tickers)
+    before = revenue.shift(12)
+    growth = (revenue / before - 1).where(before > 0)
+
+    def daily(state: pd.DataFrame) -> pd.DataFrame:
+        return state.reindex(visible).set_axis(days)
+
+    def full(frame: pd.DataFrame, count: int) -> pd.DataFrame:
+        return frame.notna().astype("float64").rolling(count).sum() == count
+
+    return {name: (daily(state & known), daily(known)) for name, state, known in (
+        ("revenue_3m", (growth > 0).astype("float64").rolling(3).sum() == 3, full(growth, 3)),
+        ("revenue_strong", growth > REVENUE_GROWTH, growth.notna()),
+        ("revenue_high", (revenue > 0) & (revenue > revenue.shift(1).rolling(11).max()), full(revenue, 12)))}
 
 
 def technical_rules(bars: pd.DataFrame) -> pd.DataFrame:
@@ -126,6 +158,8 @@ def signals(data: dict) -> dict[str, pd.DataFrame]:
         states |= {name: (rule & known, known) for name, rule in rules.items()}
         states |= {"technical": (passed & known, known),
                    "technical_chip": (passed & known & buying, known & states["both_buying"][1])}
+    if "revenue" in data:
+        states |= revenue_states(data["revenue"], foreign.index, foreign.columns)
     # 前一天資料不齊就不知道是不是剛成立，不算事件
     return {name: state & known.shift(1, fill_value=False) & ~state.shift(1, fill_value=True) for name, (state, known) in states.items()}
 
@@ -185,11 +219,12 @@ def run(start: str) -> dict:
             results[name, horizon] = summarize(events[name], excess, direction)
     days = data["close"].index
     return {"from": days[0], "to": days[-1], "days": len(days), "stocks": data["close"].shape[1],
-            "chip_days": int(data["foreign_net"].notna().any(axis=1).sum()), "results": results}
+            "chip_days": int(data["foreign_net"].notna().any(axis=1).sum()),
+            "revenue_stocks": data["revenue"].shape[1], "results": results}
 
 
 def report(study: dict) -> str:
-    lines = [f"期間 {study['from']}～{study['to']}，{study['days']} 個交易日（有籌碼資料 {study['chip_days']} 日），{study['stocks']} 檔",
+    lines = [f"期間 {study['from']}～{study['to']}，{study['days']} 個交易日（有籌碼資料 {study['chip_days']} 日），{study['stocks']} 檔（有月營收 {study['revenue_stocks']} 檔，不含金融業）",
              f"數字是「比同一天其他股票多漲多少」；隔天開盤買、收盤賣，來回成本 {COST:.3%} 尚未扣"]
     for name, (label, direction) in SIGNALS.items():
         lines.append(f"\n[{label}] 預期{'比較會漲' if direction > 0 else '比較會跌'}")

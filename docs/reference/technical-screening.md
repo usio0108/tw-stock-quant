@@ -1,6 +1,6 @@
 # 單股技術面篩選 v1
 
-實作：`backend/screening/technical.py`。這是技術條件符合度，尚未經策略回測驗證，不是勝率，也沒有合併總體、基本面、籌碼或投組配置。
+實作：`backend/screening/technical.py`。這是技術條件符合度，不是勝率；五年資料驗證看不出比其他股票好（見 [訊號驗證](event-study.md)），也沒有合併總體、基本面、籌碼或投組配置。
 
 ## 執行
 

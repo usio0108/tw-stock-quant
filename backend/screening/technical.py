@@ -28,7 +28,7 @@ def evaluate_technical(df: pd.DataFrame, *, stale_adjust: bool = False) -> dict:
     """輸入已收完、升冪且不重複的日 K（DatetimeIndex、OHLCV），不修改原資料。
 
     60 根供 SMA60；交叉比較相鄰兩根，沒有交叉就不冒稱事件。
-    預設權重及門檻是研究版本，尚未經回測最佳化。
+    預設權重及門檻是研究版本，五年資料驗證看不出效果（docs/reference/event-study.md）。
     """
     if stale_adjust:
         return _blocked("stale_adjustment", "價格還原更新失敗，暫停技術面評分")

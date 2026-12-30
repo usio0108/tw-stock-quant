@@ -225,7 +225,7 @@ function Rules({ technical, fundamental }: { technical: TechnicalScan | null; fu
           {technical?.as_of && `共掃描 ${technical.total.toLocaleString()} 檔${unscored > 0 ? `，${unscored} 檔無法評分（掛牌未滿 60 天、沒有成交或資料未更新）` : ""}。`}</p>
         <p><strong className="font-medium text-zinc-200">基本面四項：</strong>最近四季都賺錢；近四季 ROE 超過 12%；最近三個月營收都比去年同月成長；年度 F-score 至少 6 分（滿分 9）。
           {fundamental?.scanned_at && `共掃描 ${(passed + failed + unknown).toLocaleString()} 檔，${unknown} 檔無法判定。`}金融業不適用 F-score，不會出現在名單裡，不代表體質不好。</p>
-        <p>兩邊都是研究用的初步篩選，還沒有回測驗證。成交值太小的股票可能不容易買賣。基本面名單沒有當日行情，所以不能用成交值篩選。</p>
+        <p>這些名單只是找股票的起點。用過去五年資料驗證，技術面符合的股票之後一個月內沒有明顯贏過其他股票；基本面還沒驗證。成交值太小的股票可能不容易買賣。基本面名單沒有當日行情，所以不能用成交值篩選。</p>
       </div>
     </details>
   )

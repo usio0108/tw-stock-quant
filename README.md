@@ -71,6 +71,7 @@ docker compose -p tw-stock-quant up -d --build --wait
 
 | 想知道 | 看這份 |
 |---|---|
+| 網站怎麼挑股票、有沒有用（白話） | [strategy.md](docs/strategy.md) |
 | 做到哪、接下來做什麼 | [todo.md](todo.md) |
 | 技術選股規則 | [technical-screening.md](docs/reference/technical-screening.md) |
 | 基本面選股規則 | [fundamental-screening.md](docs/reference/fundamental-screening.md) |

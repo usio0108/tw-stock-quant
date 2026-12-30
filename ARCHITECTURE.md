@@ -112,7 +112,7 @@ tw-stock-quant/
 
 ### 第四層：技術面擇時 🟡 — 什麼時候進？什麼時候出？
 
-**買進**：✅ 均線、MACD、動能、量能四項都要符合，規則見 [技術篩選規格](docs/reference/technical-screening.md)。還沒有回測驗證。
+**買進**：✅ 均線、MACD、動能、量能四項都要符合，規則見 [技術篩選規格](docs/reference/technical-screening.md)。五年資料驗證看不出效果（見 [訊號驗證](docs/reference/event-study.md)），只當作找股票的起點。
 
 **賣出**（後續持倉／回測模組 ⬜ 尚未實作；觸發任一）：
 - 止損（優先）：跌破進場價 7%；跌破 20MA 且放量；ATR 停損（進場價 − 2×ATR）
@@ -137,6 +137,7 @@ tw-stock-quant/
 | `adjusted_history`（ticker, covered_from, fetched_at） | 每檔已抓到多早、上次核對尾端的時間（10 分鐘內不重查） |
 | `announcements`（ticker, spoken_at, title, detail, clause, occurred_on, source, fetched_at） | 上市櫃重大訊息，由 `backend/data/announcements_sync.py` 每日補最近 14 天；歷史可用 `--from` 回補標題 |
 | `monthly_revenue`（ticker, month, revenue, absent_at, first_seen_at, prior_year_revenue） | 上市櫃月營收、官方表列的去年當月營收與首次出現的區間，更正另存一列；`backend/data/monthly_revenue_sync.py` 每日抓最近 3 個月 |
+| `revenue_history`（ticker, month, revenue, fetched_at） | FinMind 的月營收歷史，只供訊號驗證，由 `backend/data/revenue_history.py` 手動補；和官方數字的 `monthly_revenue` 分開 |
 | `report_uploads`（ticker, period, kind, filename, note, uploaded_at, fetched_at） | 財報電子檔上傳時間，看個股時抓（`sources/report_uploads.py`），全市場用 `backend/data/report_uploads_sync.py` 手動回補；缺漏用 `backend/data/completeness.py` 查 |
 | `technical_scan`（ticker, as_of, status, passed, score, close_cents, volume_shares, rules, reason, scanned_at） | 最近一次全市場技術掃描，每次整表替換；`backend/screening/scan.py` 寫入，`/screening/technical` 讀取 |
 | `financial_summaries`（ticker, period, 損益與現金流累計、期末餘額, fetched_at） | 觀測站每季財報彙總，一頁含整個市場；`backend/data/financials_sync.py` 每日更新申報期內的季度 |
@@ -178,6 +179,6 @@ tw-stock-quant/
 | 新聞（個股／大盤） | ✅ 真實 | FinMind 媒體新聞；中央社財經 RSS |
 | 操作強度 | ⬜ 未提供 | 判斷規則未定義 |
 | 市場環境（`/api/market/context`） | ✅ 真實 | 每天凌晨計算，只供顯示 |
-| 全市場技術掃描（`/api/screening/technical`） | ✅ 真實 | `technical-v1` 每天凌晨掃描全部普通股；只有技術條件，尚未回測 |
+| 全市場技術掃描（`/api/screening/technical`） | ✅ 真實 | `technical-v1` 每天凌晨掃描全部普通股；只有技術條件，驗證後看不出效果 |
 | 全市場基本面掃描（`/api/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自觀測站彙總表；金融業不適用 F-score、不會入選，尚未回測 |
 | 選股結果、投組配置（`/api/screening`） | ⬜ mock | 等綜合評分與投組配置完成 |
