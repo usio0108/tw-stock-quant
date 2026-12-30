@@ -2,6 +2,8 @@
 
 import pandas as pd
 
+from .smoothing import wilder
+
 
 def true_range(high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
     prev_close = close.shift(1)
@@ -18,10 +20,6 @@ def atr(high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14) -> 
     """
     tr = true_range(high, low, close)
 
-    out = pd.Series(index=close.index, dtype="float64")
     if len(close) <= window:
-        return out
-    out.iloc[window] = tr.iloc[1 : window + 1].mean()
-    for i in range(window + 1, len(close)):
-        out.iloc[i] = (out.iloc[i - 1] * (window - 1) + tr.iloc[i]) / window
-    return out
+        return pd.Series(index=close.index, dtype="float64")
+    return wilder(tr, window)

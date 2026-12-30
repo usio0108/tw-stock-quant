@@ -15,7 +15,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
 | 4 基本面整合（第二層） | FinMind 原始資料、TTM ROE／營收 YoY／F-score、四項研究門檻、前端呈現與全市場合格名單 ✅；FCF／Altman、金融業模型 ⬜ | 🟡 |
 | 5 籌碼面與總體環境（第一、三層） | 全市場籌碼訊號 `screening/chip.py`、市場環境 `screening/market_context.py` ✅；依市場環境調整排名與持股併入階段 6 | ✅ |
 | 6 選股系統、投組優化與排程 | 單股技術篩選與全市場技術掃描 ✅；綜合評分、`portfolio/optimizer.py`、`alerts/`、GitHub Actions 排程、Telegram 推播 ⬜ | 🟡 |
-| 7 因子分析與事件研究 | 籌碼訊號事件研究 `events/study.py` ✅（程式完成，等 5 年歷史補完看結果，見 [訊號驗證](docs/reference/event-study.md)）；技術面訊號、alphalens-reloaded 看 IC/IR ⬜ | 🟡 |
+| 7 因子分析與事件研究 | 籌碼訊號事件研究 `events/study.py` ✅（5 年結果：看不出可用效果，見 [訊號驗證](docs/reference/event-study.md)）；技術面訊號程式完成，等 server 執行 🟡；alphalens-reloaded 看 IC/IR ⬜ | 🟡 |
 | 8 情緒面（選配） | pytrends 搜尋熱度；PTT 情緒用 Claude API 判斷正負；併入 scorer 低權重 | ⬜ |
 | 9 Dashboard 接真資料與部署 | 前端 mock 欄位換真（依賴 Phase 1/4/5/6）；Docker Compose＋self-hosted runner 部署 ✅（見 [維護文件](docs/MAINTAINERS.md)） | 🟡 |
 
@@ -32,7 +32,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
   - [x] S01 股票清單：改用證交所 ISIN 上市／上櫃清單，存 `data/market.db`（`securities`／`securities_changes`／`fetch_log`），`securities-sync` 服務每日更新，無資料時退回 twstock
   - [x] S02a 官方未還原日 K：`daily_prices_raw` 每日同步與按日期回補（`backend/data/daily_prices_sync.py`），尚無畫面或指標讀取
   - [x] S02b 還原日 K（Fugle）存 `daily_prices_adjusted`，週、月 K 由日 K 彙整；K 線、指標與技術篩選已改讀新資料
-  - [ ] 部署前在 server 的 `.env` 加 `FUGLE_API_KEY`；部署後用 `backend.data.backfill` 補 5 年歷史（日行情、法人與融資、還原日 K，見 [維護文件](docs/MAINTAINERS.md)），再跑 `backend.data.price_gaps` 做還原日 K 缺日核對（C01）
+  - [x] 部署前在 server 的 `.env` 加 `FUGLE_API_KEY`；部署後用 `backend.data.backfill` 補 5 年歷史（日行情、法人與融資、還原日 K，見 [維護文件](docs/MAINTAINERS.md)），再跑 `backend.data.price_gaps` 做還原日 K 缺日核對（C01）
   - [x] S03 分鐘 K（5／15／30／60 分）改用 Fugle 歷史＋日內行情，未還原、不落地
   - [x] S04 漲跌停改用 Fugle 個股資料的交易所數字，區分「無限制」與「未知」
   - [x] S05 本益比／淨值比／殖利率、發行股數、資本額改用交易所資料，52 週高低改用 Fugle，近四季 EPS 改用交易所口徑；只剩分析師目標價用 Yahoo（無免費官方來源）
@@ -53,7 +53,7 @@ Dashboard 建皮（Step 0–5）已全部完成；目前在自建計算層（指
   - [x] S20 財報科目核對：損益表、資產負債表另和最近年報的兩個年度核對；新財報一上傳交易所就標「待更新」
   - [x] S21 普通股發行：依年報股本變動明細逐列判斷，F-score 多數一般產業公司可算出總分
   - [x] 股票清單與交易所公司基本資料交叉核對：市場別全部一致、沒有缺公司，名稱維持用 ISIN 清單
-  - [ ] 還原日 K 缺日核對（C01）等 server 歷史回補後做
+  - [x] 還原日 K 缺日核對（C01）：2026-12-30 server 核對 1,998 檔、1,210 個交易日，沒有缺漏
   - [x] C04～C13、R01～R09：指標改用完整歷史計算、缺值不填中性值、今日漲跌與單根漲跌分開、平盤顯示灰色、背景更新失敗時保留舊值並提示
   - [x] R10 日／週／月 K 看到最左邊時自動載入更早的資料，最長到 2008 年
 

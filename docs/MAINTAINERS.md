@@ -134,7 +134,7 @@ docker rm tw-stock-quant-backfill               # 全部完成後清掉容器
 
 5 年約 11 小時、資料庫約增加 1 GB，請先用 `df -h` 確認空間；01:30–05:00 會自己暫停，讓每日同步先跑。它是獨立的容器，部署新版不會中斷它。重跑只會補沒抓到的；最後一行的 `status` 是 `ok` 才算補齊，`missing` 列出補不到的頁面。還原日 K 只含現在還在交易的股票；已下市的只有官方未還原日行情，回測時要留意存活者偏差。
 
-補完後核對還原日 K 有沒有漏日子，再驗證籌碼訊號（規則見 [訊號驗證](reference/event-study.md)）：
+補完後核對還原日 K 有沒有漏日子，再驗證籌碼與技術訊號（規則見 [訊號驗證](reference/event-study.md)）：
 
 ```bash
 docker compose -p tw-stock-quant exec -T securities-sync python -m backend.data.price_gaps          # 只檢查

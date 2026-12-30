@@ -54,7 +54,7 @@ export function OverviewTab({ ticker, refreshKey, data, intervalLabel, openTab }
           <StatCard label="外資買賣超" value={institutional ? `${signed(institutional.foreign)} 張` : "—"} valueClassName={changeColor(institutional?.foreign)} updated={institutional?.date} hint="最近一個交易日" />
           <StatCard label="投信買賣超" value={institutional ? `${signed(institutional.trust)} 張` : "—"} valueClassName={changeColor(institutional?.trust)} updated={institutional?.date} hint="最近一個交易日" />
           <StatCard label="融資餘額" value={margin ? `${margin.margin_balance.toLocaleString()} 張` : "—"} updated={margin?.date}
-            change={margin ? { text: signed(margin.margin_balance_change), value: margin.margin_balance_change } : undefined} hint={margin ? "借錢買股的部位，增加太快要小心" : "沒有資料，可能不能融資"} />
+            change={margin ? { text: signed(margin.margin_balance_change), value: margin.margin_balance_change } : undefined} hint={margin ? "借錢買股、還沒還的張數" : "沒有資料，可能不能融資"} />
           <StatCard label="千張大戶" value={chip.data.big_holder ? `${chip.data.big_holder.ratio.toFixed(2)}%` : "—"} updated={chip.data.big_holder?.date} hint="持股占比，每週更新" />
         </>}
       </Section>
