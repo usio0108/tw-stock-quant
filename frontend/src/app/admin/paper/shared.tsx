@@ -34,7 +34,7 @@ export function Balance({ account, initial }: { account?: PaperAccount; initial:
   const pct = account ? account.unrealized_pct : 0
   const profit = (account?.unrealized_cents ?? 0) / 100
   return (
-    <div className="mt-5 flex items-end justify-between gap-x-3">
+    <div className="mt-5 flex items-start justify-between gap-x-3">
       <div className="whitespace-nowrap tabular-nums">
         <p className="text-[0.8125rem] text-zinc-400">戶頭現金</p>
         <p className="mt-2 text-[1.8125rem] font-semibold leading-none tracking-[-0.03em] text-white">
