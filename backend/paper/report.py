@@ -1,6 +1,7 @@
 """管理者介面要的整包資料：各帳戶的報酬率、持股與紀錄。唯讀。"""
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timedelta
 
 from backend.data import market_db
 from backend.data.universe import security
@@ -8,6 +9,7 @@ from backend.paper import db, rules
 from backend.paper.close import close_price
 
 EVENT_LIMIT = 40
+ENGINE_SILENT = timedelta(minutes=5)
 RULES = {
     "initial_cents": db.INITIAL_CENTS, "max_odd_tickers": rules.MAX_ODD_TICKERS, "commission_ppm": db.DEFAULT_FEES.ppm,
     "min_fee_cents": db.DEFAULT_FEES.minimum, "tax_ppm": rules.TAX_PPM["stock"],
@@ -89,9 +91,21 @@ def _events(conn: sqlite3.Connection, account_id: int) -> list[dict]:
     return sorted(events, key=lambda event: event["at"], reverse=True)[:EVENT_LIMIT]
 
 
+def _engine_alert(conn: sqlite3.Connection) -> str | None:
+    """交易時間引擎停了或抓不到報價時的警告；假日也可能是平日，所以只看引擎有沒有在跑。"""
+    now = market_db.now()
+    if now.weekday() > 4 or not rules.OPEN <= now.time() < rules.LAST_MATCH:
+        return None
+    status = conn.execute("SELECT beat_at, error FROM engine_status").fetchone()
+    if status is None or now - datetime.fromisoformat(status["beat_at"]) > ENGINE_SILENT:
+        return "交易引擎沒有在執行，委託不會成交，停損也不會觸發"
+    return f"交易引擎有錯誤：{status['error']}" if status["error"] else None
+
+
 def build() -> dict:
     if not db.DB_PATH.exists():
-        return {"rules": RULES, "accounts": []}
+        return {"rules": RULES, "accounts": [], "engine_alert": None}
     with closing(db.connect()) as conn, closing(market_db.connect()) as market:
         rows = conn.execute("SELECT * FROM accounts WHERE active=1 ORDER BY id").fetchall()
-        return {"rules": RULES, "accounts": [_account(conn, market, row) for row in rows]}
+        return {"rules": RULES, "accounts": [_account(conn, market, row) for row in rows],
+                "engine_alert": _engine_alert(conn) if rows else None}

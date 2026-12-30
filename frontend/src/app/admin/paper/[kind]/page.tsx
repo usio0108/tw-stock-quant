@@ -11,7 +11,7 @@ import { changeColor, cn, formatDate, formatTimeShort } from "@/lib/utils"
 import { AdminHeader } from "../../admin-header"
 import { AutoRefresh } from "../../auto-refresh"
 import { PaperChart } from "../paper-chart"
-import { ACCOUNTS, Balance, curves, FOCUS, money, percent, Problems, Stat } from "../shared"
+import { ACCOUNTS, Balance, curves, EngineAlert, FOCUS, money, percent, Problems, Stat } from "../shared"
 
 export const metadata: Metadata = { title: "模擬帳戶｜台股分析" }
 
@@ -152,6 +152,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
         <Link href="/admin/paper" className={cn("-ml-1 inline-flex h-11 items-center gap-1 rounded-lg pr-2 text-sm text-zinc-400 hover:text-white", FOCUS)}><ChevronLeft size={16} aria-hidden="true" />三個帳戶</Link>
         {!report ? <p role="alert" className="surface px-4 py-4 text-sm text-amber-300">暫時無法取得模擬帳戶，資料服務可能正在重新啟動。</p> : (
           <>
+            {account && <EngineAlert message={report.engine_alert} />}
             {account && <Problems accounts={[account]} />}
             <section aria-labelledby="account" className="surface grid gap-x-10 gap-y-5 px-5 py-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:px-6">
               <div>

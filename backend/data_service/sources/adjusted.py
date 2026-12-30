@@ -341,3 +341,28 @@ def aggregate(rows: list[dict], interval: str) -> list[dict]:
             bar["close"] = row["close"]
             bar["volume"] += row["volume"]
     return list(bars.values())
+
+
+def board_quote(ticker: str, odd: bool) -> dict | None:
+    """模擬交易用的最佳一檔，整股與零股分開；不快取，撮合要用送單之後的報價。金額是 0.01 元整數，數量單位是股。"""
+    payload = _get(f"intraday/quote/{ticker}{'?type=oddlot' if odd else ''}")
+    if payload is None:
+        return None
+
+    def best(side: str) -> tuple[int | None, int]:
+        level = next(iter(payload.get(side) or []), None)
+        # 價格 0 是市價委託，沒有可用的價格
+        return (round(_price(level["price"]) * 100) or None, int(level["size"]) * (1 if odd else 1000)) if level else (None, 0)
+
+    try:
+        if payload["symbol"] != ticker or (payload["type"] == "ODDLOT") != odd:
+            raise ValueError("代碼或盤別不符")
+        (bid, bid_size), (ask, ask_size) = best("bids"), best("asks")
+        return {"date": date.fromisoformat(payload["date"]).isoformat(), "quoted_at": quoted_at(payload),
+                "bid": bid, "bid_size": bid_size, "ask": ask, "ask_size": ask_size,
+                "reference": round(_price(payload["referencePrice"]) * 100),
+                "previous_close": round(_price(payload["previousClose"]) * 100),
+                "trial": payload.get("isTrial") is True, "closed": payload.get("isClose") is True,
+                "halted": bool((payload.get("tradingHalt") or {}).get("isHalted"))}
+    except (KeyError, TypeError, ValueError, ArithmeticError) as error:
+        raise SourceError(f"Fugle 報價回應格式異常：{ticker}") from error

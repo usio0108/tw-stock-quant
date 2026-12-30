@@ -94,7 +94,7 @@ def test_cancelling_releases_the_cash_but_keeps_what_was_filled(conn):
     acc = account(conn)
     [order_id] = submit(conn, acc, buy(0.2))["order_ids"]
     db.fill_order(conn, order_id, quote("09:01", size=5))
-    other = db.open_account(conn, "other", "agent", PLAN, at("08:00"))
+    other = db.open_account(conn, "other", "rule", PLAN, at("08:00"))
     assert not db.cancel_order(conn, other, order_id)
     assert db.cancel_order(conn, acc, order_id)
     assert not db.cancel_order(conn, acc, order_id)

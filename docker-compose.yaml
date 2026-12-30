@@ -37,6 +37,20 @@ services:
     volumes:
       - stock-data:/app/data
 
+  paper-engine:
+    # 模擬交易：交易時間每分鐘撮合與檢查停損；還沒開戶時不發任何請求
+    container_name: tw-stock-quant-paper-engine
+    image: tw-stock-quant:latest
+    init: true
+    restart: unless-stopped
+    working_dir: /app
+    command: ["python", "-m", "backend.paper.engine"]
+    environment:
+      FINMIND_TOKEN: ${FINMIND_TOKEN:-}
+      FUGLE_API_KEY: ${FUGLE_API_KEY:-}
+    volumes:
+      - stock-data:/app/data
+
   frontend:
     container_name: tw-stock-quant-frontend
     image: tw-stock-quant:latest

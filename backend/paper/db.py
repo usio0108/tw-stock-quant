@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS accounts(
     started_at       TEXT NOT NULL,
     active           INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1))
 );
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_one_active ON accounts(kind) WHERE active = 1;
 CREATE TABLE IF NOT EXISTS decisions(
     id           INTEGER PRIMARY KEY,
     account_id   INTEGER NOT NULL REFERENCES accounts(id),
@@ -104,6 +105,12 @@ CREATE TABLE IF NOT EXISTS frozen(
     resolved_at TEXT,
     PRIMARY KEY(account_id, ticker, frozen_on)
 );
+-- 盤中引擎最近一次執行；管理頁用來判斷引擎有沒有在跑
+CREATE TABLE IF NOT EXISTS engine_status(
+    id      INTEGER PRIMARY KEY CHECK(id = 1),
+    beat_at TEXT NOT NULL,
+    error   TEXT
+);
 CREATE TRIGGER IF NOT EXISTS ledger_no_update BEFORE UPDATE ON ledger
     BEGIN SELECT RAISE(ABORT, 'ledger 只能新增'); END;
 CREATE TRIGGER IF NOT EXISTS ledger_no_delete BEFORE DELETE ON ledger
@@ -157,8 +164,10 @@ def load_account(conn: sqlite3.Connection, account_id: int, now: datetime) -> Ac
         raise ValueError(f"沒有這個帳戶：{account_id}")
     account = Account(row["kind"], Fees(row["fee_ppm"], row["min_fee_cents"]), cash=0, max_weight=row["max_weight"])
     today = now.date().isoformat()
-    for entry in conn.execute("SELECT * FROM ledger WHERE account_id=? AND substr(occurred_at, 1, 10) <= ? ORDER BY id", (account_id, today)):
+    for entry in conn.execute("SELECT * FROM ledger WHERE account_id=? AND substr(occurred_at, 1, 10) <= ? ORDER BY occurred_at, id", (account_id, today)):
         account.cash += entry["cash_delta"]
+        if entry["kind"] == "dividend" and entry["ticker"] in account.positions:
+            account.positions[entry["ticker"]].cost -= entry["cash_delta"]  # 除息後股價跟著降，成本也要降，才不會誤觸停損
         delta = entry["shares_delta"]
         if not delta:
             continue
@@ -288,3 +297,40 @@ def resolve_freeze(conn: sqlite3.Connection, account_id: int, ticker: str, share
         conn.execute("INSERT INTO ledger(account_id, kind, entry_key, ticker, shares_delta, cash_delta, note, occurred_at)"
                      " VALUES (?,'adjustment',?,?,?,?,?,?)",
                      (account_id, f"adjustment:{ticker}:{now.isoformat()}", ticker, shares_delta, cash_delta, note, now.isoformat()))
+
+
+def expire_orders(conn: sqlite3.Connection, before: datetime) -> int:
+    """限價單當日有效；把這個時間之前送出、還沒成交完的委託設為失效。"""
+    with conn:
+        return conn.execute("UPDATE orders SET status='expired' WHERE status='pending' AND submitted_at < ?",
+                            (before.isoformat(),)).rowcount
+
+
+def place_stop(conn: sqlite3.Connection, account_id: int, ticker: str, limit: int, reason: str, now: datetime) -> list[int]:
+    """引擎停損：取消這檔其他等待中的委託，賣出全部可賣的股數。已經有停損單就不重複下。"""
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM orders WHERE account_id=? AND ticker=? AND status='pending' AND decision_id IS NULL",
+                        (account_id, ticker)).fetchone():
+            return []
+        conn.execute("UPDATE orders SET status='cancelled' WHERE account_id=? AND ticker=? AND status='pending'", (account_id, ticker))
+        account = load_account(conn, account_id, now)
+        if ticker in account.frozen:
+            return []
+        tax = rules.TAX_PPM["etf" if ticker == rules.BENCHMARK else "stock"]
+        return [conn.execute(
+            "INSERT INTO orders(account_id, ticker, side, board, shares, limit_cents, tax_ppm, reason, submitted_at)"
+            " VALUES (?,?,'sell',?,?,?,?,?,?)", (account_id, ticker, board, shares, limit, tax, reason, now.isoformat())).lastrowid or 0
+            for board, shares in rules.split(max(account.sellable(ticker), 0))]
+
+
+def freeze(conn: sqlite3.Connection, account_id: int, ticker: str, day: str, price: int, reason: str) -> None:
+    with conn:
+        conn.execute("INSERT OR IGNORE INTO frozen(account_id, ticker, frozen_on, price_cents, reason) VALUES (?,?,?,?,?)",
+                     (account_id, ticker, day, price, reason))
+
+
+def beat(conn: sqlite3.Connection, now: datetime, error: str | None) -> None:
+    with conn:
+        conn.execute("INSERT INTO engine_status(id, beat_at, error) VALUES (1,?,?)"
+                     " ON CONFLICT(id) DO UPDATE SET beat_at=excluded.beat_at, error=excluded.error", (now.isoformat(), error))
