@@ -50,6 +50,8 @@ codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MC
 
 Your agent sends the data it reads to its AI provider. Do not share the token, because Fugle and FinMind do not allow redistribution.
 
+To chat inside the website, open Settings and choose a cloud model with your own API key (Claude, OpenAI, Gemini, Grok, DeepSeek, or OpenRouter), a local model (Ollama or LM Studio), or your local CLI. The CLI option needs `node scripts/agent-bridge.mjs` running on your computer.
+
 ## Structure
 
 | Part | Location | Purpose |

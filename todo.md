@@ -5,7 +5,6 @@
 ## 接下來
 
 - [ ] **讓 agent 驗證自己的策略想法**：`/mcp` 已能查每檔的規則結果與五年驗證；還不能測新的條件組合。要先想好怎麼避免反覆試到好看的數字（例如保留一段沒看過的期間）
-- [ ] **網頁聊天**（在上一項之後）：每個人在本機使用，聊天框和 CLI 共用 `/mcp`。先決定怎麼叫 agent：網站在 Docker 裡叫不到本機 CLI，要有本機轉接程式，或讓使用者填 AI 的 API key
 - [ ] **驗證月營收成長**：程式完成；在 server 補月營收歷史後執行 `backend.events.study`（指令見 [維護文件](docs/MAINTAINERS.md#補歷史資料與驗證)），結果記進 [訊號驗證](docs/reference/event-study.md)
 - [ ] **每日同步改用官方 OpenAPI，剩下的部分**（月營收、財報、重大訊息已換，2026-12-30）：
   - 可以換：日行情（`STOCK_DAY_ALL`、`tpex_mainboard_quotes`）、融資融券（`MI_MARGN` 沒有日期欄、`tpex_mainboard_margin_balance`）、上櫃法人（`tpex_3insti_daily_trading`）。只有最近一天，停機錯過要另外補

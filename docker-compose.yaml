@@ -46,6 +46,9 @@ services:
       DATA_SERVICE_URL: http://data-service:8001
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       MCP_TOKEN: ${MCP_TOKEN:-}
+      LOCAL_AI_HOST: host.docker.internal # 網頁聊天用這台電腦上的 Ollama／LM Studio
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Linux 需要這行才找得到宿主機
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000"
     depends_on:

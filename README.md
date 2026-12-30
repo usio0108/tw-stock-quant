@@ -80,6 +80,20 @@ codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MC
 
 可以查：搜尋股票、股價與技術指標、基本面、籌碼、股利、重大訊息與新聞、選股名單、大盤、排行榜，也能問「台積電為什麼沒進名單」「技術面規則過去有沒有用」。agent 查到的資料會送到它使用的 AI 服務。每個人請架自己的網站、用自己的資料金鑰，不要把 `MCP_TOKEN` 給別人，因為 Fugle 與 FinMind 禁止轉散布。
 
+### 在網頁上聊天
+
+到「設定 → AI 聊天」選一種，每一頁右下角就會出現「問 AI」：
+
+| 方式 | 需要什麼 | 費用 |
+|---|---|---|
+| 雲端模型 | 在設定頁選 Claude、OpenAI、Gemini、Grok、DeepSeek 或 OpenRouter，貼上那家的 API key | 按用量付費，和各家的訂閱分開 |
+| 本機模型 | 先啟動 Ollama 或 LM Studio，選支援 tools 的模型，context 設 32768 以上 | 免費，資料不離開電腦 |
+| 本機 CLI | 電腦要有 Node.js 22 與已登入的 Claude Code 或 Codex，`.env` 填好 `MCP_TOKEN`，並保持 `node scripts/agent-bridge.mjs` 開著 | 算在 CLI 登入的帳號 |
+
+網站用 Docker 執行時，Linux 上的 Ollama 要設 `OLLAMA_HOST=0.0.0.0` 才連得到；這會讓同一個網路的人也連得到，請用防火牆擋住外部。
+
+API key 只存在你的瀏覽器。CLI 的讀檔與執行指令功能會關閉，只能查這個網站的資料。Anthropic 沒有明確說明訂閱帳號能不能這樣用在公開散布的專案，拿給別人用之前請先確認[使用條款](https://code.claude.com/docs/en/legal-and-compliance)。
+
 ## 怎麼運作
 
 | 部分 | 位置 | 做什麼 |

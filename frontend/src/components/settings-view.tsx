@@ -3,6 +3,7 @@
 import { useState, type ChangeEvent, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { Select } from "@/components/select"
+import { AiConnection, CliSetup, type AiStatus } from "@/components/ai-settings"
 import { Button } from "@/components/ui/button"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { DEFAULT_SETTINGS, HOME_CARDS, SETTINGS, SETTING_KEYS, formatCards, parseCards, saveSetting, type CardChoice, type SettingKey, type Settings } from "@/lib/settings"
@@ -10,9 +11,9 @@ import { importWatchlist, useWatchlist } from "@/lib/watchlist"
 
 const BUTTON = "h-9 border-zinc-700 px-3.5 max-md:h-11"
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (
-    <section>
+    <section id={id} className="scroll-mt-4">
       <h2 className="mb-2 px-1 text-[0.8125rem] font-medium text-zinc-400">{title}</h2>
       <div className="surface divide-y divide-white/6">{children}</div>
     </section>
@@ -35,7 +36,7 @@ function SettingRow({ label, labelFor, help, children }: { label: string; labelF
 
 const DEFAULT_CARDS = formatCards(parseCards())
 
-export function SettingsView({ initial, initialCards }: { initial: Settings; initialCards: CardChoice[] }) {
+export function SettingsView({ initial, initialCards, ai }: { initial: Settings; initialCards: CardChoice[]; ai: AiStatus }) {
   const router = useRouter()
   const [settings, setSettings] = useState(initial)
   const [cards, setCards] = useState(initialCards)
@@ -58,7 +59,7 @@ export function SettingsView({ initial, initialCards }: { initial: Settings; ini
 
   const select = (key: SettingKey) => (
     <SettingRow label={SETTINGS[key].label} labelFor={`setting-${key}`} help={SETTINGS[key].help}>
-      <Select id={`setting-${key}`} aria-describedby={`setting-${key}-help`} value={settings[key]} className="w-32"
+      <Select id={`setting-${key}`} aria-describedby={`setting-${key}-help`} value={settings[key]} className={key === "provider" || key === "ai" ? "w-44 max-md:w-36" : "w-32"}
         onChange={(event) => apply({ ...settings, [key]: event.target.value })}>
         {SETTINGS[key].options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </Select>
@@ -76,9 +77,14 @@ export function SettingsView({ initial, initialCards }: { initial: Settings; ini
       <Group title="個股分析">{select("tab")}{select("interval")}</Group>
       <HomeCards cards={cards} onChange={applyCards} />
       <Group title="選股">{select("turnover")}</Group>
+      <Group id="ai" title="AI 聊天">
+        {select("ai")}
+        {settings.ai === "api" && <>{select("provider")}<AiConnection key={settings.provider} provider={settings.provider} status={ai} /></>}
+        {settings.ai === "cli" && <CliSetup />}
+      </Group>
       <WatchlistBackup />
       <Group title="重設">
-        <SettingRow label="還原預設值" help="上面的選項全部恢復原狀，不影響自選股。">
+        <SettingRow label="還原預設值" help="上面的選項全部恢復原狀，不影響自選股與 API key。">
           <Button variant="outline" className={BUTTON} onClick={() => { if (applyCards(parseCards())) apply(DEFAULT_SETTINGS) }}
             disabled={formatCards(cards) === DEFAULT_CARDS && SETTING_KEYS.every((key) => settings[key] === DEFAULT_SETTINGS[key])}>還原</Button>
         </SettingRow>
