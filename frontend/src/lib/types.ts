@@ -492,3 +492,56 @@ export interface AdminStatus {
   backfill: { label: string; done: number; total: number; per_hour: number }[] // 歷史回補進度，單位檔
   database_bytes: number
 }
+
+// ─── 中台 /admin/paper ──────────────────────────────────────────────────────────
+// [真實] data/paper.db 的模擬交易；沒有帳戶時 accounts 是空的，不放假資料
+
+export type PaperKind = "intraday" | "preopen" | "rule" | "benchmark"
+
+export interface PaperHolding {
+  ticker: string
+  name: string
+  shares: number
+  average_cost: number // 含買進手續費
+  price: number | null // 最近一次官方收盤價，不是盤中價
+  return_pct: number | null
+  weight_pct: number | null
+  stop_distance_pct: number | null // 再跌多少 % 碰到停損；負數＝已跌破
+  sellable: number // 當天買進的不能當天賣
+  frozen: boolean
+}
+
+export type PaperEvent = { at: string } & (
+  | { kind: "decision"; phase: "preopen" | "intraday"; text: string; rejected: string | null; thesis_holds: boolean | null }
+  | { kind: "buy" | "sell" | "dividend" | "adjustment"; ticker: string; name: string; shares: number; price: number | null; cash: number; text: string | null }
+)
+
+export interface PaperAccount {
+  id: number
+  name: string
+  kind: PaperKind
+  strategy_version: string
+  started_at: string
+  initial_cents: number
+  as_of: string | null // null＝還沒結算過，以下數字也是 null
+  days: number // 已結算的交易日數
+  equity_cents: number | null
+  return_pct: number | null
+  day_change_pct: number | null
+  max_drawdown_pct: number | null
+  cash_pct: number | null
+  cost_pct: number // 手續費與稅占起始資金
+  trades: number
+  curve: { date: string; return_pct: number }[]
+  holdings: PaperHolding[]
+  events: PaperEvent[] // 新到舊
+  frozen: { ticker: string; name: string; since: string; reason: string }[]
+}
+
+export interface PaperReport {
+  rules: {
+    initial_cents: number; max_weight: number; stop_loss: number; max_intraday_buys: number
+    commission_ppm: number; min_fee_cents: number; tax_ppm: number
+  }
+  accounts: PaperAccount[]
+}

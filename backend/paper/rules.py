@@ -13,6 +13,7 @@ LOT = 1000
 OPEN, LAST_MATCH = time(9, 0), time(13, 25)  # 13:25 起是收盤集合競價，不模擬
 TAX_PPM = {"stock": 3000, "etf": 1000}
 MAX_WEIGHT = 0.20
+STOP_LOSS = 0.07  # 跌破平均成本多少就停損
 MAX_INTRADAY_BUYS = 2
 _TICKS = {"stock": ((1000, 1), (5000, 5), (10000, 10), (50000, 50), (100000, 100), (None, 500)),
           "etf": ((5000, 1), (None, 5))}
@@ -110,6 +111,7 @@ class Account:
     positions: dict[str, Position] = field(default_factory=dict)
     pending: list[Order] = field(default_factory=list)
     intraday_buys: set[str] = field(default_factory=set)  # 今天盤中買過或正在買的股票
+    frozen: dict[str, int] = field(default_factory=dict)  # 股本變動待確認的持股 → 凍結時的估價
 
     def reserved(self, ticker: str | None = None) -> int:
         return sum(reserve(order, self.fees) for order in self.pending
@@ -170,6 +172,8 @@ def plan(intent: Intent, account: Account, market: dict[str, Security], now: dat
     security = market.get(intent.ticker)
     if security is None:
         raise Rejected(f"沒有 {intent.ticker} 的市場資料")
+    if intent.ticker in account.frozen:
+        raise Rejected(f"{intent.ticker} 股本變動待人工確認，暫停買賣")
     if not intent.reason.strip():
         raise Rejected("每筆委託都要寫理由")
     check_limit(intent.limit, security)

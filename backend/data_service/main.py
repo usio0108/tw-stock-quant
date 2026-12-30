@@ -29,6 +29,7 @@ from backend.data_service.sources import (
     stock,
 )
 from backend.indicators.fundamental import next_quarter
+from backend.paper import report as paper_report
 from backend.screening import chip as chip_screening
 from backend.screening import fundamental_scan, market_context, scan, stock_check
 
@@ -204,6 +205,12 @@ def get_stock_check(ticker: str):
 def get_admin_status(task: str | None = None, errors_only: bool = False):
     """只在內部網路；前端登入後才會來要。"""
     return admin.status(task, errors_only)
+
+
+@app.get("/admin/paper")
+def get_admin_paper():
+    """模擬交易各帳戶的狀況；只在內部網路，前端登入後才會來要。"""
+    return paper_report.build()
 
 
 @app.get("/market/context")
