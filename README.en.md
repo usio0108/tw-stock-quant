@@ -19,6 +19,16 @@ A personal website for viewing and screening Taiwan stocks (TWSE and TPEx). It s
 
 This project provides the code and the screening strategy, not the data. Each person runs it on their own computer and fetches data with their own keys.
 
+### Windows
+
+1. Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/). You may need to restart the computer.
+2. Clone the project with Git, or download the ZIP from GitHub and extract it.
+3. Double-click `install.cmd` and follow the prompts, which are in Chinese. It asks for your keys and tests them, creates the passwords, starts the website, and offers to open the paper trading accounts.
+
+The website checks GitHub for a new version every six hours and shows a notice. It does not update by itself. `update.cmd` gets the new version and needs a Git clone. `stop.cmd` stops the app. Both keep your data. Your keys are in `.env`. Do not share that file.
+
+### Mac and Linux
+
 You need Git and [Docker](https://docs.docker.com/get-docker/).
 
 ```bash
@@ -41,14 +51,14 @@ For development, install [uv](https://docs.astral.sh/uv/), Python 3.12 or later,
 
 ## Connect your own AI agent
 
-The website has a read-only MCP endpoint at `/mcp`. Set `MCP_TOKEN` in `.env` (create one with `openssl rand -hex 32`), restart the website, and set the same variable on your computer. Then add the endpoint:
+The website has an MCP endpoint at `/mcp`. Set `MCP_TOKEN` in `.env` (at least 32 characters; create one with `openssl rand -hex 32`), restart the website, and set the same variable on your computer. Then add the endpoint:
 
 ```bash
 claude mcp add --scope user --transport http tw-stock http://localhost:3000/mcp --header "Authorization: Bearer $MCP_TOKEN"
 codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MCP_TOKEN
 ```
 
-Your agent sends the data it reads to its AI provider. Do not share the token, because Fugle and FinMind do not allow redistribution.
+All stock tools are read-only. The paper-trading tools can place and cancel orders in the AI paper accounts only. That is fake money, and nothing reaches a broker. Your agent sends the data it reads to its AI provider. Do not share the token, because Fugle and FinMind do not allow redistribution.
 
 The in-site chat is off by default. To use it, set `AI_CHAT=on` in `.env`, restart, open Settings, and choose a cloud model with your own API key (Claude, OpenAI, Gemini, Grok, DeepSeek, or OpenRouter), a local model (Ollama or LM Studio), or your local CLI. The CLI option needs `node scripts/agent-bridge.mjs` running on your computer.
 

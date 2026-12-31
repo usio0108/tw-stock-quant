@@ -21,6 +21,23 @@
 
 這個專案只提供程式與選股策略，不提供資料。每個人在自己的電腦執行，用自己的金鑰抓資料。
 
+### Windows：雙擊安裝
+
+1. 安裝 [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/)，裝完可能要重新開機。
+2. 下載專案：有 Git 就用 `git clone https://github.com/usio0108/tw-stock-quant.git`；沒有就在 GitHub 按 Code → Download ZIP 並解壓縮。
+3. 雙擊 `install.cmd`，照畫面貼上金鑰。它會測試金鑰、產生密碼、啟動網站，並問你要不要開模擬交易帳戶。
+
+| 金鑰 | 需要嗎 | 沒有的話 |
+|---|---|---|
+| [Fugle](https://developer.fugle.tw) | 必填，免費 | 看不到個股 K 線，沒有技術面名單，模擬交易不會動 |
+| [FinMind](https://finmindtrade.com) | 建議填，免費 | 第一次補財報會從約 9 小時變成約 16 小時 |
+
+- 停止：雙擊 `stop.cmd`，資料會保留。要再啟動就執行 `install.cmd`。
+- Windows 跳出安全性警告時，可以先用記事本打開 `install.cmd` 和 `scripts/windows.ps1` 看內容再決定。
+- 金鑰存在 `.env`，是你個人的，不要傳給別人，也不要把網站開放給別人看：Fugle 與 FinMind 不允許轉散布資料。
+
+### Mac、Linux
+
 需要 Git 與 [Docker](https://docs.docker.com/get-docker/)。
 
 ```bash
@@ -35,7 +52,11 @@ cp .env.example .env
 docker compose -p tw-stock-quant up -d --build --wait
 ```
 
-打開 http://localhost:3000 。第一次啟動會自動開始抓全市場資料，電腦要保持開機：
+打開 http://localhost:3000 。
+
+### 第一次啟動
+
+第一次啟動會自動開始抓全市場資料，電腦要保持開機：
 
 | 內容 | 什麼時候能用 |
 |---|---|
@@ -47,6 +68,16 @@ docker compose -p tw-stock-quant up -d --build --wait
 補歷史會在凌晨 1 點暫停，隔天接著補，不用手動處理。之後每天凌晨 02:00 自動更新。進度可以看管理頁，或執行 `docker compose -p tw-stock-quant logs --tail 20 securities-sync`。
 
 資料存在 Docker 的 `stock-data` volume。**不要執行 `docker compose down -v`，它會刪掉全部歷史資料。**
+
+### 更新
+
+網站會定期檢查 GitHub，有新版時在頁面最上方提醒，不會自動更新。更新時資料都會保留：
+
+- **Windows，用 Git 下載的**：雙擊 `update.cmd`。
+- **下載 ZIP 的**：重新下載並解壓縮，把舊資料夾的 `.env` 複製過去，再執行 `install.cmd`。
+- **Mac、Linux**：`git pull --ff-only`，再執行上面的啟動指令。
+
+模擬交易有掛單時，建議收盤後再更新，更新期間不會撮合。
 
 ### 開發
 
@@ -64,9 +95,9 @@ npm --prefix frontend ci
 
 ## 接上自己的 AI agent
 
-網站提供唯讀的 MCP 接口 `/mcp`，可以在 Claude Code 或 Codex 裡直接問「台積電最近籌碼如何」「今天選股名單有哪些」。AI 用的是你自己的帳號。
+網站提供 MCP 接口 `/mcp`，可以在 Claude Code 或 Codex 裡直接問「台積電最近籌碼如何」「今天選股名單有哪些」。AI 用的是你自己的帳號。
 
-1. 用 `openssl rand -hex 32` 產生一組金鑰，填到 `.env` 的 `MCP_TOKEN`，再重新啟動網站。
+1. 用 `openssl rand -hex 32` 產生一組金鑰（至少 32 個字元），填到 `.env` 的 `MCP_TOKEN`，再重新啟動網站。
 2. 在自己的電腦設定同一組金鑰：`export MCP_TOKEN=你的金鑰`。
 3. 加入接口，網址換成你平常打開網站的網址：
 
@@ -78,7 +109,9 @@ claude mcp add --scope user --transport http tw-stock http://localhost:3000/mcp 
 codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MCP_TOKEN
 ```
 
-可以查：搜尋股票、股價與技術指標、基本面、籌碼、股利、重大訊息與新聞、選股名單、大盤、排行榜，也能問「台積電為什麼沒進名單」「技術面規則過去有沒有用」。agent 查到的資料會送到它使用的 AI 服務。每個人請架自己的網站、用自己的資料金鑰，不要把 `MCP_TOKEN` 給別人，因為 Fugle 與 FinMind 禁止轉散布。
+可以查：搜尋股票、股價與技術指標、基本面、籌碼、股利、重大訊息與新聞、選股名單、大盤、排行榜，也能問「台積電為什麼沒進名單」「技術面規則過去有沒有用」。唯一能寫入的是**模擬交易**：開好 AI 帳戶後，agent 可以看帳戶、看盤中行情、送出決策與取消委託。這是假錢，不會真的下單，也不能操作另外兩種自動執行的帳戶；`MCP_TOKEN` 外流時，別人也能操作模擬帳戶。
+
+agent 查到的資料會送到它使用的 AI 服務。每個人請架自己的網站、用自己的資料金鑰，不要把 `MCP_TOKEN` 給別人，因為 Fugle 與 FinMind 禁止轉散布。
 
 ### 在網頁上聊天
 

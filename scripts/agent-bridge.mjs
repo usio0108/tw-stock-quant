@@ -31,7 +31,7 @@ const STYLE = `你是台股分析網站裡的助理，使用者是投資新手�
 const folder = mkdtempSync(join(tmpdir(), "tw-stock-chat-")) // 空資料夾，CLI 讀不到專案的設定檔
 const mcpConfig = join(folder, "mcp.json")
 // 金鑰用環境變數帶，不寫進檔案
-writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { "tw-stock": { type: "http", url: `${origin}/mcp`, headers: { Authorization: "Bearer ${MCP_TOKEN}" } } } }))
+writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { "tw-stock": { type: "http", url: `${origin}/mcp?readonly=1`, headers: { Authorization: "Bearer ${MCP_TOKEN}" } } } }))
 process.on("exit", () => rmSync(folder, { recursive: true, force: true }))
 process.on("SIGINT", () => process.exit())
 process.on("SIGTERM", () => process.exit())
@@ -40,7 +40,7 @@ const ARGS = {
   claude: ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--no-session-persistence", "--setting-sources", "",
     "--tools", "", "--strict-mcp-config", "--mcp-config", mcpConfig, "--allowedTools", "mcp__tw-stock", "--permission-mode", "dontAsk", "--system-prompt", STYLE],
   codex: ["exec", "--json", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "apps", "--disable", "browser_use", "--disable", "computer_use",
-    "-c", `mcp_servers.tw-stock.url="${origin}/mcp"`, "-c", 'mcp_servers.tw-stock.bearer_token_env_var="MCP_TOKEN"', "-"],
+    "-c", `mcp_servers.tw-stock.url="${origin}/mcp?readonly=1"`, "-c", 'mcp_servers.tw-stock.bearer_token_env_var="MCP_TOKEN"', "-"],
 }
 
 /** 把 CLI 的一行輸出轉成網頁看得懂的事件；不需要的回 null */

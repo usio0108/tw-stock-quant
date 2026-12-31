@@ -82,6 +82,16 @@ docker compose -p tw-stock-quant logs --tail 100
 不要使用 `down -v`，它會刪除正式 SQLite volume。
 要重新部署，可在 Actions → Test and deploy stock dashboard → Run workflow 選 main 手動重跑。
 
+## 發布新版
+
+使用者的網站會比對 GitHub main 的版本號，變大才提醒更新。合併值得使用者更新的內容時，在 PR 裡一起改版本：
+
+```bash
+uv version --bump minor    # 新功能；修錯誤用 patch
+```
+
+這會同時改 `pyproject.toml` 與 `uv.lock`。小修改不用改版本，使用者就不會收到提醒。
+
 ## 每日同步與手動回補
 
 清單與市場解析可在根目錄離線驗證：

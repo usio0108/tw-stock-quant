@@ -8,13 +8,15 @@ ARCHITECTURE.md「一、三層架構：中台 / 前端 / 後端」。
 """
 import logging
 from datetime import date, datetime
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from backend.data import announcements_sync, monthly_revenue_sync
 from backend.data.universe import yahoo_symbol
-from backend.data_service import admin
+from backend.data_service import admin, version
 from backend.data_service.cache import ttl_cache
 from backend.data_service.sources import (
     adjusted,
@@ -29,7 +31,9 @@ from backend.data_service.sources import (
     stock,
 )
 from backend.indicators.fundamental import next_quarter
+from backend.paper import agent as paper_agent
 from backend.paper import report as paper_report
+from backend.paper.rules import Intent, Rejected
 from backend.screening import chip as chip_screening
 from backend.screening import fundamental_scan, market_context, scan, stock_check
 
@@ -201,6 +205,11 @@ def get_stock_check(ticker: str):
     return stock_check.check(ticker, get_chip_signals())
 
 
+@app.get("/version")
+def get_version():
+    return version.status()
+
+
 @app.get("/admin/status")
 def get_admin_status(task: str | None = None, errors_only: bool = False):
     """只在內部網路；前端登入後才會來要。"""
@@ -211,6 +220,55 @@ def get_admin_status(task: str | None = None, errors_only: bool = False):
 def get_admin_paper():
     """模擬交易各帳戶的狀況；只在內部網路，前端登入後才會來要。"""
     return paper_report.build()
+
+
+Ticker = Annotated[str, Field(pattern=r"^\d{4}$")]
+
+
+class PaperOrder(BaseModel):
+    ticker: Ticker
+    side: Literal["buy", "sell"]
+    limit: float = Field(gt=0, lt=1_000_000, description="元")
+    reason: str = Field(max_length=500)
+    weight: float | None = None
+    shares: int | None = None
+
+
+class PaperDecision(BaseModel):
+    account_id: int
+    request_key: str = Field(min_length=1, max_length=80)
+    summary: str = Field(max_length=2000)
+    thesis_holds: bool | None = None
+    orders: list[PaperOrder] = Field(default=[], max_length=10)
+
+
+def _paper(action, *args):
+    """違反交易規則回 409，訊息直接給 agent 看。"""
+    try:
+        return action(*args)
+    except Rejected as error:
+        raise HTTPException(409, str(error)) from error
+    except adjusted.SourceError as error:
+        raise HTTPException(503, str(error)) from error
+
+
+@app.get("/paper/watch")
+def get_paper_watch(account_id: int | None = None, ticker: Annotated[list[Ticker], Query(max_length=30)] = []):  # noqa: B006
+    return _paper(paper_agent.watch, account_id, ticker)
+
+
+@app.post("/paper/decisions")
+def post_paper_decision(body: PaperDecision):
+    """只在內部網路；對外由 /mcp 驗證金鑰。"""
+    intents = [Intent(o.ticker, o.side, round(o.limit * 100), o.reason, o.weight, o.shares) for o in body.orders]
+    if any(abs(o.limit * 100 - i.limit) > 1e-6 for o, i in zip(body.orders, intents, strict=True)):
+        raise HTTPException(409, "限價最多到小數第二位")
+    return _paper(paper_agent.submit, body.account_id, body.request_key, body.summary, intents, body.thesis_holds)
+
+
+@app.delete("/paper/orders/{order_id}")
+def delete_paper_order(order_id: int):
+    return _paper(paper_agent.cancel, order_id)
 
 
 @app.get("/market/context")

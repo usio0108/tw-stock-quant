@@ -1,0 +1,4 @@
+# Windows 執行檔固定用 CRLF；windows.ps1 開頭的 BOM 不能拿掉，否則 PowerShell 5.1 會把中文讀成亂碼
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.sh text eol=lf

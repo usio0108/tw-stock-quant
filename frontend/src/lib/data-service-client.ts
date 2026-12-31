@@ -9,8 +9,11 @@ export class DataServiceError extends Error {
   }
 }
 
-export async function fetchFromDataService<T>(path: string): Promise<T> {
-  const res = await fetch(`${DATA_SERVICE_URL}${path}`, { cache: "no-store" })
+export async function fetchFromDataService<T>(path: string, init?: { method: "POST" | "DELETE"; body?: unknown }): Promise<T> {
+  const res = await fetch(`${DATA_SERVICE_URL}${path}`, {
+    cache: "no-store", method: init?.method,
+    ...(init?.body !== undefined && { body: JSON.stringify(init.body), headers: { "Content-Type": "application/json" } }),
+  })
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}))
     throw new DataServiceError(res.status, detail.detail ?? `data-service ${path} failed`)

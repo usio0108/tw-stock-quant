@@ -260,7 +260,12 @@ def fill_order(conn: sqlite3.Connection, order_id: int, quote: Quote) -> Fill | 
         if conn.execute("SELECT 1 FROM ledger WHERE account_id=? AND entry_key=?", (row["account_id"], entry_key)).fetchone():
             return None
         fees = conn.execute("SELECT fee_ppm, min_fee_cents FROM accounts WHERE id=?", (row["account_id"],)).fetchone()
-        fill = rules.match(_order(row), quote, Fees(*fees))
+        price = quote.ask if row["side"] == "buy" else quote.bid
+        earlier = [(r["shares"], r["volume"] or 0) for r in conn.execute(
+            "SELECT ABS(l.shares_delta) AS shares, json_extract(l.quote, '$.volume') AS volume FROM ledger l JOIN orders o ON o.id = l.order_id"
+            " WHERE l.account_id=? AND l.ticker=? AND o.side=? AND o.board=? AND l.price_cents=? AND substr(l.occurred_at, 1, 10)=? ORDER BY l.id",
+            (row["account_id"], row["ticker"], row["side"], row["board"], price, quoted_at[:10]))]
+        fill = rules.match(_order(row), quote, Fees(*fees), rules.still_taken(earlier, quote.volume))
         if fill is None:
             return None
         sign = 1 if row["side"] == "buy" else -1

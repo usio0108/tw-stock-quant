@@ -343,6 +343,28 @@ def aggregate(rows: list[dict], interval: str) -> list[dict]:
     return list(bars.values())
 
 
+def snapshot(symbol: str) -> dict | None:
+    """盤中觀察用的報價，個股與指數都能用；不快取。今天還沒成交時價格是 None，volume 單位是股。"""
+    payload = _get(f"intraday/quote/{symbol}")
+    if payload is None:
+        return None
+    try:
+        if payload["symbol"] != symbol:
+            raise ValueError("代碼不符")
+        reference = payload.get("referencePrice") or payload["previousClose"]
+        last, total = payload.get("closePrice"), payload.get("total") or {}
+        best = {side: levels[0]["price"] or None if (levels := payload.get(side)) else None for side in ("bids", "asks")}
+        return {"name": payload["name"], "date": date.fromisoformat(payload["date"]).isoformat(), "quoted_at": quoted_at(payload),
+                "reference": reference, "last": last, "change_pct": round((last / reference - 1) * 100, 2) if last else None,
+                "open": payload.get("openPrice"), "high": payload.get("highPrice"), "low": payload.get("lowPrice"),
+                "average": payload.get("avgPrice"), "volume": int(total.get("tradeVolume") or 0) * 1000,
+                "volume_at_bid": int(total.get("tradeVolumeAtBid") or 0) * 1000, "volume_at_ask": int(total.get("tradeVolumeAtAsk") or 0) * 1000,
+                "bid": best["bids"], "ask": best["asks"], "trial": payload.get("isTrial") is True,
+                "halted": bool((payload.get("tradingHalt") or {}).get("isHalted"))}
+    except (KeyError, TypeError, ValueError, ArithmeticError) as error:
+        raise SourceError(f"Fugle 報價回應格式異常：{symbol}") from error
+
+
 def board_quote(ticker: str, odd: bool) -> dict | None:
     """模擬交易用的最佳一檔，整股與零股分開；不快取，撮合要用送單之後的報價。金額是 0.01 元整數，數量單位是股。"""
     payload = _get(f"intraday/quote/{ticker}{'?type=oddlot' if odd else ''}")
@@ -362,6 +384,7 @@ def board_quote(ticker: str, odd: bool) -> dict | None:
                 "bid": bid, "bid_size": bid_size, "ask": ask, "ask_size": ask_size,
                 "reference": round(_price(payload["referencePrice"]) * 100),
                 "previous_close": round(_price(payload["previousClose"]) * 100),
+                "volume": int((payload.get("total") or {}).get("tradeVolume") or 0) * (1 if odd else 1000),
                 "trial": payload.get("isTrial") is True, "closed": payload.get("isClose") is True,
                 "halted": bool((payload.get("tradingHalt") or {}).get("isHalted"))}
     except (KeyError, TypeError, ValueError, ArithmeticError) as error:
