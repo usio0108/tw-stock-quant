@@ -150,6 +150,19 @@ def test_admin_report_without_accounts_creates_no_database(env, tmp_path, monkey
     assert not db.DB_PATH.exists()
 
 
+def test_admin_report_lists_todays_orders_before_they_fill(env, monkeypatch):
+    conn, _ = env
+    monkeypatch.setattr(market_db, "now", lambda: at("08:40"))
+    account = db.open_account(conn, "a", "agent", PLAN, at("08:00"))
+    db.submit_decision(conn, account, "k", "計畫", [buy(0.2, limit=9950)], MARKET, at("08:30"))
+    [order] = main.get_admin_paper()["accounts"][0]["orders"]
+    assert (order["name"], order["board"], order["shares"], order["filled"], order["limit"], order["status"]) == (
+        "台積電", "lot", 2000, 0, 99.5, "pending")
+    db.fill_order(conn, order["id"], quote("09:01", ask=9900, size=1000, board="lot"))
+    [order] = main.get_admin_paper()["accounts"][0]["orders"]
+    assert (order["filled"], order["status"]) == (1000, "pending")
+
+
 def test_admin_report_figures(env):
     conn, market = env
     bought(conn)

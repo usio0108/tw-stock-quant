@@ -74,7 +74,7 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
         "cost_pct": _pct(totals[0] / initial), "trades": totals[1],
         "curve": [{"date": day["trade_date"], "return_pct": _pct(day["equity"] / initial - 1)} for day in days
                   if first_buy and day["trade_date"] >= first_buy],  # 從第一次買進開始畫
-        "holdings": _holdings(state, priced, row["stop_loss"]), "events": _events(conn, account_id),
+        "holdings": _holdings(state, priced, row["stop_loss"]), "events": _events(conn, account_id), "orders": _orders(conn, account_id, now.date().isoformat()),
         "frozen": [{"ticker": f["ticker"], "name": _name(f["ticker"]), "since": f["frozen_on"], "reason": f["reason"]} for f in conn.execute(
             "SELECT * FROM frozen WHERE account_id=? AND resolved_at IS NULL ORDER BY frozen_on", (account_id,))],
     }
@@ -96,6 +96,15 @@ def _holdings(state: rules.Account, prices: dict[str, int | None], stop_loss: fl
             "sellable": state.sellable(ticker), "frozen": ticker in state.frozen,
         })
     return sorted(result, key=lambda item: -(item["weight_pct"] or 0))
+
+
+def _orders(conn: sqlite3.Connection, account_id: int, today: str) -> list[dict]:
+    """今天的委託，含還沒成交、取消與失效的。"""
+    return [{"id": r["id"], "ticker": r["ticker"], "name": _name(r["ticker"]), "side": r["side"], "board": r["board"], "shares": r["shares"],
+             "filled": r["filled"], "limit": r["limit_cents"] / 100, "status": r["status"], "reason": r["reason"],
+             "submitted_at": r["submitted_at"]} for r in conn.execute(
+        "SELECT o.*, COALESCE((SELECT SUM(ABS(l.shares_delta)) FROM ledger l WHERE l.order_id = o.id), 0) AS filled"
+        " FROM orders o WHERE o.account_id=? AND substr(o.submitted_at, 1, 10)=? ORDER BY o.id", (account_id, today))]
 
 
 def _events(conn: sqlite3.Connection, account_id: int) -> list[dict]:

@@ -511,6 +511,20 @@ export interface PaperHolding {
   frozen: boolean
 }
 
+export interface PaperOrder {
+  id: number
+  ticker: string
+  name: string
+  side: "buy" | "sell"
+  board: "lot" | "odd"
+  shares: number
+  filled: number
+  limit: number
+  status: "pending" | "filled" | "cancelled" | "expired"
+  reason: string
+  submitted_at: string
+}
+
 export type PaperEvent = { at: string } & (
   | { kind: "decision"; phase: "preopen" | "intraday"; text: string; rejected: string | null; thesis_holds: boolean | null }
   | { kind: "buy" | "sell" | "dividend" | "adjustment"; ticker: string; name: string; shares: number; price: number | null; cash: number; text: string | null }
@@ -545,6 +559,7 @@ export interface PaperAccount {
   curve: { date: string; return_pct: number }[] // 從第一次買進開始
   holdings: PaperHolding[]
   events: PaperEvent[] // 新到舊
+  orders: PaperOrder[] // 今天的委託
   frozen: { ticker: string; name: string; since: string; reason: string }[]
 }
 
