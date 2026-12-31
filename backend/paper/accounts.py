@@ -1,7 +1,7 @@
 """開立或停用模擬帳戶。換策略或規則時停用舊帳戶、開新的，不接續舊成績。
 
-python -m backend.paper.accounts open benchmark   # 只買 0050
-python -m backend.paper.accounts open rule        # 投資策略
+python -m backend.paper.accounts open benchmark   # All In 0050
+python -m backend.paper.accounts open rule        # 台股選股分析
 python -m backend.paper.accounts retire benchmark
 """
 import argparse

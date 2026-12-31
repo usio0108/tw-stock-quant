@@ -13,12 +13,12 @@ export interface View { id: string; label: string; how: string; color: string; d
 
 // 帳戶顏色避開紅綠（漲跌專用）；三個彩色通過色盲檢查，第四個用近白色靠明暗分辨。再多就沒有分得出來的顏色，之後新增的帳戶用同樣四色加虛線
 const AGENTS = [
-  { version: "claude-manual", label: "AI 全面分析", how: "AI 參考系統裡所有資料，自己決定買賣", color: "#3987e5", icon: BrainCircuit },
-  { version: "claude-catalyst", label: "AI 催化劑", how: "AI 照觀察名單規則，找近期有催化劑、法人在買的股票", color: "#e4e4e7", icon: CalendarClock },
+  { version: "claude-manual", how: "AI 參考系統裡所有資料，自己決定買賣", color: "#3987e5", icon: BrainCircuit },
+  { version: "claude-catalyst", how: "AI 照觀察名單規則，找近期有催化劑、法人在買的股票", color: "#e4e4e7", icon: CalendarClock },
 ]
 const AUTOMATIC = [
-  { kind: "rule", label: "投資策略", how: "只照我們設計的投資策略買賣", color: "#d55181", icon: ListChecks },
-  { kind: "benchmark", label: "只買 0050", how: "只能買賣 0050，照季線決定持有或空手", color: "#c98500", icon: ChartPie },
+  { kind: "rule", label: "台股選股分析", how: "只照我們設計的投資策略買賣", color: "#d55181", icon: ListChecks },
+  { kind: "benchmark", label: "All In 0050", how: "只能買賣 0050，照季線決定持有或空手", color: "#c98500", icon: ChartPie },
 ] as const
 const COLORS = ["#3987e5", "#e4e4e7", "#d55181", "#c98500"]
 
@@ -27,7 +27,7 @@ export function viewsOf(accounts: PaperAccount[] = []): View[] {
   return [
     ...accounts.filter((account) => account.kind === "agent").map((account): View => {
       const known = AGENTS.find(({ version }) => account.strategy_version.startsWith(version))
-      return { id: String(account.id), account, dashed: !known, ...(known ?? { label: account.name, how: "AI 照這個帳戶自己的策略買賣", color: COLORS[account.id % COLORS.length], icon: Bot }) }
+      return { id: String(account.id), label: account.name, account, dashed: !known, ...(known ?? { how: "AI 照這個帳戶自己的策略買賣", color: COLORS[account.id % COLORS.length], icon: Bot }) }
     }),
     ...AUTOMATIC.map(({ kind, ...look }): View => ({ id: kind, dashed: false, ...look, account: accounts.find((account) => account.kind === kind) })),
   ]
