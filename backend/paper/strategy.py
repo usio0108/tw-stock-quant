@@ -125,15 +125,16 @@ def rule(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, 
             references[ticker] = raw["reference"]
 
     intents: list[Intent] = []
+    skipped: list[str] = []
 
-    def add(intent: Intent) -> bool:
-        """先試算；不符合規則就跳過這一筆，不讓整個決策被拒。"""
+    def add(intent: Intent) -> None:
+        """先試算；不符合規則就跳過這一筆並記下原因，不讓整個決策被拒。"""
         try:
             account.pending.extend(rules.plan(intent, account, prices, now))
-        except Rejected:
-            return False
-        intents.append(intent)
-        return True
+        except Rejected as error:
+            skipped.append(f"{intent.ticker} {error}")
+        else:
+            intents.append(intent)
 
     held = set(account.positions)
     for ticker, reference in references.items():
@@ -144,12 +145,16 @@ def rule(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, 
     for row in [row for row in listed if row["ticker"] not in held][:MAX_CANDIDATES]:
         weight = min(RULE.max_weight or 1, (account.cash - account.reserved()) / equity)
         if weight < MIN_WEIGHT:
+            skipped.append(f"{row['ticker']} 起現金不足一成，不再買")
             break
         ticker = row["ticker"]
         quote = quotes.live(ticker, "lot")
         if quote and quote.ask:
             prices[ticker] = Security("stock", quote.ask, None, None)
             add(Intent(ticker, "buy", _limit(quote.ask, "stock"), f"技術面與基本面都合格，技術分數 {row['score']}", weight=weight))
+        else:
+            skipped.append(f"{ticker} 沒有可用報價（可能暫緩撮合、漲停或暫停交易）")
     sells = sum(intent.side == "sell" for intent in intents)
     state = "選股名單太舊或還沒產生，今天不買新股票" if as_of is None else f"{as_of} 的名單有 {len(listed)} 檔兩面都合格"
-    return db.submit_decision(conn, account_id, key, f"{state}；賣出 {sells} 檔，買進 {len(intents) - sells} 檔", intents, prices, now)
+    return db.submit_decision(conn, account_id, key, f"{state}；賣出 {sells} 檔，買進 {len(intents) - sells} 檔"
+                              + (f"。跳過：{'；'.join(skipped)}" if skipped else ""), intents, prices, now)

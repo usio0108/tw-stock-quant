@@ -29,7 +29,7 @@ class Market:
         price = self.price[ticker]
         previous = self.previous.get(ticker, price)
         return {"date": f"2026-12-{self.day}", "quoted_at": at(self.clock, self.day).isoformat(), "bid": price - 5, "bid_size": 5000,
-                "ask": price, "ask_size": 5000, "previous_close": previous, "reference": self.reference.get(ticker, previous),
+                "ask": price, "ask_size": 5000, "volume": 0, "previous_close": previous, "reference": self.reference.get(ticker, previous),
                 "trial": False, "closed": False, "halted": False, **self.extra}
 
 

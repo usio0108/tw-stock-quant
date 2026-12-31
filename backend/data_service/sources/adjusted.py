@@ -362,6 +362,7 @@ def board_quote(ticker: str, odd: bool) -> dict | None:
                 "bid": bid, "bid_size": bid_size, "ask": ask, "ask_size": ask_size,
                 "reference": round(_price(payload["referencePrice"]) * 100),
                 "previous_close": round(_price(payload["previousClose"]) * 100),
+                "volume": int((payload.get("total") or {}).get("tradeVolume") or 0) * (1 if odd else 1000),
                 "trial": payload.get("isTrial") is True, "closed": payload.get("isClose") is True,
                 "halted": bool((payload.get("tradingHalt") or {}).get("isHalted"))}
     except (KeyError, TypeError, ValueError, ArithmeticError) as error:

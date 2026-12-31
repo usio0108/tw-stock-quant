@@ -80,7 +80,8 @@ def test_a_second_odd_lot_is_skipped_but_a_cheaper_stock_is_still_bought(env):
     listed(data, market, ("2330", 90, 2000, 1, "passed"), ("2454", 80, 1400, 1, "passed"), ("1101", 70, 15, 1, "passed"))
     run(engine, market, "09:05", "09:06")
     assert {ticker: held.shares for ticker, held in state(conn, acc).positions.items()} == {"2330": 9, "1101": 1000}
-    assert decisions(conn)[0]["rejected"] is None
+    [decision] = decisions(conn)
+    assert decision["rejected"] is None and "跳過：2454 零股最多 1 檔" in decision["summary"]
 
 
 @pytest.mark.parametrize("stocks, as_of", [((), "2026-12-29"), ((("2002", 90, 18, 1, "passed"),), "2026-12-10")])

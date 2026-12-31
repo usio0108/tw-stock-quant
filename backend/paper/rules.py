@@ -98,6 +98,7 @@ class Quote:
     ask_size: int
     trial: bool = False
     halted: bool = False
+    volume: int = 0  # 今天到目前為止的真實成交股數
 
 
 @dataclass(frozen=True)
@@ -249,9 +250,22 @@ def _plan_sell(intent: Intent, account: Account) -> int:
     return shares
 
 
-def match(order: Order, quote: Quote, fees: Fees) -> Fill | None:
-    """這次報價能成交多少；不能成交回 None。"""
-    # shortcut: 只用最佳一檔，且不同委託不互相扣掛單量；單筆金額變大、會吃掉好幾檔時再改
+def still_taken(fills: list[tuple[int, int]], volume: int) -> int:
+    """掛單上還有多少是我們先前「買走」、但真實市場還沒消化的股數。
+
+    模擬成交不會讓真的掛單變少，下一分鐘看到的可能是同一批。之後的真實成交量才代表掛單換過了。
+    fills 是同一價位先前的（股數, 當時累計成交量），舊到新。
+    """
+    taken = last = 0
+    for shares, at in [*fills, (0, volume)]:
+        taken = max(0, taken - (at - last)) + shares
+        last = at
+    return taken
+
+
+def match(order: Order, quote: Quote, fees: Fees, taken: int = 0) -> Fill | None:
+    """這次報價能成交多少；不能成交回 None。taken 是掛單裡先前已經算過的股數。"""
+    # shortcut: 只用最佳一檔，且不同帳戶不互相扣掛單量；單筆金額變大、會吃掉好幾檔時再改
     if (quote.board != order.board or quote.trial or quote.halted or quote.quoted_at <= order.submitted_at
             or quote.quoted_at.date() != order.submitted_at.date()
             or not OPEN <= quote.quoted_at.time() < LAST_MATCH):
@@ -259,7 +273,7 @@ def match(order: Order, quote: Quote, fees: Fees) -> Fill | None:
     price, size = (quote.ask, quote.ask_size) if order.side == "buy" else (quote.bid, quote.bid_size)
     if price is None or (price > order.limit if order.side == "buy" else price < order.limit):
         return None
-    shares = min(order.remaining, size)
+    shares = min(order.remaining, size - taken)
     if shares <= 0:
         return None
     # 分批成交仍是同一張委託：費用按累計金額算，最低手續費只收一次

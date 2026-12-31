@@ -57,7 +57,7 @@ class _Quotes:
         quoted_at = datetime.fromisoformat(raw["quoted_at"])
         if not rules.OPEN <= quoted_at.time() < rules.LAST_MATCH:
             return None
-        return Quote(board, quoted_at, raw["bid"], raw["bid_size"], raw["ask"], raw["ask_size"])
+        return Quote(board, quoted_at, raw["bid"], raw["bid_size"], raw["ask"], raw["ask_size"], volume=raw["volume"])
 
 
 class Engine:

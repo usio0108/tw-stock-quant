@@ -125,3 +125,22 @@ def test_two_ai_accounts_may_run_together_but_other_kinds_may_not(conn):
     db.open_account(conn, "r1", "rule", PLAN, at("08:00"))
     with pytest.raises(sqlite3.IntegrityError):
         db.open_account(conn, "r2", "rule", PLAN, at("08:00"))
+
+
+def test_the_same_resting_orders_are_not_bought_again_every_minute(conn):
+    """冷門股：賣單一直是同樣 5 股，市場沒有成交，就只能買到 5 股。"""
+    acc = account(conn)
+    [order_id] = submit(conn, acc, buy(0.2))["order_ids"]
+    assert db.fill_order(conn, order_id, quote("09:01", size=5, volume=100)).shares == 5
+    assert db.fill_order(conn, order_id, quote("09:02", size=5, volume=100)) is None
+    assert db.fill_order(conn, order_id, quote("09:03", size=5, volume=102)).shares == 2  # 真的成交 2 股，換上新的 2 股
+    assert db.fill_order(conn, order_id, quote("09:04", size=8, volume=102)).shares == 3  # 有人多掛 3 股
+    assert db.fill_order(conn, order_id, quote("09:05", ask=9950, size=5, volume=102)).shares == 5  # 另一個價位是另一批單
+    assert db.fill_order(conn, order_id, quote("09:06", size=500, volume=9000)).shares == 4
+    assert db.load_account(conn, acc, at("10:00")).positions["2330"].shares == 19
+
+
+def test_taking_liquidity_in_one_account_does_not_limit_another(conn):
+    first, second = account(conn), db.open_account(conn, "b", "rule", PLAN, at("08:00", 29), initial_cents=1_000_000)
+    orders = [submit(conn, acc, buy(0.2))["order_ids"][0] for acc in (first, second)]
+    assert [db.fill_order(conn, order, quote("09:01", size=5)).shares for order in orders] == [5, 5]
