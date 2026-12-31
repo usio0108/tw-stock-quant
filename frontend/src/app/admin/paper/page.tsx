@@ -4,19 +4,19 @@ import { ChevronRight, CircleDashed, FlaskConical } from "lucide-react"
 import { Panel } from "@/components/panel"
 import { requireAdmin } from "@/lib/admin-auth"
 import { fetchFromDataService } from "@/lib/data-service-client"
-import type { PaperAccount, PaperKind, PaperReport } from "@/lib/types"
+import type { PaperAccount, PaperReport } from "@/lib/types"
 import { changeColor, changeTone, cn, formatDate } from "@/lib/utils"
 import { AdminHeader } from "../admin-header"
 import { AutoRefresh } from "../auto-refresh"
 import { PaperChart } from "./paper-chart"
-import { ACCOUNTS, Balance, curves, EngineAlert, FOCUS, percent, Problems, Totals } from "./shared"
+import { ACCOUNTS, Balance, bySlot, curves, EngineAlert, FOCUS, percent, Problems, type Slot, Totals } from "./shared"
 
 export const metadata: Metadata = { title: "模擬交易｜台股分析" }
 
 const TRIAL_DAYS = 20 // 前 20 個交易日只檢查系統，不判斷好壞
 
-function Verdict({ accounts, started }: { accounts: Map<PaperKind, PaperAccount>; started: boolean }) {
-  const main = accounts.get("agent") ?? accounts.get("rule") ?? accounts.get("benchmark")
+function Verdict({ accounts, started }: { accounts: Map<Slot, PaperAccount>; started: boolean }) {
+  const main = accounts.get("agent") ?? accounts.get("catalyst") ?? accounts.get("rule") ?? accounts.get("benchmark")
   if (!started || main?.return_pct == null) {
     return (
       <section aria-labelledby="verdict" className="surface px-5 py-5 md:px-6">
@@ -24,13 +24,13 @@ function Verdict({ accounts, started }: { accounts: Map<PaperKind, PaperAccount>
           <CircleDashed size={20} aria-hidden="true" className="text-sky-400" />{accounts.size ? "等第一次收盤結算" : "還沒開始交易"}
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
-          {accounts.size ? "帳戶已經開立，隔天凌晨會算出第一筆報酬率。" : "三個帳戶會同一天、各用 100 萬元開始。開始買進後，這裡會畫出報酬率曲線。"}
+          {accounts.size ? "帳戶已經開立，隔天凌晨會算出第一筆報酬率。" : "四個帳戶會同一天、各用 100 萬元開始。開始買進後，這裡會畫出報酬率曲線。"}
         </p>
       </section>
     )
   }
-  const label = ACCOUNTS.find((item) => item.kind === main.kind)!.label
-  const rivals = ([[main.kind === "rule" ? null : accounts.get("rule")?.return_pct, "投資策略"], [main.market_pct, "一直持有 0050 "]] as const).flatMap(([other, name]) => {
+  const label = ACCOUNTS.find((item) => accounts.get(item.kind) === main)!.label
+  const rivals = ([[main === accounts.get("agent") ? accounts.get("catalyst")?.return_pct : null, " AI 催化劑 "], [main.kind === "rule" ? null : accounts.get("rule")?.return_pct, "投資策略"], [main.market_pct, "一直持有 0050 "]] as const).flatMap(([other, name]) => {
     if (other == null) return []
     const gap = main.return_pct! - other
     return [Math.abs(gap) < 0.005 ? `和${name}一樣` : `${gap > 0 ? "領先" : "落後"}${name} ${Math.abs(gap).toFixed(2)} 個百分點`]
@@ -75,8 +75,8 @@ function AccountCard({ item, account, initial }: {
 export default async function PaperPage() {
   await requireAdmin()
   const report = await fetchFromDataService<PaperReport>("/admin/paper").catch(() => null)
-  const accounts = new Map(report?.accounts.map((account) => [account.kind, account]))
-  const lines = curves(accounts, ["agent", "rule", "benchmark"])
+  const accounts = bySlot(report?.accounts)
+  const lines = curves(accounts, ["agent", "catalyst", "rule", "benchmark"])
 
   return (
     <>
@@ -91,7 +91,7 @@ export default async function PaperPage() {
           <>
             <EngineAlert message={report.engine_alert} />
             <Problems accounts={report.accounts} />
-            <section aria-label="三個帳戶" className="grid gap-4 xl:grid-cols-3">
+            <section aria-label="四個帳戶" className="grid gap-4 lg:grid-cols-2">
               {ACCOUNTS.map((item) => (
                 <AccountCard key={item.kind} item={item} account={accounts.get(item.kind)}
                   initial={accounts.get(item.kind)?.initial_cents ?? report.rules.initial_cents} />

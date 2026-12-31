@@ -11,7 +11,7 @@ import { changeColor, cn, formatDate, formatTimeShort } from "@/lib/utils"
 import { AdminHeader } from "../../admin-header"
 import { AutoRefresh } from "../../auto-refresh"
 import { PaperChart } from "../paper-chart"
-import { ACCOUNTS, Balance, curves, EngineAlert, FOCUS, money, percent, Problems, Stat, Totals } from "../shared"
+import { ACCOUNTS, Balance, bySlot, curves, EngineAlert, FOCUS, money, percent, Problems, Stat, Totals } from "../shared"
 
 export const metadata: Metadata = { title: "模擬帳戶｜台股分析" }
 
@@ -139,7 +139,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
   const item = ACCOUNTS.find((entry) => entry.kind === kind)
   if (!item) notFound()
   const report = await fetchFromDataService<PaperReport>("/admin/paper").catch(() => null)
-  const accounts = new Map(report?.accounts.map((entry) => [entry.kind, entry]))
+  const accounts = bySlot(report?.accounts)
   const account = accounts.get(item.kind)
   const own = curves(accounts, [item.kind])
   const Icon = item.icon
@@ -149,7 +149,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
       <AdminHeader current="/admin/paper" />
       <AutoRefresh />
       <div className="mx-auto max-w-[80rem] space-y-4 px-4 pb-10 pt-2 md:px-6">
-        <Link href="/admin/paper" className={cn("-ml-1 inline-flex h-11 items-center gap-1 rounded-lg pr-2 text-sm text-zinc-400 hover:text-white", FOCUS)}><ChevronLeft size={16} aria-hidden="true" />三個帳戶</Link>
+        <Link href="/admin/paper" className={cn("-ml-1 inline-flex h-11 items-center gap-1 rounded-lg pr-2 text-sm text-zinc-400 hover:text-white", FOCUS)}><ChevronLeft size={16} aria-hidden="true" />四個帳戶</Link>
         {!report ? <p role="alert" className="surface px-4 py-4 text-sm text-amber-300">暫時無法取得模擬帳戶，資料服務可能正在重新啟動。</p> : (
           <>
             {account && <EngineAlert message={report.engine_alert} />}

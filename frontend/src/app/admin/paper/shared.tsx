@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { BrainCircuit, ChartPie, ListChecks, TriangleAlert, type LucideIcon } from "lucide-react"
+import { BrainCircuit, CalendarClock, ChartPie, ListChecks, TriangleAlert, type LucideIcon } from "lucide-react"
 import { Term } from "@/components/info-popover"
 import type { PaperAccount, PaperKind } from "@/lib/types"
 import { NEUTRAL } from "@/lib/chart-colors"
@@ -8,9 +8,18 @@ import type { PaperLine } from "./paper-chart"
 
 export const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 
-// 帳戶顏色避開紅綠（漲跌專用）；三色通過色盲檢查，圖上另有圖例與數字
-export const ACCOUNTS: { kind: PaperKind; label: string; how: string; color: string; icon: LucideIcon }[] = [
+/** 畫面上的一格；AI 可以有兩個帳戶，用策略版本分辨是哪一套 */
+export type Slot = PaperKind | "catalyst"
+
+export const slotOf = (account: PaperAccount): Slot =>
+  account.kind === "agent" && account.strategy_version.startsWith("claude-catalyst") ? "catalyst" : account.kind
+
+export const bySlot = (accounts: PaperAccount[] = []) => new Map(accounts.map((account) => [slotOf(account), account]))
+
+// 帳戶顏色避開紅綠（漲跌專用）；三個彩色通過色盲檢查，第四個用近白色靠明暗分辨，圖上另有圖例與數字
+export const ACCOUNTS: { kind: Slot; label: string; how: string; color: string; icon: LucideIcon }[] = [
   { kind: "agent", label: "AI 全面分析", how: "AI 參考系統裡所有資料，自己決定買賣", color: "#3987e5", icon: BrainCircuit },
+  { kind: "catalyst", label: "AI 催化劑", how: "AI 照觀察名單規則，找近期有催化劑、法人在買的股票", color: "#e4e4e7", icon: CalendarClock },
   { kind: "rule", label: "投資策略", how: "只照我們設計的投資策略買賣", color: "#d55181", icon: ListChecks },
   { kind: "benchmark", label: "只買 0050", how: "只能買賣 0050，照季線決定持有或空手", color: "#c98500", icon: ChartPie },
 ]
@@ -20,7 +29,7 @@ export const percent = (value: number | null | undefined, digits = 2) => value =
 export const money = (value: number) => Math.round(value).toLocaleString("en-US")
 
 /** 有買進紀錄的帳戶才有曲線；再加一條同期間一直持有 0050 的灰線當大盤 */
-export function curves(accounts: Map<PaperKind, PaperAccount>, kinds: PaperKind[]): PaperLine[] {
+export function curves(accounts: Map<Slot, PaperAccount>, kinds: Slot[]): PaperLine[] {
   const lines = ACCOUNTS.flatMap(({ kind, label, color }) => {
     const points = accounts.get(kind)?.curve
     return kinds.includes(kind) && points?.length ? [{ id: kind, label, color, points }] : []
@@ -77,7 +86,7 @@ export function EngineAlert({ message }: { message: string | null }) {
 }
 
 export function Problems({ accounts }: { accounts: PaperAccount[] }) {
-  const frozen = accounts.flatMap((account) => account.frozen.map((item) => ({ ...item, account: ACCOUNTS.find(({ kind }) => kind === account.kind)?.label ?? "" })))
+  const frozen = accounts.flatMap((account) => account.frozen.map((item) => ({ ...item, account: ACCOUNTS.find(({ kind }) => kind === slotOf(account))?.label ?? "" })))
   if (!frozen.length) return null
   return (
     <section aria-labelledby="problems" className="rounded-2xl border border-amber-400/40 bg-amber-400/10 px-5 py-4">
