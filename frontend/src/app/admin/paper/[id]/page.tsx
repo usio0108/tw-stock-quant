@@ -147,7 +147,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ i
   if (report && !item) notFound()
   const account = item?.account
   const waiting = account?.orders.filter((order) => order.status === "pending") ?? []
-  const own = item ? curves([item]) : []
+  const own = item ? curves([item]).filter((line) => line.id === item.id) : [] // 和大盤的比較在首頁，這裡只畫自己
 
   return (
     <>

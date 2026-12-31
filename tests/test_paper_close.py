@@ -99,6 +99,9 @@ def test_provisional_result_after_the_close_is_corrected_before_the_next_open(en
     live["book"]["is_close"] = True
     assert check("13:40") == []
     assert shown() == ("2026-12-30", True, 1_000_000 - 200 + 9500, 5.0)
+    [account] = main.get_admin_paper()["accounts"]  # 帳戶和大盤都從買進前一天的 0% 出發
+    assert [(p["date"], p["return_pct"]) for p in account["curve"]] == [("2026-12-29", 0.0), ("2026-12-30", 0.93)]
+    assert [(p["date"], p["return_pct"]) for p in account["market_curve"]] == [("2026-12-29", 0.0), ("2026-12-30", 5.0)]
     asked.clear()
     assert check("13:45") == [] and not asked  # 算好就不再抓
     prices(market, 30, 10400)

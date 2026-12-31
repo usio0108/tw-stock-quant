@@ -21,11 +21,11 @@ function Verdict({ views, started }: { views: View[]; started: boolean }) {
   if (!started || !best) {
     const opened = views.some(({ account }) => account)
     return (
-      <section aria-labelledby="verdict" className="surface px-5 py-5 md:px-6">
-        <h2 id="verdict" className="flex items-center gap-2.5 text-xl font-semibold text-white">
-          <CircleDashed size={20} aria-hidden="true" className="text-sky-400" />{opened ? "還沒有第一筆收盤成績" : "還沒開始交易"}
+      <section aria-labelledby="verdict" className="surface px-5 py-3">
+        <h2 id="verdict" className="flex items-center gap-2 text-sm font-medium text-zinc-100">
+          <CircleDashed size={15} aria-hidden="true" className="text-sky-400" />{opened ? "還沒有第一筆收盤成績" : "還沒開始交易"}
         </h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
+        <p className="mt-0.5 text-[0.8125rem] leading-relaxed text-zinc-400">
           {opened ? "每個交易日收盤後約 13:35 結算。第一次買進那天結算後，這裡會比較各帳戶的報酬率。" : "每個帳戶各用 100 萬元開始。開始買進後，這裡會畫出報酬率曲線。"}
         </p>
       </section>
@@ -34,12 +34,12 @@ function Verdict({ views, started }: { views: View[]; started: boolean }) {
   const { account, label, pct } = best
   const gap = account.market_pct == null ? null : pct - account.market_pct
   return (
-    <section aria-labelledby="verdict" className="surface px-5 py-5 md:px-6">
-      <h2 id="verdict" className="text-xl font-semibold leading-snug text-white">
-        {ranked.length > 1 && "目前最好的是"}{label}，總報酬率 <span className={cn("tabular-nums", changeColor(pct))}>{percent(pct)}</span>
-        {gap != null && <span className="font-normal text-zinc-200">，{Math.abs(gap) < 0.005 ? "和一直持有 0050 一樣" : `${gap > 0 ? "領先" : "落後"}一直持有 0050 ${Math.abs(gap).toFixed(2)} 個百分點`}</span>}
+    <section aria-labelledby="verdict" className="surface px-5 py-3">
+      <h2 id="verdict" className="text-sm font-medium leading-relaxed text-zinc-100">
+        {ranked.length > 1 && "目前最好的是 "}{label}，總報酬率 <span className={cn("tabular-nums", changeColor(pct))}>{percent(pct)}</span>
+        {gap != null && <span className="font-normal text-zinc-300">，{Math.abs(gap) < 0.005 ? "和一直持有 0050 一樣" : `${gap > 0 ? "領先" : "落後"}一直持有 0050 ${Math.abs(gap).toFixed(2)} 個百分點`}</span>}
       </h2>
-      <p className="mt-1.5 text-sm text-zinc-400">
+      <p className="mt-0.5 text-[0.8125rem] leading-relaxed text-zinc-400">
         {account.days < TRIAL_DAYS ? `這個帳戶第 ${account.days} 個交易日，滿 ${TRIAL_DAYS} 日前只檢查系統，還不能判斷好壞。` : `已經 ${account.days} 個交易日。幾個月的成績仍可能只是運氣。`}
         {account.as_of && `　收盤資料 ${formatDate(account.as_of)}${account.provisional ? "（暫定，下次開盤前用官方資料校正）" : ""}`}
       </p>
@@ -95,10 +95,10 @@ export default async function PaperPage() {
           <>
             <EngineAlert message={report.engine_alert} />
             <Problems views={views} />
+            <Verdict views={views} started={lines.length > 0} />
             <section aria-label="所有帳戶" className="grid gap-4 lg:grid-cols-2">
               {views.map((item) => <AccountCard key={item.id} item={item} initial={item.account?.initial_cents ?? report.rules.initial_cents} />)}
             </section>
-            <Verdict views={views} started={lines.length > 0} />
             {lines.length > 0 && <Panel title="總報酬率比較" note="從第一次買進開始，每天收盤後更新"><PaperChart lines={lines} /></Panel>}
           </>
         )}

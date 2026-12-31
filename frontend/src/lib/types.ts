@@ -575,7 +575,7 @@ export interface PaperAccount {
   market_curve: { date: string; return_pct: number }[]
   cost_pct: number // 手續費與稅占起始資金
   trades: number
-  curve: { date: string; return_pct: number }[] // 從第一次買進開始
+  curve: { date: string; return_pct: number }[] // 從第一次買進開始，最前面是前一個交易日的 0%
   holdings: PaperHolding[]
   events: PaperEvent[] // 新到舊
   orders: PaperOrder[] // 今天的委託
