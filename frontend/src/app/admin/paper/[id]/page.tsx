@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowDownRight, ArrowUpRight, Ban, ChevronLeft, Coins, NotebookPen, Wrench, type LucideIcon } from "lucide-react"
+import { ArrowDownRight, ArrowUpRight, Ban, ChevronDown, ChevronLeft, Coins, NotebookPen, Wrench, type LucideIcon } from "lucide-react"
 import { Panel } from "@/components/panel"
 import { requireAdmin } from "@/lib/admin-auth"
 import { fetchFromDataService } from "@/lib/data-service-client"
@@ -11,7 +11,7 @@ import { changeColor, cn, formatDate, formatTimeShort } from "@/lib/utils"
 import { AdminHeader } from "../../admin-header"
 import { AutoRefresh } from "../../auto-refresh"
 import { PaperChart } from "../paper-chart"
-import { ACCOUNTS, Balance, bySlot, curves, EngineAlert, FOCUS, money, percent, Problems, Stat, Totals } from "../shared"
+import { Balance, curves, EngineAlert, FOCUS, money, percent, Problems, Stat, Totals, viewsOf } from "../shared"
 
 export const metadata: Metadata = { title: "模擬帳戶｜台股分析" }
 
@@ -128,7 +128,7 @@ function Logic({ account, rules }: { account?: PaperAccount; rules: PaperReport[
           {blocks.map(([name, text]) => <div key={name}><dt className="text-[0.8125rem] text-zinc-400">{name}</dt><dd className="mt-0.5 whitespace-pre-line text-zinc-100">{text}</dd></div>)}
         </dl>
       ) : <p className="text-zinc-300">策略還沒決定。開戶時會寫下買進邏輯、賣出邏輯、停損與單股上限，之後要改就開新帳戶，成績才不會混在一起。</p>}
-      <h3 className="mt-5 border-t border-white/7 pt-4 text-[0.8125rem] text-zinc-400">四個帳戶共同的規則</h3>
+      <h3 className="mt-5 border-t border-white/7 pt-4 text-[0.8125rem] text-zinc-400">所有帳戶共同的規則</h3>
       <ul className="mt-1.5 list-disc space-y-1 pl-5 text-zinc-300">
         <li>每個帳戶 {money(rules.initial_cents / 100)} 元開始，中途不加錢。</li>
         <li>錢夠買一張就只買整張，不夠才買零股。整張不限檔數，零股最多 {rules.max_odd_tickers} 檔。只買 0050 的帳戶會連零股一起買滿。</li>
@@ -139,32 +139,30 @@ function Logic({ account, rules }: { account?: PaperAccount; rules: PaperReport[
   )
 }
 
-export default async function PaperAccountPage({ params }: { params: Promise<{ kind: string }> }) {
+export default async function PaperAccountPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin()
-  const { kind } = await params
-  const item = ACCOUNTS.find((entry) => entry.kind === kind)
-  if (!item) notFound()
+  const { id } = await params
   const report = await fetchFromDataService<PaperReport>("/admin/paper").catch(() => null)
-  const accounts = bySlot(report?.accounts)
-  const account = accounts.get(item.kind)
+  const item = viewsOf(report?.accounts).find((view) => view.id === id)
+  if (report && !item) notFound()
+  const account = item?.account
   const waiting = account?.orders.filter((order) => order.status === "pending") ?? []
-  const own = curves(accounts, [item.kind])
-  const Icon = item.icon
+  const own = item ? curves([item]) : []
 
   return (
     <>
       <AdminHeader current="/admin/paper" />
       <AutoRefresh />
       <div className="mx-auto max-w-[80rem] space-y-4 px-4 pb-10 pt-2 md:px-6">
-        <Link href="/admin/paper" className={cn("-ml-1 inline-flex h-11 items-center gap-1 rounded-lg pr-2 text-sm text-zinc-400 hover:text-white", FOCUS)}><ChevronLeft size={16} aria-hidden="true" />四個帳戶</Link>
-        {!report ? <p role="alert" className="surface px-4 py-4 text-sm text-amber-300">暫時無法取得模擬帳戶，資料服務可能正在重新啟動。</p> : (
+        <Link href="/admin/paper" className={cn("-ml-1 inline-flex h-11 items-center gap-1 rounded-lg pr-2 text-sm text-zinc-400 hover:text-white", FOCUS)}><ChevronLeft size={16} aria-hidden="true" />所有帳戶</Link>
+        {!report || !item ? <p role="alert" className="surface px-4 py-4 text-sm text-amber-300">暫時無法取得模擬帳戶，資料服務可能正在重新啟動。</p> : (
           <>
             {account && <EngineAlert message={report.engine_alert} />}
-            {account && <Problems accounts={[account]} />}
+            <Problems views={[item]} />
             <section aria-labelledby="account" className="surface grid gap-x-10 gap-y-5 px-5 py-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:px-6">
               <div>
                 <h1 id="account" className="flex items-center gap-2.5 text-lg font-semibold text-white">
-                  <span className="flex size-8 items-center justify-center rounded-lg" style={{ background: `${item.color}26`, color: item.color }}><Icon size={17} aria-hidden="true" /></span>{item.label}
+                  <span className="flex size-8 items-center justify-center rounded-lg" style={{ background: `${item.color}26`, color: item.color }}><item.icon size={17} aria-hidden="true" /></span>{item.label}
                 </h1>
                 <Balance account={account} initial={account?.initial_cents ?? report.rules.initial_cents} />
                 <p className="mt-2.5 text-sm text-zinc-400">{account ? account.as_of ? `收盤資料 ${formatDate(account.as_of)}` : "等第一次收盤結算" : "還沒開戶"}</p>
@@ -189,7 +187,13 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
                 <Panel title="交易紀錄" note="點文字看完整理由"><Timeline events={account.events} /></Panel>
               </div>
             )}
-            <Panel title="交易邏輯" note={account ? `${item.how}・版本 ${account.strategy_version}` : item.how}><Logic account={account} rules={report.rules} /></Panel>
+            <details className="surface group">
+              <summary className={cn("flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 [&::-webkit-details-marker]:hidden", FOCUS)}>
+                <h2 className="text-[0.9375rem] font-semibold text-zinc-100">交易邏輯<span className="ml-2 text-[0.8125rem] font-normal text-zinc-400">{item.how}{account && `・版本 ${account.strategy_version}`}</span></h2>
+                <ChevronDown size={16} aria-hidden="true" className="ml-auto shrink-0 text-zinc-400 transition-transform group-open:rotate-180" />
+              </summary>
+              <Logic account={account} rules={report.rules} />
+            </details>
           </>
         )}
       </div>

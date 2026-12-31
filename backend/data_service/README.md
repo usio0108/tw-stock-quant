@@ -33,6 +33,8 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | GET | `/version` | 目前版本與 GitHub 上的版本；`latest: null` 代表查不到 | 6 小時 |
 | GET | `/admin/paper` | 管理頁：模擬交易各帳戶的報酬率、持股與紀錄，讀 paper.db；`accounts` 是空的代表還沒開戶 | 不快取 |
 | GET | `/paper/watch?account_id=&ticker=` | AI 模擬帳戶決策用的即時行情：加權指數、持股、等待中的委託與指定股票，最多 12 檔 | 報價不快取，漲跌停 5 分鐘 |
+| POST | `/paper/accounts` | 開新的 AI 模擬帳戶 | — |
+| DELETE | `/paper/accounts/{id}?name=` | 停用 AI 模擬帳戶，紀錄保留 | — |
 | POST | `/paper/decisions` | 送出 AI 模擬帳戶的決策與委託；違反規則回 409 | — |
 | DELETE | `/paper/orders/{id}` | 取消 AI 模擬帳戶的委託；違反規則回 409 | — |
 | GET | `/market/context` | 最近一次算出的市場環境與四項風險；`as_of: null` 代表還沒算過 | 不快取 |

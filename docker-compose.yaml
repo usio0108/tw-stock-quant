@@ -48,6 +48,8 @@ services:
     environment:
       FINMIND_TOKEN: ${FINMIND_TOKEN:-}
       FUGLE_API_KEY: ${FUGLE_API_KEY:-}
+      AI_TASK_URL: ${AI_TASK_URL:-}
+      AI_TASK_TOKEN: ${AI_TASK_TOKEN:-}
     volumes:
       - stock-data:/app/data
 

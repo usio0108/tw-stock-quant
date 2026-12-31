@@ -6,6 +6,7 @@ import { ArrowUp, Check, ChevronDown, Copy, RotateCcw, Sparkles, Square, SquareP
 import Markdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { BRIDGE_URL, MAX_CHARS, TOOL_LABELS, readEvents, type ChatMessage } from "@/lib/chat"
+import type { Settings } from "@/lib/settings"
 import { openSettings } from "@/lib/settings-dialog"
 import { cn } from "@/lib/utils"
 
@@ -27,7 +28,7 @@ function loadTurns(): Turn[] {
   try { return JSON.parse(sessionStorage.getItem(STORE) ?? "[]") } catch { return [] }
 }
 
-export function ChatPanel({ via, ready }: { via: "api" | "cli"; ready: boolean }) {
+export function ChatPanel({ via, cli, ready }: { via: "api" | "cli"; cli: Settings["cli"]; ready: boolean }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([])
@@ -63,9 +64,9 @@ export function ChatPanel({ via, ready }: { via: "api" | "cli"; ready: boolean }
     setTurns([...before, { role: "user", text: question }, { role: "assistant", text: "", tools: [] }])
     const controller = (abort.current = new AbortController())
     try {
-      const response = await fetch(via === "api" ? "/api/chat" : BRIDGE_URL, {
+      const response = await fetch(via === "api" ? "/api/chat" : `${BRIDGE_URL}/chat`, {
         method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history.map(({ role, text }) => ({ role, text })), page: pathname }),
+        body: JSON.stringify({ messages: history.map(({ role, text }) => ({ role, text })), page: pathname, ...(via === "cli" && { agent: cli }) }),
       })
       if (!response.ok || !response.body) throw new Error((await response.json().catch(() => ({}))).error ?? "回答時發生錯誤，請再試一次。")
       for await (const event of readEvents(response.body)) {
@@ -77,7 +78,7 @@ export function ChatPanel({ via, ready }: { via: "api" | "cli"; ready: boolean }
     } catch (error) {
       if (!controller.signal.aborted) {
         const offline = error instanceof TypeError // fetch 連不上時丟的
-        update((turn) => ({ ...turn, error: offline && via === "cli" ? "連不到本機 CLI。請先在電腦上執行轉接程式，指令在設定裡。" : offline ? "連線中斷，請再試一次。" : (error as Error).message }))
+        update((turn) => ({ ...turn, error: offline && via === "cli" ? "這台電腦的 CLI 沒有在執行。請到「設定 → AI agent」按「尋找」，再問一次。" : offline ? "連線中斷，請再試一次。" : (error as Error).message }))
       }
     } finally {
       setBusy(false)

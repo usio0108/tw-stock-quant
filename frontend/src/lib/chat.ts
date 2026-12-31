@@ -9,7 +9,7 @@ export type ChatEvent =
   | { type: "tool"; name: string } // 開始查資料
   | { type: "error"; message: string }
 
-export const BRIDGE_URL = "http://127.0.0.1:3939/chat"
+export const BRIDGE_URL = "http://127.0.0.1:3939"
 export const MAX_MESSAGES = 20 // 只帶最近幾則，避免越聊越貴
 export const MAX_CHARS = 20_000 // 單則上限
 

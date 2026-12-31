@@ -113,6 +113,11 @@ CREATE TABLE IF NOT EXISTS engine_status(
     beat_at TEXT NOT NULL,
     error   TEXT
 );
+-- 已經叫醒過外部 AI 的時段（2027-01-04-0840），重啟後不重複叫
+CREATE TABLE IF NOT EXISTS wakeups(
+    slot     TEXT PRIMARY KEY,
+    fired_at TEXT NOT NULL
+);
 CREATE TRIGGER IF NOT EXISTS ledger_no_update BEFORE UPDATE ON ledger
     BEGIN SELECT RAISE(ABORT, 'ledger 只能新增'); END;
 CREATE TRIGGER IF NOT EXISTS ledger_no_delete BEFORE DELETE ON ledger
@@ -144,6 +149,13 @@ def open_account(conn: sqlite3.Connection, name: str, kind: str, strategy: Strat
         conn.execute("INSERT INTO ledger(account_id, kind, entry_key, cash_delta, occurred_at) VALUES (?,'initial','initial',?,?)",
                      (account_id, initial_cents, now.isoformat()))
     return account_id
+
+
+def retire_account(conn: sqlite3.Connection, account_id: int) -> int:
+    """停用帳戶並取消掛單，回傳取消幾筆；決策、成交與淨值都保留。"""
+    with conn:
+        conn.execute("UPDATE accounts SET active=0 WHERE id=?", (account_id,))
+        return conn.execute("UPDATE orders SET status='cancelled' WHERE account_id=? AND status='pending'", (account_id,)).rowcount
 
 
 _ORDERS = """

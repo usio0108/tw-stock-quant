@@ -29,7 +29,8 @@ const PAPER_INSTRUCTIONS = `
 - 開盤前（09:00 前）與盤中（09:00–13:25）才能送出。盤中要回答早上的理由是否還成立（thesis_holds）。決定不動作也要送一筆沒有委託的決策，留下理由。
 - 結果的 rejected 有內容代表整批都沒有下單；修正後換一個新的 request_key 再送。沒收到回應時，用同一個 request_key 和同樣內容重送，不會重複下單。
 - 委託成立不等於成交；引擎每分鐘用之後的真實報價撮合，用 get_paper_account 確認。
-- 缺資料就用有的資料判斷，並在理由寫明缺什麼。`
+- 缺資料就用有的資料判斷，並在理由寫明缺什麼。
+- 使用者在對話裡明確要求時，才能用 open_paper_account 或 close_paper_account；定時執行或自己判斷時都不能用。關閉前先說出帳戶名稱並取得同意。`
 
 const MAX_ROWS = 30
 const MAX_ANNOUNCEMENTS = 15
@@ -97,6 +98,23 @@ function registerPaperTools(server: McpServer) {
     if (account_id !== undefined) query.set("account_id", String(account_id))
     return reply(await load("即時行情", fetchFromDataService<object>(`/paper/watch?${query}`)))
   })
+
+  server.registerTool("open_paper_account", {
+    description: "開一個新的 AI 模擬帳戶，固定 1,000,000 元假錢，最多 6 個使用中。策略開戶後不能改；要換策略就開新帳戶。只在使用者明確要求時使用，買賣邏輯要先和使用者確認。",
+    inputSchema: {
+      name: z.string().trim().min(1).max(20).describe("顯示在管理頁的名稱，不能和用過的重複"),
+      buy_logic: z.string().trim().min(1).max(2000).describe("什麼時候買、買多少；之後的決策都照這個做，要寫清楚"),
+      sell_logic: z.string().trim().min(1).max(2000).describe("什麼時候賣"),
+      stop_loss: z.number().positive().max(1).optional().describe("跌破平均成本多少由系統自動賣出，0.08 是 8%；不給就是不設"),
+      max_weight: z.number().positive().max(1).optional().describe("單股最多占總資產多少，0.2 是 20%；不給就是不限"),
+    }, annotations: writes,
+  }, async (account) => reply(await load("開戶", fetchFromDataService<object>("/paper/accounts", { method: "POST", body: account }))))
+
+  server.registerTool("close_paper_account", {
+    description: "關閉一個 AI 模擬帳戶：取消掛單、停止交易與停損，從管理頁移除；決策與交易紀錄保留在資料庫。不能用工具重新打開。只在使用者明確要求時使用。",
+    inputSchema: { account_id: accountId, name: z.string().min(1).describe("帳戶名稱，要和 get_paper_account 回傳的完全相同，用來確認沒有關錯") },
+    annotations: { ...writes, destructiveHint: true },
+  }, async ({ account_id, name }) => reply(await load("關閉帳戶", fetchFromDataService<object>(`/paper/accounts/${account_id}?name=${encodeURIComponent(name)}`, { method: "DELETE" }))))
 
   server.registerTool("submit_paper_decision", {
     description: "對 AI 模擬帳戶送出一次決策與零到多筆限價委託，全部接受或全部拒絕。系統依資金比例換算股數：買得起一張只買整張，買不起才買零股，零股最多一檔。委託只有當天有效，當天買進的不能當天賣。",

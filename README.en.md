@@ -62,7 +62,9 @@ ChatGPT cannot send a custom header. Use `https://<your-host>/mcp/<your-token>` 
 
 All stock tools are read-only. The paper-trading tools can place and cancel orders in the AI paper accounts only. That is fake money, and nothing reaches a broker. Your agent sends the data it reads to its AI provider. Do not share the token, because Fugle and FinMind do not allow redistribution.
 
-The in-site chat is off by default. To use it, set `AI_CHAT=on` in `.env`, restart, open Settings, and choose a cloud model with your own API key (Claude, OpenAI, Gemini, Grok, DeepSeek, or OpenRouter), a local model (Ollama or LM Studio), or your local CLI. The CLI option needs `node scripts/agent-bridge.mjs` running on your computer.
+To chat inside the website, open Settings → AI agent. Choose a cloud model with your own API key (Claude, OpenAI, Gemini, Grok, DeepSeek, or OpenRouter), a local model (Ollama or LM Studio), or your local CLI. For the CLI option, sign in to Claude Code or Codex, then choose the local CLI option and click the search button (尋找). On Mac and Linux, run `node scripts/agent-bridge.mjs` first. This needs Node.js 22. Set `AI_CHAT=off` in `.env` to turn the chat off for everyone.
+
+The full [user manual](docs/manual.md) is in Traditional Chinese.
 
 ## Structure
 

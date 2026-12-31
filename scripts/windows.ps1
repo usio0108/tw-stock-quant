@@ -1,5 +1,5 @@
-﻿# install.cmd、update.cmd、stop.cmd 的實際內容。可以重複執行：已填好的設定不會被改掉，資料不會被刪除。
-param([Parameter(Mandatory)][ValidateSet('install', 'update', 'stop')][string]$Action)
+﻿# install.cmd、update.cmd、stop.cmd、chat.cmd 的實際內容。可以重複執行：已填好的設定不會被改掉，資料不會被刪除。
+param([Parameter(Mandatory)][ValidateSet('install', 'update', 'stop', 'chat', 'bridge')][string]$Action, [string]$Site)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -133,10 +133,12 @@ function Install-App {
     } else { Write-Note '沒有開戶，之後再執行 install.cmd 就能開' }
 
     Write-Step '完成'
+    Register-Bridge
     Write-Host "   網站：$url"
     Write-Host "   管理頁密碼：$(Read-EnvValue 'ADMIN_PASSWORD')（左下角「管理」，也存在 .env）"
     Write-Host '   第一次會自動抓資料：個股與大盤馬上能看，技術面名單約 1 小時，基本面名單約 9 小時以上。'
     Write-Host '   電腦要開著、不要睡眠，才會更新資料和模擬交易。'
+    Write-Host '   想在網站裡問 AI：左下角「設定 → AI agent」。完整說明在 docs\manual.md。'
     Write-Note '.env 裡是你的個人金鑰，不要傳給別人。'
     Start-Process $url
 }
@@ -152,13 +154,54 @@ function Update-App {
     Start-App | Out-Null
 }
 
+# 網頁聊天的轉接程式：讓網站找到這台電腦上的 Claude Code、Codex。不常駐：設定頁按「尋找」時，
+# 瀏覽器用 tw-stock-chat: 連結叫 Windows 啟動它，30 分鐘沒用就自己結束
+$Protocol = 'HKCU:\Software\Classes\tw-stock-chat'
+
+function Stop-Bridge {
+    Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -like '*agent-bridge.mjs*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+}
+
+function Get-SiteUrl {
+    if ($Site) { return $Site }
+    $port = Read-EnvValue 'PORT'
+    if ($port) { return "http://localhost:$port" } else { return 'http://localhost:3000' }
+}
+
+function Start-Bridge {
+    Stop-Bridge
+    Start-Process node -ArgumentList "`"$(Join-Path $PSScriptRoot 'agent-bridge.mjs')`" $(Get-SiteUrl)" -WorkingDirectory $Root -WindowStyle Hidden
+}
+
+function Register-Bridge {
+    New-Item "$Protocol\shell\open\command" -Force | Out-Null
+    Set-ItemProperty $Protocol '(default)' 'URL:tw-stock-chat'
+    Set-ItemProperty $Protocol 'URL Protocol' ''
+    # 不接收連結內容（%1）：任何網站都能點這個連結，只能讓它啟動固定的程式
+    Set-ItemProperty "$Protocol\shell\open\command" '(default)' "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $PSScriptRoot 'windows.ps1')`" bridge $Site".TrimEnd()
+    Stop-Bridge # 舊的可能還在用原本的網址
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Write-Note '想在網站裡用 Claude Code 或 Codex 回答，要先安裝 Node.js：https://nodejs.org' }
+}
+
+# 網站在別台電腦時用 chat.cmd 網址，執行一次就好
+function Connect-Site {
+    if (-not (Test-Path $EnvFile) -or -not (Read-EnvValue 'MCP_TOKEN')) { Stop-Setup '.env 沒有 MCP_TOKEN，要和網站使用同一組。' }
+    Write-Step 'AI 聊天'
+    Register-Bridge
+    Write-Good "設定好了。到 $(Get-SiteUrl) 的「設定 → AI agent」選「本機 CLI」，按「尋找」"
+}
+
 if (-not (Test-Path (Join-Path $Root '.env.example'))) { Stop-Setup '找不到 .env.example，請確認是在完整的專案資料夾裡執行。' }
+if ($Action -eq 'chat') { Connect-Site; exit 0 }
+if ($Action -eq 'bridge') { Start-Bridge; exit 0 }
 Confirm-Docker
 switch ($Action) {
     'install' { Install-App }
     'update' { Update-App }
     'stop' {
         Write-Step '停止'
+        Stop-Bridge
         docker compose -p $Project stop
         if ($LASTEXITCODE -ne 0) { Stop-Setup '停止失敗，錯誤在上面。' }
         Write-Good '已停止，資料保留。要再啟動請執行 install.cmd。'
