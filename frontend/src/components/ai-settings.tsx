@@ -1,10 +1,13 @@
 "use client"
 
-import { useEffect, useState, useSyncExternalStore, useTransition } from "react"
+import { useEffect, useEffectEvent, useState, useSyncExternalStore, useTransition } from "react"
 import { connectAi, disconnectAi, setAiModel } from "@/lib/ai-actions"
 import { Select } from "@/components/select"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { PROVIDERS, isLocal, type AiModel, type ProviderId } from "@/lib/ai-providers"
+import { BRIDGE_URL } from "@/lib/chat"
+import { SETTINGS, type Settings } from "@/lib/settings"
 
 export interface AiStatus { keyHint: string | null; ready: boolean }
 
@@ -104,14 +107,66 @@ export function ExternalSetup() {
   )
 }
 
-export function CliSetup() {
+type Cli = Settings["cli"]
+
+const askBridge = async (): Promise<Cli[] | null> => {
+  const response = await fetch(`${BRIDGE_URL}/agents`).catch(() => null)
+  return response?.ok ? response.json() : null
+}
+
+/** 網站看不到使用者的電腦，由瀏覽器問本機的轉接程式裝了哪些 CLI；沒在執行就請 Windows 啟動它 */
+export function CliSetup({ chosen, onChange }: { chosen: Cli; onChange: (cli: Cli) => void }) {
   const origin = useOrigin()
+  const [found, setFound] = useState<Cli[] | null>(null)
+  const [state, setState] = useState<"idle" | "searching" | "failed">("idle")
+  const show = useEffectEvent((agents: Cli[] | null) => {
+    if (!agents) return
+    setFound(agents)
+    if (agents.length && !agents.includes(chosen)) onChange(agents[0])
+  })
+  useEffect(() => { askBridge().then(show) }, []) // 已經在執行就直接列出來
+
+  async function search() {
+    setState("searching")
+    let agents = await askBridge()
+    if (!agents) window.location.href = "tw-stock-chat:start" // install.cmd 登記的連結
+    for (let i = 0; !agents && i < 20; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      agents = await askBridge()
+    }
+    setFound(agents)
+    if (agents?.length && !agents.includes(chosen)) onChange(agents[0])
+    setState(agents ? "idle" : "failed")
+  }
+
   return (
-    <div className="space-y-2 px-4 py-3 text-[0.8125rem] leading-normal text-zinc-400">
-      <p className="text-sm font-medium text-zinc-100">在你的電腦執行轉接程式</p>
-      <p className="text-pretty">使用你電腦上已登入的 Claude Code 或 Codex，用量算在那個帳號。Windows 在專案資料夾雙擊 chat.cmd；其他系統執行下面這行。視窗要保持開著：</p>
-      <pre className={CODE}><code>node scripts/agent-bridge.mjs claude {origin}</code></pre>
-      <p className="text-pretty">用 Codex 就把 claude 換成 codex。需要 Node.js 22，專案的 .env 也要有 MCP_TOKEN（install.cmd 會自動產生）。瀏覽器如果詢問能不能連到這台裝置，請選允許。手機不能用這個方式。</p>
+    <div className="space-y-2.5 px-4 py-3 text-[0.8125rem] leading-normal text-zinc-400">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-zinc-100">這台電腦上的 CLI</p>
+          <p role="status" className={cn("mt-0.5", (state === "failed" || found?.length === 0) && state !== "searching" && "text-amber-300")}>
+            {state === "searching" ? "正在尋找，瀏覽器問要不要開啟時請選允許…"
+              : state === "failed" ? "沒有找到，請看下面的說明。"
+              : !found ? "按「尋找」列出已安裝的 Claude Code、Codex。"
+              : found.length ? "選一個來回答，用量算在它登入的帳號。" : "沒有安裝 Claude Code 或 Codex。"}
+          </p>
+        </div>
+        <Button variant="outline" className={cn(BUTTON, "shrink-0")} disabled={state === "searching"} onClick={search}>尋找</Button>
+      </div>
+      {found && found.length > 0 && (
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="sr-only">選擇要用的 CLI</legend>
+          {SETTINGS.cli.options.filter(([id]) => found.includes(id)).map(([id, label]) => (
+            <label key={id} className="flex h-10 cursor-pointer items-center rounded-xl border border-zinc-700 px-4 text-sm text-zinc-200 hover:bg-white/5 has-checked:border-sky-400 has-checked:bg-sky-400/10 has-checked:text-white has-focus-visible:ring-3 has-focus-visible:ring-ring/50 max-md:h-11">
+              <input type="radio" name="cli" checked={chosen === id} onChange={() => onChange(id)} className="sr-only" />{label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {state === "failed" && <>
+        <p className="text-pretty">Windows：重新執行一次 install.cmd，再按「尋找」。電腦要有 Node.js 22。Mac 與 Linux：在專案資料夾執行下面這行，再按「尋找」。手機不能用這個方式。</p>
+        <pre className={CODE}><code>node scripts/agent-bridge.mjs {origin}</code></pre>
+      </>}
     </div>
   )
 }

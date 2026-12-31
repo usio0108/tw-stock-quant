@@ -131,13 +131,14 @@ key 只存在你的瀏覽器。用 `http://` 從別台電腦連進來時沒有�
 ### 用 Claude Code 或 Codex
 
 1. 安裝 [Node.js 22](https://nodejs.org) 以上，以及 [Claude Code](https://code.claude.com/docs/en/setup) 或 [Codex](https://developers.openai.com/codex/cli)，並先在終端機執行一次完成登入。Windows 要用官方安裝程式，用 npm 裝的不能用。
-2. 雙擊 `chat.cmd`，視窗保持開著。兩個都有安裝時，它會問你用哪一個。Mac 與 Linux 執行 `node scripts/agent-bridge.mjs claude`，用 Codex 就把 `claude` 換成 `codex`。
-3. 「用什麼回答」選「本機 CLI」。
-4. 瀏覽器問能不能連到這台裝置時，選允許。
+2. 到「設定 → AI agent」，「用什麼回答」選「本機 CLI」，按「尋找」。
+3. 瀏覽器問要不要開啟、能不能連到這台裝置時，都選允許。設定頁會列出找到的 CLI，選一個就能用。
 
+- 網站看不到你電腦裝了什麼，所以「尋找」會在背景啟動一個小程式幫忙。它只回應你的網站，30 分鐘沒用就自己結束；之後聊天連不到時，再按一次「尋找」。
+- Mac 與 Linux 沒辦法用按鈕啟動，先在專案資料夾執行 `node scripts/agent-bridge.mjs`，再按「尋找」。
 - 網站要用 `http://localhost` 打開，不要用 `http://127.0.0.1`。手機不能用這個方式。
 - CLI 的讀檔與執行指令功能會關閉，只能查這個網站的資料。
-- 網站不在這台電腦上時，把網址加在後面，例如 `chat.cmd https://你的網址`，並把這台電腦 `.env` 的 `MCP_TOKEN` 改成和網站相同。
+- 網站不在這台電腦上時，先把這台電腦 `.env` 的 `MCP_TOKEN` 改成和網站相同，再執行一次 `chat.cmd 網址`，例如 `chat.cmd http://localhost:3000`。
 - Anthropic 沒有明確說明訂閱帳號能不能這樣使用，請先確認[使用條款](https://code.claude.com/docs/en/legal-and-compliance)。
 
 ## 5. 在網站外面的 AI 使用
@@ -203,7 +204,7 @@ codex mcp add tw-stock --url http://localhost:3000/mcp/你的金鑰
 | 網址不是 3000 | 3000 被其他程式使用時，會自動換一個，以安裝完成時顯示的為準 |
 | 個股沒有 K 線 | Fugle 金鑰沒填或失效。改 `.env` 的 `FUGLE_API_KEY` 後，再執行 `install.cmd` |
 | 選股名單是空的 | 第一次還在抓資料，到管理頁看進度 |
-| 聊天顯示「連不到本機 CLI」 | `chat.cmd` 的視窗沒開，或網站不是用它顯示的網址打開 |
+| 設定頁找不到 CLI | 再執行一次 `install.cmd`，並確認有安裝 Node.js、網站是用 `http://localhost` 打開 |
 | 聊天說 CLI 沒有回答 | 在終端機執行一次 `claude` 或 `codex`，確認已經登入 |
 | 外部 AI 回 401 | 金鑰不對，或 `Bearer` 後面少了空格 |
 | 外部 AI 回 404 | 網址少了 `/mcp`，或 `.env` 沒有 `MCP_TOKEN` |

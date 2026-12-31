@@ -52,7 +52,7 @@ npm --prefix frontend ci
 
 | 在哪裡用 | 怎麼接 |
 |---|---|
-| 網站裡的「問 AI」 | 左下角「設定 → AI agent」，用自己的 API key、本機模型，或雙擊 `chat.cmd` 接上已登入的 Claude Code、Codex |
+| 網站裡的「問 AI」 | 左下角「設定 → AI agent」，用自己的 API key、本機模型，或這台電腦上已登入的 Claude Code、Codex（按「尋找」） |
 | Claude Code、Codex、Claude、ChatGPT | 自己把網站的 MCP 接口 `/mcp` 加進去 |
 
 步驟見[使用手冊](docs/manual.md#4-在網站裡問-ai)。看盤與選股的工具全部唯讀；只有外部連線能操作 AI 模擬帳戶，那是假錢，不會真的下單。

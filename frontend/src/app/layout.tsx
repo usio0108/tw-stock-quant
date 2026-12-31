@@ -17,13 +17,13 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [settings, cards, aiStatuses] = [await getSettings(), await getHomeCards(), await getAiStatuses()]
-  const { text, ai, provider } = settings
+  const { text, ai, cli, provider } = settings
   return (
     <html lang="zh-TW" className={`dark ${inter.variable} ${text === "large" ? "text-large" : ""}`}>
       <body className="flex h-screen bg-background text-foreground antialiased">
         <Sidebar />
         <main className="flex-1 overflow-auto pb-14 md:pb-0"><UpdateNotice />{children}</main>
-        {ai !== "off" && <ChatPanel via={ai} ready={ai === "cli" || aiStatuses[provider].ready} />}
+        {ai !== "off" && <ChatPanel via={ai} cli={cli} ready={ai === "cli" || aiStatuses[provider].ready} />}
         <SettingsDialog initial={settings} initialCards={cards} ai={aiStatuses} aiEnabled={aiEnabled()} />
       </body>
     </html>

@@ -1,5 +1,5 @@
 ﻿# install.cmd、update.cmd、stop.cmd、chat.cmd 的實際內容。可以重複執行：已填好的設定不會被改掉，資料不會被刪除。
-param([Parameter(Mandatory)][ValidateSet('install', 'update', 'stop', 'chat')][string]$Action, [string]$Site)
+param([Parameter(Mandatory)][ValidateSet('install', 'update', 'stop', 'chat', 'bridge')][string]$Action, [string]$Site)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -133,6 +133,7 @@ function Install-App {
     } else { Write-Note '沒有開戶，之後再執行 install.cmd 就能開' }
 
     Write-Step '完成'
+    Register-Bridge
     Write-Host "   網站：$url"
     Write-Host "   管理頁密碼：$(Read-EnvValue 'ADMIN_PASSWORD')（左下角「管理」，也存在 .env）"
     Write-Host '   第一次會自動抓資料：個股與大盤馬上能看，技術面名單約 1 小時，基本面名單約 9 小時以上。'
@@ -153,34 +154,54 @@ function Update-App {
     Start-App | Out-Null
 }
 
-# 把這台電腦上已登入的 Claude Code 或 Codex 接到網頁聊天；不需要 Docker，網站可以在別台電腦
-function Start-Chat {
-    if (-not (Test-Path $EnvFile) -or -not (Read-EnvValue 'MCP_TOKEN')) { Stop-Setup '.env 沒有 MCP_TOKEN，請先執行 install.cmd。' }
-    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-        Start-Process 'https://nodejs.org'
-        Stop-Setup '還沒安裝 Node.js。已經打開下載頁，裝好後再執行一次。'
-    }
-    # 只認 .exe：npm 裝的是 .cmd，Node 不能直接執行
-    $found = @('claude', 'codex' | Where-Object { Get-Command "$_.exe" -CommandType Application -ErrorAction SilentlyContinue })
-    if (-not $found) { Stop-Setup '找不到 Claude Code 或 Codex。請用官方安裝程式裝其中一個（用 npm 裝的不行），在終端機執行一次完成登入，再執行 chat.cmd。' }
-    $agent = $found[0]
-    if ($found.Count -gt 1 -and (Read-Host '   用哪一個？1 = Claude Code，2 = Codex（直接按 Enter 用 1）').Trim() -eq '2') { $agent = 'codex' }
-    if (-not $Site) {
-        $port = Read-EnvValue 'PORT'
-        $Site = if ($port) { "http://localhost:$port" } else { 'http://localhost:3000' }
-    }
-    Write-Step "網頁聊天：到 $Site 的「設定 → AI agent」選「本機 CLI」"
-    node (Join-Path $PSScriptRoot 'agent-bridge.mjs') $agent $Site
+# 網頁聊天的轉接程式：讓網站找到這台電腦上的 Claude Code、Codex。不常駐：設定頁按「尋找」時，
+# 瀏覽器用 tw-stock-chat: 連結叫 Windows 啟動它，30 分鐘沒用就自己結束
+$Protocol = 'HKCU:\Software\Classes\tw-stock-chat'
+
+function Stop-Bridge {
+    Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -like '*agent-bridge.mjs*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+}
+
+function Get-SiteUrl {
+    if ($Site) { return $Site }
+    $port = Read-EnvValue 'PORT'
+    if ($port) { return "http://localhost:$port" } else { return 'http://localhost:3000' }
+}
+
+function Start-Bridge {
+    Stop-Bridge
+    Start-Process node -ArgumentList "`"$(Join-Path $PSScriptRoot 'agent-bridge.mjs')`" $(Get-SiteUrl)" -WorkingDirectory $Root -WindowStyle Hidden
+}
+
+function Register-Bridge {
+    New-Item "$Protocol\shell\open\command" -Force | Out-Null
+    Set-ItemProperty $Protocol '(default)' 'URL:tw-stock-chat'
+    Set-ItemProperty $Protocol 'URL Protocol' ''
+    # 不接收連結內容（%1）：任何網站都能點這個連結，只能讓它啟動固定的程式
+    Set-ItemProperty "$Protocol\shell\open\command" '(default)' "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $PSScriptRoot 'windows.ps1')`" bridge $Site".TrimEnd()
+    Stop-Bridge # 舊的可能還在用原本的網址
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Write-Note '想在網站裡用 Claude Code 或 Codex 回答，要先安裝 Node.js：https://nodejs.org' }
+}
+
+# 網站在別台電腦時用 chat.cmd 網址，執行一次就好
+function Connect-Site {
+    if (-not (Test-Path $EnvFile) -or -not (Read-EnvValue 'MCP_TOKEN')) { Stop-Setup '.env 沒有 MCP_TOKEN，要和網站使用同一組。' }
+    Write-Step 'AI 聊天'
+    Register-Bridge
+    Write-Good "設定好了。到 $(Get-SiteUrl) 的「設定 → AI agent」選「本機 CLI」，按「尋找」"
 }
 
 if (-not (Test-Path (Join-Path $Root '.env.example'))) { Stop-Setup '找不到 .env.example，請確認是在完整的專案資料夾裡執行。' }
-if ($Action -eq 'chat') { Start-Chat; exit $LASTEXITCODE }
+if ($Action -eq 'chat') { Connect-Site; exit 0 }
+if ($Action -eq 'bridge') { Start-Bridge; exit 0 }
 Confirm-Docker
 switch ($Action) {
     'install' { Install-App }
     'update' { Update-App }
     'stop' {
         Write-Step '停止'
+        Stop-Bridge
         docker compose -p $Project stop
         if ($LASTEXITCODE -ne 0) { Stop-Setup '停止失敗，錯誤在上面。' }
         Write-Good '已停止，資料保留。要再啟動請執行 install.cmd。'

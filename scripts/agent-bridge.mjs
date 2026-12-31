@@ -1,23 +1,32 @@
 // 讓網頁聊天使用這台電腦上的 Claude Code 或 Codex。不需要安裝套件：
-//   node scripts/agent-bridge.mjs [claude|codex] [網站網址]
+//   node scripts/agent-bridge.mjs [網站網址]
+// 網頁用 GET /agents 問這台電腦裝了哪些 CLI，用 POST /chat 指定要用哪一個。Windows 由設定頁的「尋找」按鈕啟動（見 scripts/windows.ps1）。
 // 只執行你自己安裝並登入的 CLI，不讀取也不保存任何登入資料。CLI 的內建工具全部關閉，只能用網站 /mcp 的唯讀工具。
 // 只接受本機連線，而且只回應指定網站的網頁，其他網站叫不動它。
 import { spawn } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
-import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { homedir, tmpdir } from "node:os"
+import { delimiter, dirname, join } from "node:path"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 
 const PORT = 3939
 const MAX_BODY = 1_000_000
-const [agent = "claude", site = "http://localhost:3000"] = process.argv.slice(2)
+const IDLE_MS = 30 * 60_000 // 這麼久沒人用就結束，不常駐
+const AGENTS = ["claude", "codex"]
+const [site = "http://localhost:3000"] = process.argv.slice(2)
 const origin = new URL(site).origin
 const envFile = join(dirname(fileURLToPath(import.meta.url)), "..", ".env")
-const token = process.env.MCP_TOKEN || (existsSync(envFile) && readFileSync(envFile, "utf8").match(/^MCP_TOKEN=["']?([^"'\r\n]+)/m)?.[1])
-if (!["claude", "codex"].includes(agent)) fail("只支援 claude 或 codex")
-if (!token) fail("找不到 MCP_TOKEN：請填在專案的 .env，要和網站使用的同一組")
+// 每次重讀，換金鑰後不用重新啟動
+const readToken = () => process.env.MCP_TOKEN || (existsSync(envFile) && readFileSync(envFile, "utf8").match(/^MCP_TOKEN=["']?([^"'\r\n]+)/m)?.[1])
+if (!readToken()) fail("找不到 MCP_TOKEN：請填在專案的 .env，要和網站使用的同一組")
+
+/** 執行檔的完整路徑，沒裝回 undefined。Windows 只認 .exe：npm 裝的是 .cmd，Node 不能直接執行 */
+function find(agent) {
+  const file = process.platform === "win32" ? `${agent}.exe` : agent
+  return [...(process.env.PATH ?? "").split(delimiter), join(homedir(), ".local", "bin")].filter(Boolean).map((folder) => join(folder, file)).find((path) => existsSync(path))
+}
 
 function fail(message) {
   console.error(message)
@@ -58,19 +67,20 @@ function toEvent(line) {
   return null
 }
 
-function prompt({ messages, page }) {
+function prompt({ messages, page, agent }) {
   const history = messages.slice(0, -1).map(({ role, text }) => `${role === "user" ? "使用者" : "你"}：${text}`).join("\n\n")
   return [agent === "codex" && STYLE, history && `先前的對話：\n${history}`, `使用者正在看的頁面：${page}`, `使用者的問題：${messages.at(-1).text}`].filter(Boolean).join("\n\n")
 }
 
-const valid = (body) => Array.isArray(body?.messages) && body.messages.length > 0 && body.messages.length <= 200 && typeof body.page === "string"
+const valid = (body) => AGENTS.includes(body?.agent) && Array.isArray(body?.messages) && body.messages.length > 0 && body.messages.length <= 200 && typeof body.page === "string"
   && body.messages.every((m) => typeof m?.text === "string" && typeof m.role === "string")
 
 function answer(body, request, response) {
+  const { agent } = body
   response.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" })
   const send = (event) => response.write(`${JSON.stringify(event)}\n`)
   // 使用者的文字只走 stdin，不進命令列
-  const child = spawn(agent, ARGS[agent], { cwd: folder, env: { ...process.env, MCP_TOKEN: token }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true })
+  const child = spawn(find(agent) ?? agent, ARGS[agent], { cwd: folder, env: { ...process.env, MCP_TOKEN: readToken() }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true })
   let sent = false, errors = ""
   createInterface({ input: child.stdout }).on("line", (line) => {
     const event = toEvent(line)
@@ -91,14 +101,20 @@ function answer(body, request, response) {
   response.on("close", () => { if (child.exitCode === null) child.kill() }) // 使用者按了停止
 }
 
+const idle = setTimeout(() => process.exit(), IDLE_MS)
+
 createServer((request, response) => {
   const reject = (status, message) => { response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify({ error: message })) }
   // Host 擋 DNS rebinding，Origin 擋其他網站
   if (request.headers.host !== `127.0.0.1:${PORT}` || request.headers.origin !== origin) return reject(403, "只接受設定的網站")
+  idle.refresh()
   response.setHeader("Access-Control-Allow-Origin", origin)
   response.setHeader("Vary", "Origin")
   if (request.method === "OPTIONS") {
     return response.writeHead(204, { "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Private-Network": "true" }).end()
+  }
+  if (request.method === "GET" && request.url === "/agents") {
+    return response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(AGENTS.filter(find)))
   }
   if (request.method !== "POST" || request.url !== "/chat") return reject(404, "沒有這個網址")
   let text = ""
@@ -114,4 +130,4 @@ createServer((request, response) => {
     answer(body, request, response)
   })
 }).on("error", (error) => fail(error.code === "EADDRINUSE" ? `${PORT} 已被使用，可能已經有一個在執行` : error.message))
-  .listen(PORT, "127.0.0.1", () => console.log(`網頁聊天已接上 ${agent}，只回應 ${origin}。保持這個視窗開著，按 Ctrl+C 結束。`))
+  .listen(PORT, "127.0.0.1", () => console.log(`網頁聊天可以用 ${AGENTS.filter(find).join("、") || "（還沒找到 Claude Code 或 Codex）"}，只回應 ${origin}。30 分鐘沒用會自動結束。`))

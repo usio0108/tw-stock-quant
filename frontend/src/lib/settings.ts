@@ -17,6 +17,8 @@ export const SETTINGS = {
     options: [["0", "不限"], ["10000000", "1 千萬以上"], ["50000000", "5 千萬以上"], ["100000000", "1 億以上"]] },
   ai: { label: "用什麼回答", help: "打開後，每一頁右下角會出現聊天按鈕，可以直接問股票與選股策略。",
     options: [["off", "關閉"], ["api", "API／本機模型"], ["cli", "本機 CLI"]] },
+  cli: { label: "本機 CLI", help: "在這台電腦找到的 CLI，用量算在它登入的帳號。",
+    options: [["claude", "Claude Code"], ["codex", "Codex"]] },
   provider: { label: "供應商", help: "雲端模型要自己的 API key；本機模型免費，但通常比較慢、也比較不準。",
     options: Object.entries(PROVIDERS).map(([id, { label }]) => [id, label] as const) as readonly (readonly [ProviderId, string])[] },
 } as const

@@ -91,7 +91,7 @@ export function SettingsView({ tab, initial, initialCards, ai }: {
         <Group title="在網站裡問 AI">
           {select("ai")}
           {settings.ai === "api" && <>{select("provider")}<AiConnection key={settings.provider} provider={settings.provider} status={ai[settings.provider]} /></>}
-          {settings.ai === "cli" && <CliSetup />}
+          {settings.ai === "cli" && <CliSetup chosen={settings.cli} onChange={(cli) => apply({ ...settings, cli })} />}
         </Group>
         <Group title="在其他 AI 使用"><ExternalSetup /></Group>
       </>}
