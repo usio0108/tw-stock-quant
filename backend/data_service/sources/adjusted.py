@@ -343,6 +343,19 @@ def aggregate(rows: list[dict], interval: str) -> list[dict]:
     return list(bars.values())
 
 
+def reference(ticker: str) -> dict | None:
+    """開盤前就有的當日參考價與漲跌停（0.01 元整數）；date 是適用的交易日。查無代碼回 None。"""
+    payload = ticker_info(ticker)
+    if payload is None:
+        return None
+    cap = limits(ticker)
+    try:
+        return {"date": cap["limit_date"], "reference": round(_price(payload["referencePrice"]) * 100),
+                **{key: None if cap[key] is None else round(cap[key] * 100) for key in ("limit_up", "limit_down")}}
+    except (KeyError, TypeError, ValueError, ArithmeticError) as error:
+        raise SourceError(f"Fugle 參考價回應格式異常：{ticker}") from error
+
+
 def snapshot(symbol: str) -> dict | None:
     """盤中觀察用的報價，個股與指數都能用；不快取。今天還沒成交時價格是 None，volume 單位是股。"""
     payload = _get(f"intraday/quote/{symbol}")

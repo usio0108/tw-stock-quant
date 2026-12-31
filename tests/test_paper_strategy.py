@@ -8,6 +8,7 @@ import pytest
 from backend.data import market_db
 from backend.paper import db, strategy
 from backend.paper.engine import Engine
+from backend.paper.rules import Security
 from tests.test_paper_engine import Market, run, state
 from tests.test_paper_rules import at, buy, stock
 
@@ -58,9 +59,11 @@ def test_buys_only_stocks_on_both_lists_best_score_first(env):
     conn, data, market, engine = env
     acc = account(conn)
     listed(data, market, ("1101", 60, 15, 1, "passed"), ("2002", 90, 18, 1, "passed"), ("2303", 95, 16, 1, "failed"), ("2409", 99, 12, 0, "passed"))
-    run(engine, market, "09:01", "09:04")
+    run(engine, market, "08:44")
     assert decisions(conn) == []
-    run(engine, market, "09:05", "09:06")
+    run(engine, market, "08:45")
+    assert len(decisions(conn)) == 1 and state(conn, acc).positions == {}
+    run(engine, market, "09:01")
     assert {ticker: held.shares for ticker, held in state(conn, acc).positions.items()} == {"1101": 1000, "2002": 1000}
     assert [row["ticker"] for row in conn.execute("SELECT ticker FROM orders ORDER BY id")] == ["2002", "1101"]
 
@@ -126,6 +129,19 @@ def test_waits_when_the_market_is_closed_or_quotes_fail(env):
     assert len(decisions(conn)) == 1
 
 
-@pytest.mark.parametrize("ask, limit", [(9900, 9950), (49900, 50100), (217500, 219000)])
-def test_buy_limits_stay_on_a_valid_tick(ask, limit):
-    assert strategy._limit(ask, "stock") == limit
+@pytest.mark.parametrize("price, up, limit", [(9900, None, 10050), (49900, None, 50800), (217500, None, 221500), (9900, 10000, 10000)])
+def test_buy_limits_stay_on_a_valid_tick_and_below_limit_up(price, up, limit):
+    assert strategy._limit(Security("stock", price, up, None)) == limit
+
+
+def test_a_missing_reference_price_waits_before_the_open_but_is_skipped_after(env):
+    conn, data, market, engine = env
+    account(conn)
+    listed(data, market, ("2002", 90, 18, 1, "passed"), ("1101", 60, 15, 1, "passed"))
+    known = market.opening
+    market.opening = lambda ticker: None if ticker == "2002" else known(ticker)
+    run(engine, market, "08:45", "08:59")
+    assert decisions(conn) == []
+    run(engine, market, "09:01")
+    assert "跳過：2002" in decisions(conn)[0]["summary"]
+    assert [row["ticker"] for row in conn.execute("SELECT ticker FROM orders")] == ["1101"]
