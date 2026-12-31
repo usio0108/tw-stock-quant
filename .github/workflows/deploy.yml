@@ -53,7 +53,7 @@ jobs:
                   'Authorization': f'Bearer {token}', 'Content-Type': 'application/json',
                   'Accept': 'application/json, text/event-stream'}), timeout=10)
           with mcp('ci-only-token-not-a-secret-0123456789') as response:
-              assert len(json.load(response)['result']['tools']) == 15
+              assert len(json.load(response)['result']['tools']) == 17
           with mcp('ci-only-token-not-a-secret-0123456789', 'tools/call', name='get_strategy', arguments={}) as response:
               assert json.load(response)['result']['content'][0]['text'].startswith('# ')
           try:

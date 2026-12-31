@@ -1,4 +1,4 @@
-"""AI 帳戶的操作：盤中觀察、送出決策、取消委託。/mcp 的模擬交易工具經由中台呼叫這裡。
+"""AI 帳戶的操作：開戶與關閉、盤中觀察、送出決策、取消委託。/mcp 的模擬交易工具經由中台呼叫這裡。
 
 只能操作 agent 帳戶；規則、階段與時間都由伺服器決定，呼叫端不能指定。
 """
@@ -9,10 +9,12 @@ from backend.data import market_db
 from backend.data.universe import security
 from backend.data_service.sources import adjusted
 from backend.paper import db, rules
-from backend.paper.rules import Intent, Rejected, Security
+from backend.paper.rules import Intent, Rejected, Security, Strategy
 
 INDEX = "IX0001"
 MAX_WATCH = 12  # 一檔要兩次 Fugle 請求（報價與漲跌停），和引擎、網站共用每分鐘 60 次
+
+MAX_ACCOUNTS = 6  # 使用中的 AI 帳戶；引擎每分鐘最多抓 20 個報價，再多會來不及撮合
 
 
 def _open(conn: sqlite3.Connection, account_id: int) -> None:
@@ -39,6 +41,32 @@ def _tradable(ticker: str, today: str) -> Security:
         raise Rejected(f"{ticker} 還沒有今天的漲跌停價；今天休市，或資料來源還沒更新，請晚點再送")
     up, down = (None if value is None else round(value * 100) for value in (limits["limit_up"], limits["limit_down"]))
     return Security("stock", _held(ticker).price, up, down)
+
+
+def create(name: str, buy_logic: str, sell_logic: str, max_weight: float | None, stop_loss: float | None) -> dict:
+    """開新的 AI 帳戶；策略開戶後不能改，要改就關掉再開新的。名稱不能重複，重送不會多開。"""
+    now = market_db.now()
+    try:
+        strategy = Strategy(f"mcp-{now:%Y%m%d}", buy_logic, sell_logic, max_weight, stop_loss)
+    except ValueError as error:
+        raise Rejected(str(error)) from error
+    with closing(db.connect()) as conn:
+        if conn.execute("SELECT COUNT(*) FROM accounts WHERE kind='agent' AND active=1").fetchone()[0] >= MAX_ACCOUNTS:
+            raise Rejected(f"AI 帳戶最多 {MAX_ACCOUNTS} 個，請先關閉不用的")
+        try:
+            account_id = db.open_account(conn, name, "agent", strategy, now)
+        except sqlite3.IntegrityError as error:
+            raise Rejected(f"「{name}」這個名稱用過了，請換一個") from error
+        return {"account_id": account_id, "name": name, "cash": db.INITIAL_CENTS / 100}
+
+
+def retire(account_id: int, name: str) -> dict:
+    with closing(db.connect()) as conn:
+        _open(conn, account_id)
+        actual = conn.execute("SELECT name FROM accounts WHERE id=?", (account_id,)).fetchone()["name"]
+        if name != actual:
+            raise Rejected(f"名稱不符，{account_id} 號帳戶是「{actual}」")
+        return {"account_id": account_id, "name": actual, "cancelled_orders": db.retire_account(conn, account_id)}
 
 
 def submit(account_id: int, request_key: str, summary: str, intents: list[Intent], thesis_holds: bool | None) -> dict:

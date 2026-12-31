@@ -151,6 +151,13 @@ def open_account(conn: sqlite3.Connection, name: str, kind: str, strategy: Strat
     return account_id
 
 
+def retire_account(conn: sqlite3.Connection, account_id: int) -> int:
+    """停用帳戶並取消掛單，回傳取消幾筆；決策、成交與淨值都保留。"""
+    with conn:
+        conn.execute("UPDATE accounts SET active=0 WHERE id=?", (account_id,))
+        return conn.execute("UPDATE orders SET status='cancelled' WHERE account_id=? AND status='pending'", (account_id,)).rowcount
+
+
 _ORDERS = """
 SELECT o.*, COALESCE(SUM(ABS(l.shares_delta)), 0) AS filled,
        COALESCE(SUM(ABS(l.shares_delta) * l.price_cents), 0) AS filled_amount,

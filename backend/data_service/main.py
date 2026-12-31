@@ -242,6 +242,14 @@ class PaperDecision(BaseModel):
     orders: list[PaperOrder] = Field(default=[], max_length=10)
 
 
+class NewPaperAccount(BaseModel):
+    name: str = Field(min_length=1, max_length=20)
+    buy_logic: str = Field(max_length=2000)
+    sell_logic: str = Field(max_length=2000)
+    max_weight: float | None = None
+    stop_loss: float | None = None
+
+
 def _paper(action, *args):
     """違反交易規則回 409，訊息直接給 agent 看。"""
     try:
@@ -255,6 +263,17 @@ def _paper(action, *args):
 @app.get("/paper/watch")
 def get_paper_watch(account_id: int | None = None, ticker: Annotated[list[Ticker], Query(max_length=30)] = []):  # noqa: B006
     return _paper(paper_agent.watch, account_id, ticker)
+
+
+@app.post("/paper/accounts")
+def post_paper_account(body: NewPaperAccount):
+    return _paper(paper_agent.create, body.name.strip(), body.buy_logic, body.sell_logic, body.max_weight, body.stop_loss)
+
+
+@app.delete("/paper/accounts/{account_id}")
+def delete_paper_account(account_id: int, name: str):
+    """停用，不刪除紀錄；name 要和帳戶相同，避免編號打錯關錯帳戶。"""
+    return _paper(paper_agent.retire, account_id, name)
 
 
 @app.post("/paper/decisions")

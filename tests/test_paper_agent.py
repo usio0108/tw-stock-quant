@@ -142,3 +142,37 @@ def test_watch_shows_holdings_first_and_survives_one_bad_quote(conn, clock, monk
     assert (mine["ticker"], mine["vs_index_pct"], mine["range_position_pct"], mine["above_average"], mine["volume_vs_5day_pct"], mine["bid"]) \
         == ("2330", 1.0, 75, True, 50, None)
     assert (mine["limit_up"], mine["is_today"], result["skipped"]) == (110.0, True, [])
+
+
+def new(name="動能", **extra):
+    return main.post_paper_account(main.NewPaperAccount(name=name, buy_logic="買", sell_logic="賣", **extra))
+
+
+def test_accounts_can_be_added_up_to_a_limit_with_unique_names(conn):
+    first = new(stop_loss=0.08)
+    assert first["cash"] == 1_000_000 and send(first["account_id"], buy())["rejected"] is None
+    assert "用過了" in refused(409, new)
+    assert "停損" in refused(409, new, "x", stop_loss=2)
+    assert "買進邏輯" in refused(409, main.post_paper_account, main.NewPaperAccount(name="y", buy_logic=" ", sell_logic="賣"))
+    for number in range(agent.MAX_ACCOUNTS - 1):
+        new(f"帳戶{number}")
+    assert "最多" in refused(409, new, "再一個")
+
+
+def test_closing_keeps_the_history_and_cancels_orders(conn):
+    acc = new()["account_id"]
+    send(acc, buy())
+    assert "名稱不符" in refused(409, main.delete_paper_account, acc, "別的")
+    assert main.delete_paper_account(acc, "動能") == {"account_id": acc, "name": "動能", "cancelled_orders": 1}
+    assert orders(conn) == [("2330", "buy", 10000, "cancelled")]
+    assert conn.execute("SELECT COUNT(*) FROM decisions WHERE account_id=?", (acc,)).fetchone()[0] == 1
+    assert main.get_admin_paper()["accounts"] == []
+    assert "AI 帳戶" in refused(409, send, acc, buy(), key="k2")
+    assert "AI 帳戶" in refused(409, main.delete_paper_account, acc, "動能")
+    assert "用過了" in refused(409, new)
+
+
+@pytest.mark.parametrize("kind", ["rule", "benchmark"])
+def test_automatic_accounts_cannot_be_closed(conn, kind):
+    acc = account(conn, kind)
+    assert "AI 帳戶" in refused(409, main.delete_paper_account, acc, kind)
