@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowDownRight, ArrowUpRight, Ban, ChevronLeft, Coins, NotebookPen, Wrench, type LucideIcon } from "lucide-react"
+import { ArrowDownRight, ArrowUpRight, Ban, ChevronDown, ChevronLeft, Coins, NotebookPen, Wrench, type LucideIcon } from "lucide-react"
 import { Panel } from "@/components/panel"
 import { requireAdmin } from "@/lib/admin-auth"
 import { fetchFromDataService } from "@/lib/data-service-client"
@@ -189,7 +189,13 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
                 <Panel title="交易紀錄" note="點文字看完整理由"><Timeline events={account.events} /></Panel>
               </div>
             )}
-            <Panel title="交易邏輯" note={account ? `${item.how}・版本 ${account.strategy_version}` : item.how}><Logic account={account} rules={report.rules} /></Panel>
+            <details className="surface group">
+              <summary className={cn("flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 [&::-webkit-details-marker]:hidden", FOCUS)}>
+                <h2 className="text-[0.9375rem] font-semibold text-zinc-100">交易邏輯<span className="ml-2 text-[0.8125rem] font-normal text-zinc-400">{item.how}{account && `・版本 ${account.strategy_version}`}</span></h2>
+                <ChevronDown size={16} aria-hidden="true" className="ml-auto shrink-0 text-zinc-400 transition-transform group-open:rotate-180" />
+              </summary>
+              <Logic account={account} rules={report.rules} />
+            </details>
           </>
         )}
       </div>
