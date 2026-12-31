@@ -56,10 +56,10 @@ function AccountCard({ item, initial }: { item: View; initial: number }) {
     <article className="surface group relative flex flex-col px-5 pb-4 pt-4 transition-[filter] hover:brightness-115">
       <div className="flex items-center gap-2.5">
         <span className="flex size-8 items-center justify-center rounded-lg" style={{ background: `${item.color}26`, color: item.color }}><Icon size={17} aria-hidden="true" /></span>
-        <h2 className="font-medium text-zinc-100"><Link href={`/admin/paper/${item.id}`} className={cn("after:absolute after:inset-0 after:rounded-2xl", FOCUS)}>{item.label}</Link></h2>
+        <h2 className="min-w-0 font-medium text-zinc-100"><Link href={`/admin/paper/${item.id}`} className={cn("after:absolute after:inset-0 after:rounded-2xl", FOCUS)}>{item.label}</Link></h2>
         {settled
-          ? <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-[0.8125rem] tabular-nums", changeTone(account.day_change_pct))}>當日 {percent(account.day_change_pct)}</span>
-          : <span className="ml-auto rounded-full bg-zinc-400/10 px-2.5 py-0.5 text-[0.8125rem] text-zinc-300">{account ? "等第一次結算" : "還沒開戶"}</span>}
+          ? <span className={cn("ml-auto shrink-0 rounded-full px-2.5 py-0.5 text-[0.8125rem] tabular-nums", changeTone(account.day_change_pct))}>當日 {percent(account.day_change_pct)}</span>
+          : <span className="ml-auto shrink-0 rounded-full bg-zinc-400/10 px-2.5 py-0.5 text-[0.8125rem] text-zinc-300">{account ? "等第一次結算" : "還沒開戶"}</span>}
       </div>
       <Balance account={account} initial={initial} />
       {account && <dl className="relative mt-5 space-y-2 border-t border-white/7 pt-4"><Totals account={account} /></dl>}

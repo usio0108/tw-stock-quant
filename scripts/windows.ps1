@@ -127,7 +127,7 @@ function Install-App {
     $url = @(Start-App)[-1]
 
     Write-Step '模擬交易'
-    Write-Host '   用假錢照真實行情自動買賣，不會真的下單。兩個帳戶各 100 萬：「投資策略」和「只買 0050」。'
+    Write-Host '   用假錢照真實行情自動買賣，不會真的下單。兩個帳戶各 100 萬：「台股選股分析」和「All In 0050」。'
     if ((Read-Host '   要開戶嗎？(Y/N)').Trim() -match '^(y|yes|是|要)$') {
         foreach ($kind in 'benchmark', 'rule') { docker compose -p $Project exec -T -e PYTHONIOENCODING=utf-8 paper-engine python -m backend.paper.accounts open $kind }
     } else { Write-Note '沒有開戶，之後再執行 install.cmd 就能開' }
