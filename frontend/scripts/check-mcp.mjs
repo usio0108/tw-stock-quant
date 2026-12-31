@@ -9,9 +9,11 @@ for (const authorization of [undefined, "Bearer wrong", `Bearer ${process.env.MC
   assert.equal(response.status, 401, `${authorization ? "錯的" : "沒帶"}金鑰應該被擋`)
 }
 
-const connect = async (target) => {
+assert.equal((await fetch(new URL("/mcp/wrong", url), { method: "POST", body: "{}" })).status, 401, "網址裡的錯金鑰應該被擋")
+
+const connect = async (target, authorization = `Bearer ${process.env.MCP_TOKEN}`) => {
   const opened = new Client({ name: "check", version: "1" })
-  await opened.connect(new StreamableHTTPClientTransport(target, { requestInit: { headers: { authorization: `Bearer ${process.env.MCP_TOKEN}` } } }))
+  await opened.connect(new StreamableHTTPClientTransport(target, { requestInit: { headers: authorization ? { authorization } : {} } }))
   return opened
 }
 const readonly = await connect(new URL("?readonly=1", url))
@@ -19,6 +21,10 @@ const { tools: safe } = await readonly.listTools()
 assert.equal(safe.length, 11)
 assert(safe.every((tool) => tool.annotations?.readOnlyHint))
 await readonly.close()
+const byUrl = await connect(new URL(`/mcp/${process.env.MCP_TOKEN}`, url), null)
+assert.equal((await byUrl.listTools()).tools.length, 15)
+assert(!(await byUrl.callTool({ name: "get_strategy", arguments: {} })).isError)
+await byUrl.close()
 const client = await connect(url)
 const { tools } = await client.listTools()
 assert.equal(tools.length, 15)

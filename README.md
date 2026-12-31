@@ -109,6 +109,8 @@ claude mcp add --scope user --transport http tw-stock http://localhost:3000/mcp 
 codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MCP_TOKEN
 ```
 
+ChatGPT 不能設定標頭，網址改填 `https://你的網址/mcp/你的金鑰`，驗證選「無」。這個網址本身就是金鑰，不要截圖或貼給別人；外流時換一組 `MCP_TOKEN`，舊網址就失效。Claude 與 ChatGPT 的聊天從雲端連線，網站要有公開的 HTTPS 網址。
+
 可以查：搜尋股票、股價與技術指標、基本面、籌碼、股利、重大訊息與新聞、選股名單、大盤、排行榜，也能問「台積電為什麼沒進名單」「技術面規則過去有沒有用」。唯一能寫入的是**模擬交易**：開好 AI 帳戶後，agent 可以看帳戶、看盤中行情、送出決策與取消委託。這是假錢，不會真的下單，也不能操作另外兩種自動執行的帳戶；`MCP_TOKEN` 外流時，別人也能操作模擬帳戶。
 
 agent 查到的資料會送到它使用的 AI 服務。每個人請架自己的網站、用自己的資料金鑰，不要把 `MCP_TOKEN` 給別人，因為 Fugle 與 FinMind 禁止轉散布。

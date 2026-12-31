@@ -58,6 +58,8 @@ claude mcp add --scope user --transport http tw-stock http://localhost:3000/mcp 
 codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MCP_TOKEN
 ```
 
+ChatGPT cannot send a custom header. Use `https://<your-host>/mcp/<your-token>` with no authentication instead. That URL is a secret: if it leaks, change `MCP_TOKEN`. Claude and ChatGPT chats connect from the cloud, so the website needs a public HTTPS address.
+
 All stock tools are read-only. The paper-trading tools can place and cancel orders in the AI paper accounts only. That is fake money, and nothing reaches a broker. Your agent sends the data it reads to its AI provider. Do not share the token, because Fugle and FinMind do not allow redistribution.
 
 The in-site chat is off by default. To use it, set `AI_CHAT=on` in `.env`, restart, open Settings, and choose a cloud model with your own API key (Claude, OpenAI, Gemini, Grok, DeepSeek, or OpenRouter), a local model (Ollama or LM Studio), or your local CLI. The CLI option needs `node scripts/agent-bridge.mjs` running on your computer.
