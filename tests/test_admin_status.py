@@ -77,5 +77,5 @@ def test_backfill_has_its_own_progress_and_does_not_flood_the_logs(log):
     result = main.get_admin_status()
     assert [row["source"] for row in result["logs"]] == ["financials"]
     assert result["backfill"][0]["per_hour"] == pytest.approx(22, abs=1)
-    assert [row["label"] for row in result["backfill"]] == ["月營收歷史回補", "財報歷史回補"]
+    assert [row["label"] for row in result["backfill"]] == ["月營收歷史回補", "財報歷史回補", "完整財報歷史", "本益比與淨值比歷史"]
     assert len(main.get_admin_status(task="backfill")["logs"]) == 11

@@ -71,6 +71,20 @@ def test_quarters_become_year_to_date_and_official_numbers_stay(fresh):
     assert history._year_to_date({"2025-06-30": {"Revenue": 5}}, "2025-06-30", "Revenue") is None  # 少一季不能當累計
 
 
+def test_full_history_adds_cash_flow_for_every_stock_and_resumes(fresh, monkeypatch):
+    calls, clock = fresh
+    monkeypatch.setattr(history.backfill, "now", lambda: clock["now"])
+    assert history.run_all() == {"status": "ok", "stocks": 3, "missing": []}
+    with market_db.connect() as conn:
+        rows = {period: rest for period, *rest in conn.execute(
+            "SELECT period, net_income_ytd, assets, operating_cash_flow_ytd FROM financial_summaries WHERE ticker='1101'")}
+    assert rows["2019-12-31"] == [160, 1000, None] and rows["2025-12-31"] == [160, 1000, 999]
+    assert rows["2026-09-30"][0] == 121  # 官方數字不動
+    assert [item for item in admin.status()["backfill"] if item["label"] == "完整財報歷史"][0]["done"] == 3
+    calls.clear()
+    assert history.run_all()["stocks"] == 0 and calls == []
+
+
 def test_history_fills_only_what_the_official_revenue_lacks(fresh):
     with market_db.connect() as conn:
         conn.executemany("INSERT INTO revenue_history VALUES ('1101',?,?,'x')", [("2026-11", 999), ("2025-11", 60), ("2026-10", 90), ("2025-10", 80)])

@@ -140,7 +140,7 @@ docker compose -p tw-stock-quant logs --tail 20 paper-engine
 
 ## 補歷史資料與驗證
 
-要一次補多年的日行情、法人與融資、還原日 K（回測與事件研究用），在部署目錄執行：
+要一次補多年的日行情、法人與融資、本益比與淨值比、還原日 K（回測與事件研究用），在部署目錄執行：
 
 ```bash
 docker compose -p tw-stock-quant run -d --no-deps --name tw-stock-quant-backfill securities-sync python -m backend.data.backfill --years 5
@@ -160,7 +160,15 @@ docker logs --tail 5 tw-stock-quant-revenue     # 看進度
 docker rm tw-stock-quant-revenue                # 完成後清掉容器
 ```
 
-補完後核對還原日 K 有沒有漏日子，再驗證籌碼、技術與月營收訊號（規則見 [訊號驗證](reference/event-study.md)）：
+完整財報歷史（2019 年起的損益、資產負債、營業現金流）也來自 FinMind，一檔三次請求，有 `FINMIND_TOKEN` 約 13 小時、沒有約 26 小時，01:30–05:00 會暫停：
+
+```bash
+docker compose -p tw-stock-quant run -d --no-deps --name tw-stock-quant-statements securities-sync python -m backend.screening.fundamental_history --all
+docker start tw-stock-quant-statements          # 中斷或有錯誤時接著跑，已補好的會略過
+docker rm tw-stock-quant-statements             # 完成後清掉容器
+```
+
+這兩項的進度都在管理頁。補完後核對還原日 K 有沒有漏日子，再驗證籌碼、技術與月營收訊號（規則見 [訊號驗證](reference/event-study.md)）：
 
 ```bash
 docker compose -p tw-stock-quant exec -T securities-sync python -m backend.data.price_gaps          # 只檢查
@@ -172,7 +180,7 @@ docker compose -p tw-stock-quant exec -T securities-sync python -m backend.event
 
 重大訊息（`backend.data.announcements_sync`）、月營收（`backend.data.monthly_revenue_sync`）與每季財報都只有最新一期，不能指定日期回補。停機時間較長時，中間的公告補不回來，所以 market.db 要定期備份。
 
-財報上傳時間平常看個股時才抓。要補全市場，用 `python -m backend.data.report_uploads_sync 2026`（報告年度），一家查一次，約 2 至 3 小時，中斷後重跑會略過已完成的公司。
+財報上傳時間只在看個股時抓。不要用 `backend.data.report_uploads_sync` 整批補：來源網站的 `robots.txt` 不允許自動程式。回測時用法定申報期限推估公布日。
 
 檢查有沒有漏抓：
 
