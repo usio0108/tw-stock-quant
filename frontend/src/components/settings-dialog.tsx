@@ -8,7 +8,7 @@ import { SettingsView } from "@/components/settings-view"
 import { openSettings, useSettingsTab, type SettingsTab } from "@/lib/settings-dialog"
 
 const TABS = [
-  ["general", "一般", SlidersHorizontal], ["stock", "個股與選股", LineChart], ["ai", "AI 聊天", Sparkles], ["watchlist", "自選股備份", Bookmark],
+  ["general", "一般", SlidersHorizontal], ["stock", "個股與選股", LineChart], ["ai", "AI agent", Sparkles], ["watchlist", "自選股備份", Bookmark],
 ] as const
 
 export function SettingsDialog({ aiEnabled, ...props }: Omit<ComponentProps<typeof SettingsView>, "tab"> & { aiEnabled: boolean }) {

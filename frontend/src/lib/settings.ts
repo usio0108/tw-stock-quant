@@ -15,7 +15,7 @@ export const SETTINGS = {
     options: [["1d", "日 K"], ["1wk", "週 K"], ["1mo", "月 K"], ["60m", "60 分"], ["30m", "30 分"], ["15m", "15 分"], ["5m", "5 分"]] },
   turnover: { label: "最低成交值", help: "太冷門的股票不容易買賣。選股頁會先套用，也能臨時改。",
     options: [["0", "不限"], ["10000000", "1 千萬以上"], ["50000000", "5 千萬以上"], ["100000000", "1 億以上"]] },
-  ai: { label: "AI 聊天", help: "打開後，每一頁右下角會出現聊天按鈕，可以直接問股票與選股策略。",
+  ai: { label: "用什麼回答", help: "打開後，每一頁右下角會出現聊天按鈕，可以直接問股票與選股策略。",
     options: [["off", "關閉"], ["api", "API／本機模型"], ["cli", "本機 CLI"]] },
   provider: { label: "供應商", help: "雲端模型要自己的 API key；本機模型免費，但通常比較慢、也比較不準。",
     options: Object.entries(PROVIDERS).map(([id, { label }]) => [id, label] as const) as readonly (readonly [ProviderId, string])[] },

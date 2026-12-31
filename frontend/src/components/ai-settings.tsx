@@ -50,7 +50,7 @@ export function AiConnection({ provider, status }: { provider: ProviderId; statu
   return (
     <div className="space-y-3 px-4 py-3">
       <p id="ai-key-help" className="text-pretty text-[0.8125rem] leading-normal text-zinc-400">
-        {info.help}{info.keyUrl && <>到 <a href={info.keyUrl} target="_blank" rel="noopener noreferrer" className={LINK}>{info.label} 的網站</a>建立 key。key 只存在這個瀏覽器，網頁程式讀不到。用 http:// 從別台電腦連進來時沒有加密，不要在外面的網路使用。</>}
+        {info.help}{info.keyUrl && <>到 <a href={info.keyUrl} target="_blank" rel="noopener noreferrer" className={LINK}>{info.label} 的網站</a>建立 key。key 只存在這個瀏覽器，網頁程式讀不到。</>}
       </p>
       {!local && (
         <form onSubmit={(event) => { event.preventDefault(); const form = event.currentTarget; connect(String(new FormData(form).get("key") ?? "")); form.reset() }}>
@@ -84,14 +84,34 @@ export function AiConnection({ provider, status }: { provider: ProviderId; statu
 
 const noSubscribe = () => () => {}
 
+const useOrigin = () => useSyncExternalStore(noSubscribe, () => window.location.origin, () => "http://localhost:3000")
+const CODE = "overflow-x-auto rounded-lg bg-black/40 px-3 py-2.5 text-zinc-200"
+const MANUAL = "https://github.com/usio0108/tw-stock-quant/blob/main/docs/manual.md#5-在網站外面的-ai-使用"
+
+/** 金鑰不顯示在這裡：設定頁不用登入就能打開 */
+export function ExternalSetup() {
+  const origin = useOrigin()
+  return (
+    <div className="space-y-2 px-4 py-3 text-[0.8125rem] leading-normal text-zinc-400">
+      <p className="text-pretty">把網站加到你平常用的 AI，直接在那裡查資料。上面的設定不影響這裡。「你的金鑰」是專案 .env 裡的 MCP_TOKEN，等於密碼，不要給別人。</p>
+      <p className="pt-1 text-sm font-medium text-zinc-100">Claude Code</p>
+      <pre className={CODE}><code>{`claude mcp add --scope user --transport http tw-stock ${origin}/mcp --header "Authorization: Bearer 你的金鑰"`}</code></pre>
+      <p className="pt-1 text-sm font-medium text-zinc-100">Codex</p>
+      <pre className={CODE}><code>{`codex mcp add tw-stock --url ${origin}/mcp/你的金鑰`}</code></pre>
+      <p className="pt-1 text-sm font-medium text-zinc-100">Claude、ChatGPT 的網頁與手機 App</p>
+      <p className="text-pretty">它們從雲端連線，要先有公開的 HTTPS 網址。<a href={MANUAL} target="_blank" rel="noopener noreferrer" className={LINK}>看使用手冊的步驟</a></p>
+    </div>
+  )
+}
+
 export function CliSetup() {
-  const origin = useSyncExternalStore(noSubscribe, () => window.location.origin, () => "http://localhost:3000")
+  const origin = useOrigin()
   return (
     <div className="space-y-2 px-4 py-3 text-[0.8125rem] leading-normal text-zinc-400">
       <p className="text-sm font-medium text-zinc-100">在你的電腦執行轉接程式</p>
-      <p className="text-pretty">使用你電腦上已登入的 Claude Code 或 Codex，用量算在那個帳號。先在專案的 .env 填好 MCP_TOKEN，再到專案資料夾執行，視窗要保持開著：</p>
-      <pre className="overflow-x-auto rounded-lg bg-black/40 px-3 py-2.5 text-zinc-200"><code>node scripts/agent-bridge.mjs claude {origin}</code></pre>
-      <p className="text-pretty">用 Codex 就把 claude 換成 codex。瀏覽器如果詢問能不能連到這台裝置，請選允許。手機不能用這個方式。</p>
+      <p className="text-pretty">使用你電腦上已登入的 Claude Code 或 Codex，用量算在那個帳號。Windows 在專案資料夾雙擊 chat.cmd；其他系統執行下面這行。視窗要保持開著：</p>
+      <pre className={CODE}><code>node scripts/agent-bridge.mjs claude {origin}</code></pre>
+      <p className="text-pretty">用 Codex 就把 claude 換成 codex。需要 Node.js 22，專案的 .env 也要有 MCP_TOKEN（install.cmd 會自動產生）。瀏覽器如果詢問能不能連到這台裝置，請選允許。手機不能用這個方式。</p>
     </div>
   )
 }

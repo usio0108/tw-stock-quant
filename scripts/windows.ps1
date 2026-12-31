@@ -1,5 +1,5 @@
-﻿# install.cmd、update.cmd、stop.cmd 的實際內容。可以重複執行：已填好的設定不會被改掉，資料不會被刪除。
-param([Parameter(Mandatory)][ValidateSet('install', 'update', 'stop')][string]$Action)
+﻿# install.cmd、update.cmd、stop.cmd、chat.cmd 的實際內容。可以重複執行：已填好的設定不會被改掉，資料不會被刪除。
+param([Parameter(Mandatory)][ValidateSet('install', 'update', 'stop', 'chat')][string]$Action, [string]$Site)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -137,6 +137,7 @@ function Install-App {
     Write-Host "   管理頁密碼：$(Read-EnvValue 'ADMIN_PASSWORD')（左下角「管理」，也存在 .env）"
     Write-Host '   第一次會自動抓資料：個股與大盤馬上能看，技術面名單約 1 小時，基本面名單約 9 小時以上。'
     Write-Host '   電腦要開著、不要睡眠，才會更新資料和模擬交易。'
+    Write-Host '   想在網站裡問 AI：左下角「設定 → AI agent」。完整說明在 docs\manual.md。'
     Write-Note '.env 裡是你的個人金鑰，不要傳給別人。'
     Start-Process $url
 }
@@ -152,7 +153,28 @@ function Update-App {
     Start-App | Out-Null
 }
 
+# 把這台電腦上已登入的 Claude Code 或 Codex 接到網頁聊天；不需要 Docker，網站可以在別台電腦
+function Start-Chat {
+    if (-not (Test-Path $EnvFile) -or -not (Read-EnvValue 'MCP_TOKEN')) { Stop-Setup '.env 沒有 MCP_TOKEN，請先執行 install.cmd。' }
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        Start-Process 'https://nodejs.org'
+        Stop-Setup '還沒安裝 Node.js。已經打開下載頁，裝好後再執行一次。'
+    }
+    # 只認 .exe：npm 裝的是 .cmd，Node 不能直接執行
+    $found = @('claude', 'codex' | Where-Object { Get-Command "$_.exe" -CommandType Application -ErrorAction SilentlyContinue })
+    if (-not $found) { Stop-Setup '找不到 Claude Code 或 Codex。請用官方安裝程式裝其中一個（用 npm 裝的不行），在終端機執行一次完成登入，再執行 chat.cmd。' }
+    $agent = $found[0]
+    if ($found.Count -gt 1 -and (Read-Host '   用哪一個？1 = Claude Code，2 = Codex（直接按 Enter 用 1）').Trim() -eq '2') { $agent = 'codex' }
+    if (-not $Site) {
+        $port = Read-EnvValue 'PORT'
+        $Site = if ($port) { "http://localhost:$port" } else { 'http://localhost:3000' }
+    }
+    Write-Step "網頁聊天：到 $Site 的「設定 → AI agent」選「本機 CLI」"
+    node (Join-Path $PSScriptRoot 'agent-bridge.mjs') $agent $Site
+}
+
 if (-not (Test-Path (Join-Path $Root '.env.example'))) { Stop-Setup '找不到 .env.example，請確認是在完整的專案資料夾裡執行。' }
+if ($Action -eq 'chat') { Start-Chat; exit $LASTEXITCODE }
 Confirm-Docker
 switch ($Action) {
     'install' { Install-App }

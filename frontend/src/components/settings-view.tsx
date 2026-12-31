@@ -3,7 +3,7 @@
 import { useState, type ChangeEvent, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { Select } from "@/components/select"
-import { AiConnection, CliSetup, type AiStatus } from "@/components/ai-settings"
+import { AiConnection, CliSetup, ExternalSetup, type AiStatus } from "@/components/ai-settings"
 import { Button } from "@/components/ui/button"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import type { ProviderId } from "@/lib/ai-providers"
@@ -87,13 +87,14 @@ export function SettingsView({ tab, initial, initialCards, ai }: {
         <Group title="選股">{select("turnover")}</Group>
         <HomeCards cards={cards} onChange={applyCards} />
       </>}
-      {tab === "ai" && (
-        <Group>
+      {tab === "ai" && <>
+        <Group title="在網站裡問 AI">
           {select("ai")}
           {settings.ai === "api" && <>{select("provider")}<AiConnection key={settings.provider} provider={settings.provider} status={ai[settings.provider]} /></>}
           {settings.ai === "cli" && <CliSetup />}
         </Group>
-      )}
+        <Group title="在其他 AI 使用"><ExternalSetup /></Group>
+      </>}
       {tab === "watchlist" && <WatchlistBackup />}
     </div>
   )
