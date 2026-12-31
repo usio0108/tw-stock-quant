@@ -9,11 +9,20 @@ for (const authorization of [undefined, "Bearer wrong", `Bearer ${process.env.MC
   assert.equal(response.status, 401, `${authorization ? "錯的" : "沒帶"}金鑰應該被擋`)
 }
 
-const client = new Client({ name: "check", version: "1" })
-await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { authorization: `Bearer ${process.env.MCP_TOKEN}` } } }))
+const connect = async (target) => {
+  const opened = new Client({ name: "check", version: "1" })
+  await opened.connect(new StreamableHTTPClientTransport(target, { requestInit: { headers: { authorization: `Bearer ${process.env.MCP_TOKEN}` } } }))
+  return opened
+}
+const readonly = await connect(new URL("?readonly=1", url))
+const { tools: safe } = await readonly.listTools()
+assert.equal(safe.length, 11)
+assert(safe.every((tool) => tool.annotations?.readOnlyHint))
+await readonly.close()
+const client = await connect(url)
 const { tools } = await client.listTools()
-assert.equal(tools.length, 11)
-assert(tools.every((tool) => tool.annotations?.readOnlyHint))
+assert.equal(tools.length, 15)
+assert.deepEqual(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name).sort(), ["cancel_paper_order", "submit_paper_decision"])
 
 const call = async (name, args = {}) => {
   const started = Date.now()
@@ -45,5 +54,14 @@ for (const topic of ["overview", "validation", "technical", "fundamental", "mark
   const doc = await client.callTool({ name: "get_strategy", arguments: { topic } })
   assert(!doc.isError && doc.content[0].text.startsWith("# "), topic)
 }
+// 只測拒絕，不會在正式帳本留下紀錄
+const { accounts } = await call("get_paper_account")
+assert(Array.isArray(accounts))
+for (const account of accounts) assert.equal((await call("get_paper_account", { account_id: account.account_id })).name, account.name)
+const watch = await call("get_paper_watch", { tickers: ["2330"] })
+assert(watch.index.last > 0 && watch.stocks[0].limit_up > watch.stocks[0].limit_down)
+const nobody = [999999, ...accounts.filter((account) => !account.can_operate).map((account) => account.account_id)]
+for (const account_id of nobody) assert.match((await call("submit_paper_decision", { account_id, request_key: "check", summary: "檢查" })).error, /AI 帳戶/)
+assert.match((await call("cancel_paper_order", { order_id: 999999999 })).error, /沒有這筆委託/)
 await client.close()
-console.log("PASS: 金鑰、11 個唯讀工具")
+console.log("PASS: 金鑰、13 個唯讀工具、2 個模擬交易寫入工具")

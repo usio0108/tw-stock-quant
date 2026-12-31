@@ -41,14 +41,14 @@ For development, install [uv](https://docs.astral.sh/uv/), Python 3.12 or later,
 
 ## Connect your own AI agent
 
-The website has a read-only MCP endpoint at `/mcp`. Set `MCP_TOKEN` in `.env` (create one with `openssl rand -hex 32`), restart the website, and set the same variable on your computer. Then add the endpoint:
+The website has an MCP endpoint at `/mcp`. Set `MCP_TOKEN` in `.env` (at least 32 characters; create one with `openssl rand -hex 32`), restart the website, and set the same variable on your computer. Then add the endpoint:
 
 ```bash
 claude mcp add --scope user --transport http tw-stock http://localhost:3000/mcp --header "Authorization: Bearer $MCP_TOKEN"
 codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MCP_TOKEN
 ```
 
-Your agent sends the data it reads to its AI provider. Do not share the token, because Fugle and FinMind do not allow redistribution.
+All stock tools are read-only. The paper-trading tools can place and cancel orders in the AI paper accounts only. That is fake money, and nothing reaches a broker. Your agent sends the data it reads to its AI provider. Do not share the token, because Fugle and FinMind do not allow redistribution.
 
 The in-site chat is off by default. To use it, set `AI_CHAT=on` in `.env`, restart, open Settings, and choose a cloud model with your own API key (Claude, OpenAI, Gemini, Grok, DeepSeek, or OpenRouter), a local model (Ollama or LM Studio), or your local CLI. The CLI option needs `node scripts/agent-bridge.mjs` running on your computer.
 

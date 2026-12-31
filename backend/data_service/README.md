@@ -31,6 +31,9 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | GET | `/market/rankings` | 類股、成交值、漲跌幅排行 | 30 分鐘 |
 | GET | `/admin/status?task=&errors_only=` | 管理頁：各同步任務狀態與最近 100 筆抓取紀錄；中台不對外開放，登入由前端檢查 | 不快取 |
 | GET | `/admin/paper` | 管理頁：模擬交易各帳戶的報酬率、持股與紀錄，讀 paper.db；`accounts` 是空的代表還沒開戶 | 不快取 |
+| GET | `/paper/watch?account_id=&ticker=` | AI 模擬帳戶決策用的即時行情：加權指數、持股、等待中的委託與指定股票，最多 12 檔 | 報價不快取，漲跌停 5 分鐘 |
+| POST | `/paper/decisions` | 送出 AI 模擬帳戶的決策與委託；違反規則回 409 | — |
+| DELETE | `/paper/orders/{id}` | 取消 AI 模擬帳戶的委託；違反規則回 409 | — |
 | GET | `/market/context` | 最近一次算出的市場環境與四項風險；`as_of: null` 代表還沒算過 | 不快取 |
 | GET | `/market/news` | 中央社財經新聞 | 10 分鐘 |
 | GET | `/screening/technical` | 最近一次全市場技術掃描，讀 market.db；`as_of: null` 代表還沒掃描過 | 不快取 |
