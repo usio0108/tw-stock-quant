@@ -116,3 +116,12 @@ def test_ledger_rows_cannot_be_changed_or_deleted(conn):
     for statement in ("UPDATE ledger SET cash_delta = 0", "DELETE FROM ledger"):
         with pytest.raises(sqlite3.IntegrityError, match="只能新增"):
             conn.execute(statement)
+
+
+def test_two_ai_accounts_may_run_together_but_other_kinds_may_not(conn):
+    first, second = (db.open_account(conn, name, "agent", PLAN, at("08:00")) for name in ("a", "b"))
+    submit(conn, first, buy(0.1))
+    assert db.load_account(conn, second, at("08:31")).pending == []
+    db.open_account(conn, "r1", "rule", PLAN, at("08:00"))
+    with pytest.raises(sqlite3.IntegrityError):
+        db.open_account(conn, "r2", "rule", PLAN, at("08:00"))

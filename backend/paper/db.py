@@ -42,7 +42,9 @@ CREATE TABLE IF NOT EXISTS accounts(
     started_at       TEXT NOT NULL,
     active           INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS accounts_one_active ON accounts(kind) WHERE active = 1;
+-- agent 可以有多個，各用不同策略；其他類型同時只能有一個
+DROP INDEX IF EXISTS accounts_one_active;
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_one_active_kind ON accounts(kind) WHERE active = 1 AND kind != 'agent';
 CREATE TABLE IF NOT EXISTS decisions(
     id           INTEGER PRIMARY KEY,
     account_id   INTEGER NOT NULL REFERENCES accounts(id),
