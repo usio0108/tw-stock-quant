@@ -1,4 +1,4 @@
-"""一次補齊多年歷史：官方日行情 → 法人與融資 → 還原日 K，供回測與事件研究使用。
+"""一次補齊多年歷史：官方日行情 → 法人與融資 → 本益比與淨值比 → 還原日 K，供回測與事件研究使用。
 
 python -m backend.data.backfill [--years 5]
 可以隨時中斷，重跑會略過已經抓過的。01:30–05:00 暫停，讓每日同步先跑。
@@ -16,7 +16,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 from datetime import time as clock
 
-from backend.data import chip_sync, daily_prices_sync
+from backend.data import chip_sync, daily_prices_sync, valuation_sync
 from backend.data.market_db import connect, now
 from backend.data.universe import stock_universe
 from backend.data_service.sources import adjusted
@@ -118,6 +118,7 @@ def run(years: int) -> dict:
             _by_day("日行情", _candidate_days(start, today - timedelta(days=1)),
                     lambda days: daily_prices_sync.sync_days(conn, days)["errors"], missing)
             _by_day("法人與融資", _trading_days(conn, start), lambda days: chip_sync.sync_days(conn, days)["errors"], missing)
+            _by_day("本益比與淨值比", _trading_days(conn, start), lambda days: valuation_sync.sync_days(conn, days)["errors"], missing)
         _adjusted([stock["ticker"] for stock in stock_universe()], start, missing)
     except Unreachable as error:
         return {"status": "stopped", "from": start.isoformat(), "reason": str(error), "missing": missing}

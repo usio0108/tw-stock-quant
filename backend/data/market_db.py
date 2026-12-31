@@ -67,6 +67,17 @@ CREATE TABLE IF NOT EXISTS daily_prices_raw (
 );
 CREATE INDEX IF NOT EXISTS daily_prices_raw_date ON daily_prices_raw(trade_date);
 
+-- 交易所每日公布的估值；NULL＝不計算（例如虧損沒有本益比）
+CREATE TABLE IF NOT EXISTS daily_valuation (
+    ticker         TEXT NOT NULL,
+    trade_date     TEXT NOT NULL,
+    pe             REAL,
+    pb             REAL,
+    dividend_yield REAL,             -- %
+    PRIMARY KEY(ticker, trade_date)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS daily_valuation_date ON daily_valuation(trade_date);
+
 -- 上市櫃重大訊息；detail 只有交易所每日批次有，回補的只有標題，NULL＝沒有抓到內文
 CREATE TABLE IF NOT EXISTS announcements (
     ticker      TEXT NOT NULL,

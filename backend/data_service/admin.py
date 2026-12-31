@@ -10,7 +10,7 @@ from backend.screening import fundamental_history
 LOG_LIMIT = 100
 HISTORY_DAYS = 30
 # 歷史回補，一次兩千筆；有自己的進度卡，預設不列入紀錄
-BACKFILLS = {"finmind": "月營收歷史回補", fundamental_history.SOURCE: "財報歷史回補"}
+BACKFILLS = {"finmind": "月營收歷史回補", fundamental_history.SOURCE: "財報歷史回補", fundamental_history.FULL_SOURCE: "完整財報歷史"}
 _NOT_BACKFILL = f"source NOT IN ({','.join('?' * len(BACKFILLS))})"
 STALE_AFTER = timedelta(hours=30)  # 每天同步一次，留幾小時緩衝
 
@@ -21,6 +21,7 @@ FETCHES = {
     "announcements": ("重大訊息", ("exchange_daily",), "SELECT substr(MAX(spoken_at), 1, 10) FROM announcements"),
     "revenue": ("月營收", ("monthly_revenue",), "SELECT MAX(month) FROM monthly_revenue"),
     "chip": ("法人與融資融券", ("twse_t86", "tpex_insti", "twse_margin", "tpex_margin"), "SELECT MAX(trade_date) FROM chip_daily"),
+    "valuation": ("本益比與淨值比", ("twse_valuation", "tpex_valuation"), "SELECT MAX(trade_date) FROM daily_valuation"),
     "holders": ("千張大戶與股數", ("tdcc_holders", "issued_shares"), "SELECT MAX(as_of) FROM big_holders"),
     "financials": ("每季財報", ("financials",), "SELECT MAX(period) FROM financial_summaries"),
 }
@@ -77,17 +78,20 @@ def _days(history: dict, sources: tuple[str, ...]) -> list[dict]:
 
 
 def _backfill(conn: sqlite3.Connection) -> list[dict]:
-    """歷史回補進度；per_hour 是最近一小時補了幾檔，沒在跑是 0。"""
+    """歷史回補進度；per_hour 是最近一小時補了幾檔（天），沒在跑是 0。"""
     now = market_db.now()
     total = len(stock_universe())
     done = {"finmind": conn.execute("SELECT COUNT(DISTINCT ticker) FROM revenue_history").fetchone()[0],
-            fundamental_history.SOURCE: total - len(fundamental_history.pending(conn)["statements"])}
+            fundamental_history.SOURCE: total - len(fundamental_history.pending(conn)["statements"]),
+            fundamental_history.FULL_SOURCE: len(fundamental_history.full_done(conn))}
+    days, valued = (conn.execute(f"SELECT COUNT(DISTINCT trade_date) FROM {table}").fetchone()[0] for table in ("daily_prices_raw", "daily_valuation"))
+    items = [(source, label, done[source], total, "檔") for source, label in BACKFILLS.items()]
     result = []
-    for source, label in BACKFILLS.items():
+    for source, label, finished, whole, unit in [*items, ("twse_valuation", "本益比與淨值比歷史", valued, days, "天")]:
         first, count = conn.execute("SELECT MIN(started_at), COUNT(*) FROM fetch_log WHERE source=? AND status<>'error' AND started_at >= ?",
                                     (source, (now - timedelta(hours=1)).isoformat())).fetchone()
         seconds = (now - datetime.fromisoformat(first)).total_seconds() if first else 0
-        result.append({"label": label, "done": done[source], "total": total,
+        result.append({"label": label, "done": finished, "total": whole, "unit": unit,
                        "per_hour": round(count / seconds * 3600) if count >= 5 and seconds > 0 else 0})
     return result
 

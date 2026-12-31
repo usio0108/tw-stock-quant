@@ -3,8 +3,10 @@
 python -m backend.screening.fundamental_history
 官方 OpenAPI 只有最新一季財報與最新一月營收，缺的向 FinMind 逐檔補。先補營收沒有衰退的股票，
 因為衰退的不可能過關；補完就重算名單，再補其餘的。資料齊全時幾乎不發請求。
+加上 --all 則為回測補齊每一檔 2019 年起的損益、資產負債與現金流，一檔三次請求。
 隨時可以中斷，重跑會接著做；凌晨 1 點自己停，讓每日同步先跑。最後印一行 JSON 摘要，沒補完 exit 1。
 """
+import argparse
 import json
 import sqlite3
 import sys
@@ -15,7 +17,7 @@ from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
 
-from backend.data import market_db, revenue_history
+from backend.data import backfill, market_db, revenue_history
 from backend.data.announcements_sync import run_logged
 from backend.data.financials_sync import FIELDS
 from backend.data.universe import stock_universe
@@ -24,6 +26,7 @@ from backend.indicators.fundamental import previous_month, previous_quarter
 from backend.screening import fundamental_scan
 
 SOURCE = "finmind_statements"
+FULL_SOURCE = "finmind_full_history"
 START = date(2019, 1, 1)  # 一次請求抓多長都算一次額度
 STOP_HOUR = 1
 ASK_AGAIN = timedelta(days=30)  # 來源本來就沒有的（剛上市、半年報公司）不用每天問
@@ -87,17 +90,23 @@ def _year_to_date(quarters: dict[str, dict], period: str, name: str) -> int | No
     return None if None in values else int(sum(values))
 
 
-def store_statements(conn: sqlite3.Connection, ticker: str, today: date) -> int:
+def store_statements(conn: sqlite3.Connection, ticker: str, today: date, full: bool = False) -> int:
     def work(started: str) -> int:
         income = _records(ticker, "income_statement", today)
         time.sleep(revenue_history.interval())
         balance = _records(ticker, "balance_sheet", today)
-        columns = [*FIELDS["income_statement"], *FIELDS["balance_sheet"]]
+        cash = {}
+        if full:
+            time.sleep(revenue_history.interval())
+            cash = _records(ticker, "cash_flow", today)
+        columns = [*FIELDS["income_statement"], *FIELDS["balance_sheet"], "operating_cash_flow_ytd"]
         rows = []
-        for period in sorted(income.keys() | balance.keys()):
+        for period in sorted(income.keys() | balance.keys() | cash.keys()):
             values = [_year_to_date(income, period, name) for name in FIELDS["income_statement"].values()]
             values += [None if (value := balance.get(period, {}).get(name)) is None else int(value)
                        for name in FIELDS["balance_sheet"].values()]
+            flow = cash.get(period, {}).get("CashFlowsFromOperatingActivities")  # 來源本來就是年初起累計
+            values.append(None if flow is None else int(flow))
             if any(value is not None for value in values):
                 rows.append((ticker, period, started, *values))
         # 已經有的官方數字不覆蓋，只補空的
@@ -105,7 +114,7 @@ def store_statements(conn: sqlite3.Connection, ticker: str, today: date) -> int:
             f"INSERT INTO financial_summaries(ticker, period, fetched_at, {', '.join(columns)}) VALUES (?,?,?{',?' * len(columns)})"
             f" ON CONFLICT(ticker, period) DO UPDATE SET {', '.join(f'{c}=COALESCE({c}, excluded.{c})' for c in columns)}", rows)
         return len(rows)
-    return run_logged(conn, SOURCE, f"statements/{ticker}", work)
+    return run_logged(conn, FULL_SOURCE if full else SOURCE, f"statements/{ticker}", work)
 
 
 def _next_stop(now: datetime) -> datetime:
@@ -137,7 +146,27 @@ def run() -> dict:
     return {"status": "ok" if all(step["status"] == "ok" for step in steps) else "error", "steps": steps}
 
 
+def full_done(conn: sqlite3.Connection) -> set[str]:
+    """已經補過完整歷史的股票，含來源查無資料的。"""
+    return {row[0].removeprefix("statements/") for row in conn.execute(
+        "SELECT DISTINCT endpoint FROM fetch_log WHERE source=? AND status <> 'error'", (FULL_SOURCE,))}
+
+
+def run_all() -> dict:
+    today = market_db.now().date()
+    with closing(market_db.connect()) as conn:
+        done = full_done(conn)
+        todo = [stock["ticker"] for stock in stock_universe() if stock["ticker"] not in done]
+
+        def work(ticker: str) -> int:
+            backfill._yield_to_nightly()
+            return store_statements(conn, ticker, today, full=True)
+        return revenue_history.fetch_each(todo, work, "完整財報歷史")
+
+
 if __name__ == "__main__":
-    summary = run()
+    parser = argparse.ArgumentParser(prog="python -m backend.screening.fundamental_history")
+    parser.add_argument("--all", action="store_true", help="為回測補齊每一檔 2019 年起的財報")
+    summary = run_all() if parser.parse_args().all else run()
     print(json.dumps(summary, ensure_ascii=False))
     sys.exit(0 if summary["status"] == "ok" else 1)

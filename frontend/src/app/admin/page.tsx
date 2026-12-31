@@ -191,7 +191,7 @@ function Overview({ data, now }: { data: AdminStatus; now: number }) {
 }
 
 function Backfill({ backfill, now, href }: { backfill: AdminStatus["backfill"][number]; now: number; href: string }) {
-  const { label, done, total, per_hour } = backfill
+  const { label, done, total, unit, per_hour } = backfill
   if (done === 0 || done >= total * 0.98) return null // 剛上市的股票補不到，不會剛好 100%
   const percent = Math.floor((done / total) * 100)
   const finish = per_hour ? new Date(now + ((total - done) / per_hour) * 3600_000).toISOString() : null
@@ -201,7 +201,7 @@ function Backfill({ backfill, now, href }: { backfill: AdminStatus["backfill"][n
         <h2 id={label} className="text-[0.9375rem] font-medium text-zinc-100">{label}</h2>
         <p className="text-[0.8125rem] text-zinc-400">{finish ? `預計 ${formatTimeShort(finish)} 補完` : "目前沒有在跑"}</p>
         <Link href={href} className={cn("text-[0.8125rem] text-sky-400 hover:underline", FOCUS)}>看紀錄</Link>
-        <p className="ml-auto text-lg font-semibold tabular-nums text-white">{percent}%<span className="ml-2 text-[0.8125rem] font-normal text-zinc-400">{done.toLocaleString()} / {total.toLocaleString()} 檔</span></p>
+        <p className="ml-auto text-lg font-semibold tabular-nums text-white">{percent}%<span className="ml-2 text-[0.8125rem] font-normal text-zinc-400">{done.toLocaleString()} / {total.toLocaleString()} {unit}</span></p>
       </div>
       <div role="progressbar" aria-labelledby={label} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-3 h-2 overflow-hidden rounded-full bg-sky-400/12">
         <div className="h-full rounded-full bg-sky-400" style={{ width: `${(done / total) * 100}%` }} />
