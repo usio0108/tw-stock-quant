@@ -65,14 +65,33 @@ def test_equity_uses_official_closes_and_reruns_change_nothing(env):
     assert settle(env) == {"status": "ok", "days": 0, "errors": {}}
 
 
-def test_today_and_days_with_only_one_market_are_not_settled(env):
+def test_days_with_only_one_market_are_not_settled(env):
     conn, market = env
     bought(conn)
     prices(market, 28, 10000)
     prices(market, 29, 10000, sources=("twse",))
-    prices(market, 30, 10000)
-    settle(env, today=30)
+    settle(env)
     assert list(equity(conn)) == ["28"]
+
+
+def test_settles_the_same_day_once_both_markets_publish(env, monkeypatch):
+    conn, market = env
+    bought(conn, day=31)
+    limits, asked = {"limit_date": "2026-12-31"}, []
+    monkeypatch.setattr(close.adjusted, "limits", lambda ticker: limits)
+    monkeypatch.setattr(close.daily_prices_sync, "sync_days", lambda conn, days: asked.append(days))
+
+    def check(clock):
+        return close.after_close(conn, at(clock, 31), lambda ticker: [])
+    assert check("14:20") == check("14:35") == [] and not asked  # 還沒到時間、不是每 10 分鐘
+    limits["limit_date"] = "2026-12-30"
+    assert check("14:30") == [] and not asked  # 休市
+    limits["limit_date"] = "2026-12-31"
+    assert check("14:30") == [] and len(asked) == 1 and equity(conn) == {}  # 還沒公布
+    prices(market, 31, 10500)
+    assert check("14:40") == [] and equity(conn) == {"31": 1_000_000 - 200 + 9500}
+    check("14:50")
+    assert len(asked) == 2  # 結算完就不再抓
 
 
 def test_past_days_do_not_see_later_trades(env):

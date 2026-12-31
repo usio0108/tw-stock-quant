@@ -23,10 +23,10 @@ function Verdict({ views, started }: { views: View[]; started: boolean }) {
     return (
       <section aria-labelledby="verdict" className="surface px-5 py-5 md:px-6">
         <h2 id="verdict" className="flex items-center gap-2.5 text-xl font-semibold text-white">
-          <CircleDashed size={20} aria-hidden="true" className="text-sky-400" />{opened ? "等第一次收盤結算" : "還沒開始交易"}
+          <CircleDashed size={20} aria-hidden="true" className="text-sky-400" />{opened ? "還沒有第一筆收盤成績" : "還沒開始交易"}
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
-          {opened ? "隔天凌晨會算出第一筆報酬率。" : "每個帳戶各用 100 萬元開始。開始買進後，這裡會畫出報酬率曲線。"}
+          {opened ? "每個交易日收盤後，交易所公布收盤價就會結算，通常在下午。第一次買進那天結算後，這裡會比較各帳戶的報酬率。" : "每個帳戶各用 100 萬元開始。開始買進後，這裡會畫出報酬率曲線。"}
         </p>
       </section>
     )

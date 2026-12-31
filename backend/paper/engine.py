@@ -1,4 +1,4 @@
-"""模擬交易引擎：交易時間每分鐘撮合委託、檢查停損；開盤前執行不需要 agent 的策略。
+"""模擬交易引擎：交易時間每分鐘撮合委託、檢查停損；開盤前執行不需要 agent 的策略，收盤後結算。
 
 python -m backend.paper.engine
 還沒有帳戶時不發任何請求。重啟後從 paper.db 接著做；停機期間不事後補成交。
@@ -14,7 +14,7 @@ from typing import Literal
 from backend.data import market_db
 from backend.data_service.sources import adjusted
 from backend.paper import db, rules, strategy, wake
-from backend.paper.close import _dividends
+from backend.paper.close import _dividends, after_close
 from backend.paper.rules import Board, Quote, Security
 
 INTERVAL = 60  # 秒
@@ -177,7 +177,7 @@ def main() -> None:
             if engine is None and db.DB_PATH.exists():
                 engine = Engine(db.connect())
             if engine:
-                errors = engine.tick(market_db.now()) + wake.run(engine.conn, market_db.now())
+                errors = engine.tick(market_db.now()) + wake.run(engine.conn, market_db.now()) + after_close(engine.conn, market_db.now())
                 db.beat(engine.conn, market_db.now(), "；".join(errors) or None)
                 if errors:
                     logger.warning("；".join(errors))

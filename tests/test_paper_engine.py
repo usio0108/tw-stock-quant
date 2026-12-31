@@ -303,9 +303,20 @@ def test_report_compares_with_simply_holding_0050(conn):
 
 
 @pytest.mark.parametrize("started_at, expected", [("2026-12-30T08:30:00+08:00", 0.77), ("2026-12-30T17:21:00+08:00", 0.0)])
-def test_an_account_opened_after_the_close_is_not_compared_with_that_day(tmp_path, monkeypatch, started_at, expected):
-    monkeypatch.setattr(market_db, "DB_PATH", tmp_path / "market.db")
-    with closing(market_db.connect()) as market:
-        market.executemany("INSERT INTO daily_prices_adjusted(ticker, trade_date, open_cents, high_cents, low_cents, close_cents, volume_shares)"
-                           " VALUES ('0050',?,1,1,1,?,1)", [("2026-12-29", 9080), ("2026-12-30", 9150)])
-        assert report._market_curve(market, ["2026-12-30"], started_at) == [{"date": "2026-12-30", "return_pct": expected}]
+def test_an_account_opened_after_the_close_is_not_compared_with_that_day(started_at, expected):
+    closes = {"2026-12-29": 9080, "2026-12-30": 9150}
+    assert report._market_curve(closes, ["2026-12-30"], started_at) == [{"date": "2026-12-30", "return_pct": expected}]
+
+
+def test_todays_market_return_does_not_wait_for_the_overnight_sync(conn, monkeypatch):
+    monkeypatch.setattr(market_db, "now", lambda: at("15:00", 30))
+    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("08:00", 30))
+    with conn:
+        conn.execute("INSERT INTO daily_equity VALUES (?, '2026-12-30', 100000000, 0)", (account,))
+    with closing(market_db.connect()) as data, data:  # 今天除息：前一天官方收盤 100 元、參考價 98 元、收盤 98.98 元
+        data.executemany("INSERT INTO daily_prices_raw VALUES ('0050',?,1,1,1,?,1,1,1,'twse','x')", [("2026-12-29", 10000), ("2026-12-30", 9898)])
+    quote = {"date": "2026-12-30", "reference": 9800}
+    monkeypatch.setattr(adjusted, "reference", lambda ticker: quote)
+    assert report.build()["accounts"][0]["market_pct"] == 1.0
+    quote["date"] = "2026-12-29"
+    assert report.build()["accounts"][0]["market_pct"] is None

@@ -9,14 +9,16 @@ import sqlite3
 import sys
 from collections.abc import Callable
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
-from backend.data import market_db
-from backend.paper import db
+from backend.data import daily_prices_sync, market_db
+from backend.data_service.sources import adjusted
+from backend.paper import db, rules
 from backend.paper.rules import Position
 
 PRICE_LIMIT = 0.105  # 一天漲跌超過 10%（加捨入誤差），代表不是單純的買賣
 FACTOR_GAP = 0.01
+CHECK_FROM, CHECK_EVERY = time(14, 30), 10  # 收盤後每幾分鐘看一次官方收盤價公布了沒，到午夜為止；漏掉的下個交易日一起補
 
 
 def _dividends(ticker: str) -> list[dict]:
@@ -38,9 +40,9 @@ def close_price(market: sqlite3.Connection, ticker: str, day: str) -> int | None
 
 def _pending_days(conn: sqlite3.Connection, market: sqlite3.Connection, account: sqlite3.Row, today: str) -> list[str]:
     last = conn.execute("SELECT MAX(trade_date) FROM daily_equity WHERE account_id=?", (account["id"],)).fetchone()[0]
-    # 兩個市場都有行情才結算；當天的資料可能還沒公布完，隔天才算
+    # 兩個市場都公布收盤行情才結算，當天也可以
     return [row[0] for row in market.execute(
-        "SELECT trade_date FROM daily_prices_raw WHERE trade_date >= ? AND trade_date > ? AND trade_date < ?"
+        "SELECT trade_date FROM daily_prices_raw WHERE trade_date >= ? AND trade_date > ? AND trade_date <= ?"
         " GROUP BY trade_date HAVING COUNT(DISTINCT source) >= 2 ORDER BY trade_date",
         (account["started_at"][:10], last or "", today))]
 
@@ -111,6 +113,25 @@ def settle(conn: sqlite3.Connection, market: sqlite3.Connection, today: str,
         except Exception as error:
             errors[account["name"]] = f"{type(error).__name__}: {error}"
     return {"status": "error" if errors else "ok", "days": days, "errors": errors}
+
+
+def after_close(conn: sqlite3.Connection, now: datetime, dividends: Callable[[str], list[dict]] = _dividends) -> list[str]:
+    """收盤後抓當天官方收盤價並結算；引擎每分鐘呼叫，回傳錯誤訊息。還沒公布不算錯誤，下次再看。"""
+    today = now.date().isoformat()
+    if now.weekday() > 4 or now.time() < CHECK_FROM or now.minute % CHECK_EVERY:
+        return []
+    if not conn.execute("SELECT 1 FROM accounts a WHERE active=1 AND NOT EXISTS"
+                        " (SELECT 1 FROM daily_equity e WHERE e.account_id=a.id AND e.trade_date=?)", (today,)).fetchone():
+        return []
+    try:
+        if adjusted.limits(rules.BENCHMARK)["limit_date"] != today:
+            return []  # 休市
+    except adjusted.SourceError as error:
+        return [f"還不能結算：{error}"]
+    with closing(market_db.connect()) as market:
+        daily_prices_sync.sync_days(market, [now.date()])
+        result = settle(conn, market, today, dividends)
+    return [f"{name} 結算失敗：{error}" for name, error in result["errors"].items()]
 
 
 def main() -> int:
