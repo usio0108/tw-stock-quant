@@ -6,7 +6,7 @@ import { z } from "zod"
 import { buildCandidates, selectCandidates } from "@/lib/candidates"
 import { DataServiceError, fetchFromDataService } from "@/lib/data-service-client"
 import { runPythonModule } from "@/lib/run-python"
-import type { AnnouncementHistory, ChipSignals, DividendHistory, FundamentalAnalysis, FundamentalScan, MarketContext, MarketIndicesData, MarketOverviewData, MarketRankings, NewsList, PaperAccount, PaperReport, StockChipData, StockData, StockProfile, TechnicalScan, TickerSearchResult } from "@/lib/types"
+import type { AnnouncementHistory, ChipSignals, DividendHistory, FundamentalAnalysis, FundamentalScan, MarketContext, MarketIndicesData, MarketOverviewData, MarketRankings, NewsList, PaperAccount, PaperReport, Recommendations, StockChipData, StockData, StockProfile, TechnicalScan, TickerSearchResult } from "@/lib/types"
 
 // 給 agent 用的工具：/mcp（使用者自己的 Claude Code、Codex）與 /api/chat（網頁聊天）共用。
 // 看盤工具全部唯讀；模擬交易工具會寫入模擬帳戶，只有 /mcp 開啟。
@@ -19,7 +19,7 @@ const INSTRUCTIONS = `台股（上市、上櫃）看盤與選股資料；看盤�
 - 分析「這檔符不符合策略」用 check_stock_rules；解釋規則的理由、有沒有用，先讀 get_strategy，不要憑印象回答。
 - passed 是 null 代表資料不足、無法判定，不能說成沒通過。
 - 使用者想改門檻或加新規則時，說明那還沒驗證過；不要在同一份歷史資料上反覆試到好看的數字。
-- 選股名單與籌碼訊號只是找股票的起點，不是買進建議。五年驗證：技術面條件看不出效果；法人連買之後只比平均多漲 0.1–0.3%，低於一次買賣約 0.585% 的成本；基本面條件還沒驗證。`
+- 每日推薦、選股名單與籌碼訊號只是找股票的起點，不是買進建議。五年驗證：技術面條件看不出效果；法人連買之後只比平均多漲 0.1–0.3%，低於一次買賣約 0.585% 的成本；基本面條件還沒驗證。`
 
 const PAPER_INSTRUCTIONS = `
 
@@ -29,6 +29,7 @@ const PAPER_INSTRUCTIONS = `
 - 開盤前（09:00 前）與盤中（09:00–13:25）才能送出。盤中要回答早上的理由是否還成立（thesis_holds）。決定不動作也要送一筆沒有委託的決策，留下理由。
 - 結果的 rejected 有內容代表整批都沒有下單；修正後換一個新的 request_key 再送。沒收到回應時，用同一個 request_key 和同樣內容重送，不會重複下單。
 - 委託成立不等於成交；引擎每分鐘用之後的真實報價撮合，用 get_paper_account 確認。
+- 找買賣標的先看 get_recommendations，它不知道帳戶有多少現金與持股；要不要照做、買多少，由帳戶自己的邏輯決定。
 - 缺資料就用有的資料判斷，並在理由寫明缺什麼。
 - 使用者在對話裡明確要求時，才能用 open_paper_account 或 close_paper_account；定時執行或自己判斷時都不能用。關閉前先說出帳戶名稱並取得同意。`
 
@@ -226,6 +227,15 @@ export function createMcpServer({ paper = false } = {}) {
     annotations: readOnly,
   }, async () => reply(await load("排行榜", fetchFromDataService<MarketRankings>("/market/rankings"))))
 
+  server.registerTool("get_recommendations", {
+    description: "每日選股頁的推薦，每天凌晨算一次。buys：技術面與基本面都合格，依技術分數、成交值排序；max_price 是收盤加 2%，超過就不追；chip 只供參考。sells：以前推薦買進、最近收盤跌破 20 日均線，只在跌破那次列出，沒列不代表可以續抱。和任何帳戶無關，不含停損與買多少。還沒驗證有效。",
+    annotations: readOnly,
+  }, async () => {
+    const advice = await load("每日推薦", fetchFromDataService<Recommendations>("/screening/recommendations"))
+    if (!advice.as_of) throw new Error("每日推薦還沒算過，每天凌晨更新後才會有")
+    return reply(advice)
+  })
+
   server.registerTool("get_screening", {
     description: `每天凌晨全市場掃描的選股名單，最多回 ${MAX_ROWS} 檔。technical＝均線多頭排列、MACD、動能、量能四項都符合；fundamental＝四季都賺錢、ROE>12%、近三月營收年增、F-score≥6；both＝兩面都符合。f_score 是可能的最低與最高分。turnover 是元。`,
     inputSchema: {
@@ -243,7 +253,7 @@ export function createMcpServer({ paper = false } = {}) {
       throw new Error("這份名單需要的掃描結果還沒準備好，或暫時無法取得")
     }
     const rows = selectCandidates(buildCandidates(technical, fundamental, chip),
-      { view: list, query: "", industry: "", chipOnly: institutional_buying, minTurnover: 0, sort: list === "fundamental" ? "roe" : "turnover", desc: true })
+      { view: list, chipOnly: institutional_buying, sort: list === "fundamental" ? "roe" : "turnover", desc: true })
     return reply({
       technical_as_of: technical?.as_of ?? null, fundamental_scanned_at: fundamental?.scanned_at ?? null, chip_as_of: chip?.as_of ?? null,
       total: rows.length, sorted_by: list === "fundamental" ? "ROE 高到低" : "成交值大到小",

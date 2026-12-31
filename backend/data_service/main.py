@@ -35,7 +35,7 @@ from backend.paper import agent as paper_agent
 from backend.paper import report as paper_report
 from backend.paper.rules import Intent, Rejected
 from backend.screening import chip as chip_screening
-from backend.screening import fundamental_scan, market_context, scan, stock_check
+from backend.screening import fundamental_scan, market_context, recommend, scan, stock_check
 
 app = FastAPI(title="tw-stock-quant data service")
 
@@ -181,6 +181,11 @@ def get_market_futures():
 @app.get("/market/rankings")
 def get_market_rankings():
     return _or_503(market_daily.fetch_rankings)
+
+
+@app.get("/screening/recommendations")
+def get_recommendations():
+    return recommend.latest()
 
 
 @app.get("/screening/technical")

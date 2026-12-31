@@ -10,8 +10,7 @@ A personal website for viewing and screening Taiwan stocks (TWSE and TPEx). It s
 
 | Status | Content |
 |---|---|
-| Working | Market overview, stock analysis, watchlist, weekly screening (technical, fundamental, institutional flows), settings, and an admin area with sync status, logs, and a list of data sources (set `ADMIN_PASSWORD` in `.env`) |
-| Sample data | "Scores and portfolio" at the bottom of the screening page, labelled as sample data |
+| Working | Market overview, stock analysis, watchlist, daily stock picks (what to buy and sell), settings, and an admin area with sync status, logs, and a list of data sources (set `ADMIN_PASSWORD` in `.env`) |
 | Not built | Combined score, portfolio allocation, Telegram notifications |
 | Teammate | Strategy backtesting |
 

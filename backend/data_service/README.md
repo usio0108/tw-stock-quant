@@ -39,6 +39,7 @@ uv run uvicorn backend.data_service.main:app --reload --port 8001
 | DELETE | `/paper/orders/{id}` | 取消 AI 模擬帳戶的委託；違反規則回 409 | — |
 | GET | `/market/context` | 最近一次算出的市場環境與四項風險；`as_of: null` 代表還沒算過 | 不快取 |
 | GET | `/market/news` | 中央社財經新聞 | 10 分鐘 |
+| GET | `/screening/recommendations` | 最近一天的買賣推薦；`as_of: null` 代表還沒算過 | 不快取 |
 | GET | `/screening/technical` | 最近一次全市場技術掃描，讀 market.db；`as_of: null` 代表還沒掃描過 | 不快取 |
 | GET | `/screening/fundamental` | 最近一次全市場基本面掃描：合格名單與每檔狀態；`scanned_at: null` 代表還沒掃描過 | 不快取 |
 | GET | `/screening/chip` | 最近交易日有籌碼訊號的股票；`as_of: null` 代表還沒同步過 | 不快取 |
@@ -90,7 +91,7 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 ```
 
 匿名額度耗盡或授權失敗會明確回報，不保證永久免金鑰可用。原 `/profile`、
-前端月營收透過獨立研究入口換真，選股頁仍為多因子示範；本中台入口仍只回 raw。
+前端月營收透過獨立研究入口換真；本中台入口仍只回 raw。
 資料定義見 [FinMind 官方文件](https://finmind.github.io/tutor/TaiwanMarket/Fundamental/)。
 原始入口尚未自動辨識公告更新延遲或阻擋跨來源差異，計算前必須處理這些限制。
 計算層現提供 `uv run python -m backend.api.check_fundamentals 2330`，依人工查核紀錄回報
@@ -127,7 +128,7 @@ uv run --env-file .env uvicorn backend.data_service.main:app --reload --port 800
 
 中台**只做抓取 + 快取**，不算任何技術指標或評分。SMA/RSI/MACD、K 線型態辨識、選股評分、
 投組優化這些「計算」都是後端的工作——跟中台要 raw candles，自己算完再回傳給前端。
-唯一例外是 `/market/context` 與 `/screening/` 底下的端點：市場環境、`technical` 與 `fundamental` 由排程的 `backend.screening.scan`、`backend.screening.fundamental_scan` 算好，這裡只讀出結果；`chip` 的計算很輕，請求時由 `backend.screening.chip` 現算。
+唯一例外是 `/market/context` 與 `/screening/` 底下的端點：市場環境、`recommendations`、`technical` 與 `fundamental` 由排程算好，這裡只讀出結果；`chip` 的計算很輕，請求時由 `backend.screening.chip` 現算。
 
 錯誤一律回傳標準 HTTP 狀態碼（例如 Fugle 失敗或未設金鑰是 503，查無資料是 404 + `{"detail": "..."}`），不是 200 + `{"error": ...}`。
 

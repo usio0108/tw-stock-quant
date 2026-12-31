@@ -27,7 +27,7 @@ export function buildCandidates(technical: TechnicalScan | null, fundamental: Fu
   })
 }
 
-export function inView(stock: Candidate, view: CandidateView) {
+function inView(stock: Candidate, view: CandidateView) {
   return (view === "fundamental" || stock.tech != null) && (view === "technical" || stock.fund != null)
 }
 
@@ -44,23 +44,15 @@ const SORT_VALUE: Record<SortKey, (stock: Candidate) => number | string | null |
 
 export interface CandidateFilter {
   view: CandidateView
-  query: string
-  industry: string
   chipOnly: boolean
-  minTurnover: number // 元；基本面名單沒有成交值，不套用
   sort: SortKey
   desc: boolean
 }
 
-export function selectCandidates(stocks: Candidate[], { view, query, industry, chipOnly, minTurnover, sort, desc }: CandidateFilter) {
-  const text = query.trim().toLowerCase()
+export function selectCandidates(stocks: Candidate[], { view, chipOnly, sort, desc }: CandidateFilter) {
   const value = SORT_VALUE[sort]
   return stocks
-    .filter((stock) => inView(stock, view)
-      && (!text || stock.ticker.toLowerCase().includes(text) || stock.name.toLowerCase().includes(text))
-      && (!industry || stock.industry === industry)
-      && (!chipOnly || stock.chip.some((signal) => signal.positive))
-      && (view === "fundamental" || stock.tech!.turnover >= minTurnover))
+    .filter((stock) => inView(stock, view) && (!chipOnly || stock.chip.some((signal) => signal.positive)))
     .sort((a, b) => {
       const [x, y] = [value(a), value(b)]
       if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1 // 沒有數字的永遠排最後

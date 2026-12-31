@@ -1,6 +1,6 @@
 # 市場環境判斷
 
-實作：`backend/screening/market_context.py`，每天凌晨在全市場還原日 K 更新後計算，存 `market_context`，顯示在市場總覽與每週選股頁。2026-12-29 由使用者同意採用，只供顯示，不影響選股名單。
+實作：`backend/screening/market_context.py`，每天凌晨在全市場還原日 K 更新後計算，存 `market_context`，顯示在市場總覽與每日選股頁。2026-12-29 由使用者同意採用，只供顯示，不影響選股名單。
 
 這是風險提醒，不是漲跌預測。
 

@@ -6,15 +6,13 @@ import { PROVIDERS, type ProviderId } from "@/lib/ai-providers"
 /** 每項的第一個選項就是預設值 */
 export const SETTINGS = {
   home: { label: "首頁", help: "打開網站時先看到的頁面。",
-    options: [["market", "市場總覽"], ["stock", "個股分析"], ["watchlist", "自選股"], ["screening", "每週選股"]] },
+    options: [["market", "市場總覽"], ["stock", "個股分析"], ["watchlist", "自選股"], ["screening", "每日選股"]] },
   text: { label: "文字大小", help: "放大全站文字與按鈕，圖表內的數字不變。",
     options: [["standard", "標準"], ["large", "大"]] },
   tab: { label: "預設分頁", help: "打開個股時先看到的分頁。",
     options: [["overview", "總覽"], ["chart", "K 線圖"], ["stats", "速查指標"], ["chip", "籌碼面"], ["profile", "基本面"], ["news", "新聞"]] },
   interval: { label: "K 線週期", help: "看波段常用日 K，看長期趨勢用週 K 或月 K。",
     options: [["1d", "日 K"], ["1wk", "週 K"], ["1mo", "月 K"], ["60m", "60 分"], ["30m", "30 分"], ["15m", "15 分"], ["5m", "5 分"]] },
-  turnover: { label: "最低成交值", help: "太冷門的股票不容易買賣。選股頁會先套用，也能臨時改。",
-    options: [["0", "不限"], ["10000000", "1 千萬以上"], ["50000000", "5 千萬以上"], ["100000000", "1 億以上"]] },
   ai: { label: "用什麼回答", help: "打開後，每一頁右下角會出現聊天按鈕，可以直接問股票與選股策略。",
     options: [["off", "關閉"], ["api", "API／本機模型"], ["cli", "本機 CLI"]] },
   cli: { label: "本機 CLI", help: "在這台電腦找到的 CLI，用量算在它登入的帳號。",
@@ -51,7 +49,7 @@ export function saveSetting(key: SettingKey | "cards", value: string) {
 
 /** 個股分析首頁的卡片，這裡的順序就是預設順序 */
 export const HOME_CARDS = {
-  watchlist: "自選股", volume: "成交值排行", movers: "漲跌幅排行", streaks: "法人連買", picks: "今日選股", margin: "融資大增",
+  watchlist: "自選股", volume: "成交值排行", movers: "漲跌幅排行", streaks: "法人連買", picks: "今日推薦", margin: "融資大增",
 } as const
 
 export type HomeCard = keyof typeof HOME_CARDS

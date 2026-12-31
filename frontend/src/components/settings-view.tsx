@@ -84,7 +84,6 @@ export function SettingsView({ tab, initial, initialCards, ai }: {
       </>}
       {tab === "stock" && <>
         <Group title="個股分析">{select("tab")}{select("interval")}</Group>
-        <Group title="選股">{select("turnover")}</Group>
         <HomeCards cards={cards} onChange={applyCards} />
       </>}
       {tab === "ai" && (

@@ -128,6 +128,14 @@ CREATE TABLE IF NOT EXISTS technical_scan (
     scanned_at    TEXT NOT NULL
 );
 
+-- 每日推薦，一天一列並保留歷史；buys、sells 是 JSON 陣列，空陣列＝那天沒有推薦
+CREATE TABLE IF NOT EXISTS recommendations (
+    as_of       TEXT PRIMARY KEY,
+    buys        TEXT NOT NULL,
+    sells       TEXT NOT NULL,
+    computed_at TEXT NOT NULL
+);
+
 -- 每季財報彙總（觀測站）；_ytd 是年初起累計，其餘是期末餘額。單位元，NULL＝表上沒有
 CREATE TABLE IF NOT EXISTS financial_summaries (
     ticker                  TEXT NOT NULL,

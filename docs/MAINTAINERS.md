@@ -115,10 +115,10 @@ docker compose exec -T securities-sync python -m backend.data.daily_prices_sync 
 
 再同步最新一季財報（`backend.data.financials_sync`，約 1 分鐘）並做基本面掃描（`backend.screening.fundamental_scan`）。掃描第一次要下載約 240 份年報，約 20 分鐘；結果存 `filing_facts`，同一年度不再下載。
 
-再更新全市場還原日 K（`backend.data.adjusted_prices_sync`）並做技術掃描（`backend.screening.scan`）與市場環境判斷（`backend.screening.market_context`，約 2 秒）。一檔一次 Fugle 請求，全市場約 50 分鐘，需要 `FUGLE_API_KEY`；當天更新過的會略過，中斷後重跑即可續做。有最新資料的股票不到一半時，掃描會保留上次結果。手動執行：
+再更新全市場還原日 K（`backend.data.adjusted_prices_sync`）並做技術掃描（`backend.screening.scan`）、每日推薦（`backend.screening.recommend`）與市場環境判斷（`backend.screening.market_context`，約 2 秒）。一檔一次 Fugle 請求，全市場約 50 分鐘，需要 `FUGLE_API_KEY`；當天更新過的會略過，中斷後重跑即可續做。有最新資料的股票不到一半時，掃描會保留上次結果。手動執行：
 
 ```bash
-docker compose exec -T securities-sync sh -c "python -m backend.data.adjusted_prices_sync; python -m backend.screening.scan"
+docker compose exec -T securities-sync sh -c "python -m backend.data.adjusted_prices_sync; python -m backend.screening.scan; python -m backend.screening.recommend"
 ```
 
 最後補基本面歷史（`backend.screening.fundamental_history`）：官方只有最新一季財報與最新一月營收，缺的向 FinMind 逐檔補，補完重算名單。先補營收沒有衰退的股票，其餘排後面。全新安裝約 9 小時、沒有 `FINMIND_TOKEN` 約 16 小時後有名單，凌晨 1 點自己停，下一輪接著做；資料齊全時幾乎不發請求。來源查無資料的，30 天後才會再問。進度看管理頁，或 `docker compose logs --tail 20 securities-sync`。

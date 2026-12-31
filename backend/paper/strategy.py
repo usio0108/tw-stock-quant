@@ -1,11 +1,11 @@
 """不需要 agent 的帳戶怎麼下單：benchmark 只買賣 0050，rule 照我們設計的投資策略。"""
 import sqlite3
 from collections.abc import Callable
-from datetime import datetime, time, timedelta
+from datetime import datetime, time
 
-from backend.data_service.sources.adjusted import EXPIRED
 from backend.paper import db, rules
 from backend.paper.rules import Account, Intent, Rejected, Security, Strategy
+from backend.screening import recommend
 
 BENCHMARK = Strategy(
     "0050-60ma-v1",
@@ -20,31 +20,18 @@ RULE = Strategy(
 DECIDE_FROM = time(8, 45)  # 開盤前掛好單；來源還沒換成當天的資料時每分鐘重試，過了開盤也會補做
 MIN_WEIGHT = 0.10  # 剩下的現金不到總資產一成就不買，太小的部位沒有意義
 MAX_CANDIDATES = 10  # 每天最多查幾檔的參考價，留額度給撮合
-MAX_DATA_AGE = timedelta(days=12)  # 連假最長約 12 天；更舊的名單或收盤價代表同步壞了
-SLACK = 1.02  # 買進限價比參考價高多少；成交價仍是當時的賣價
 
 Opening = Callable[[str], Security | None]  # 今天的參考價與漲跌停；休市或來源還沒更新時是 None
 
 
 def _limit(security: Security) -> int:
-    raised = min(int(security.price * SLACK), security.limit_up or security.price * 2)
+    raised = min(int(security.price * recommend.SLACK), security.limit_up or security.price * 2)
     return raised - raised % rules.tick(raised, security.kind)
 
 
 def _floor(security: Security) -> int:
     """賣出掛跌停價，等於開盤時照當時的買價賣；鎖跌停時掛著等。"""
     return security.limit_down or 1
-
-
-def _closes(market: sqlite3.Connection, ticker: str, today: str, days: int) -> list[int]:
-    """今天以前最近幾天的還原收盤，新到舊；天數不足、太舊或還原價待更新時回空清單。"""
-    if market.execute("SELECT 1 FROM adjusted_history WHERE ticker=? AND fetched_at=?", (ticker, EXPIRED)).fetchone():
-        return []
-    rows = market.execute("SELECT trade_date, close_cents FROM daily_prices_adjusted WHERE ticker=? AND trade_date<?"
-                          " ORDER BY trade_date DESC LIMIT ?", (ticker, today, days)).fetchall()
-    if len(rows) < days or datetime.fromisoformat(today) - datetime.fromisoformat(rows[0][0]) > MAX_DATA_AGE:
-        return []
-    return [row[1] for row in rows]
 
 
 def benchmark(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, account: Account, opening: Opening,
@@ -58,7 +45,7 @@ def benchmark(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: 
     security = opening(ticker)
     if security is None:
         return None
-    closes, held = _closes(market, ticker, today, BENCHMARK_DAYS), account.positions.get(ticker)
+    closes, held = recommend.recent_closes(market, ticker, today, BENCHMARK_DAYS), account.positions.get(ticker)
     intents: list[Intent] = []
     if not closes:
         summary = "0050 的歷史收盤還沒更新，今天維持原樣"
@@ -79,25 +66,11 @@ def benchmark(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: 
     return db.submit_decision(conn, account_id, key, summary, intents, {ticker: security}, now)
 
 
-def _candidates(market: sqlite3.Connection, today: str) -> tuple[str | None, list[sqlite3.Row]]:
-    """(名單日期, 兩面都合格的股票)；名單太舊時日期是 None。"""
-    as_of = market.execute("SELECT MAX(as_of) FROM technical_scan").fetchone()[0]
-    if as_of is None or datetime.fromisoformat(today) - datetime.fromisoformat(as_of) > MAX_DATA_AGE:
-        return None, []
-    return as_of, market.execute(
-        "SELECT t.ticker, t.score FROM technical_scan t JOIN fundamental_scan f ON f.ticker = t.ticker"
-        " WHERE t.passed = 1 AND f.status = 'passed' ORDER BY t.score DESC, t.close_cents * t.volume_shares DESC, t.ticker").fetchall()
-
-
-def _below_sma20(market: sqlite3.Connection, ticker: str, today: str) -> tuple[float, float] | None:
-    """最近一次收盤跌破 20 日均線時回 (收盤, 均線)；資料不足時不判斷，仍有停損保護。"""
-    closes = _closes(market, ticker, today, 20)
-    average = sum(closes) / 20
-    return (closes[0] / 100, average / 100) if closes and closes[0] < average else None
-
-
 def rule(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, account: Account, opening: Opening, now: datetime) -> dict | None:
-    """每天決策一次：先賣跌破均線的，再用現有現金買名單上的股票。沒有動作也留一筆紀錄。"""
+    """每天決策一次：先賣跌破均線的，再用現有現金照每日推薦的順序買。沒有動作也留一筆紀錄。
+
+    賣出用和每日推薦相同的條件逐檔檢查持股：推薦只在跌破當天列一次，錯過那天也要賣得掉。
+    """
     today = now.date().isoformat()
     key = f"rule:{today}"
     if (now.time() < DECIDE_FROM
@@ -127,9 +100,12 @@ def rule(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, 
 
     held = set(account.positions)
     for ticker in sorted(held - account.frozen.keys()):
-        if broken := _below_sma20(market, ticker, today):
+        if broken := recommend.below_sma20(market, ticker, today):
             add(Intent(ticker, "sell", _floor(prices[ticker]), f"收盤 {broken[0]:g} 元跌破 20 日均線 {broken[1]:.2f} 元"))
-    as_of, listed = _candidates(market, today)
+    advice = recommend.load(market)
+    as_of, listed = advice["as_of"], advice["buys"]
+    if as_of and datetime.fromisoformat(today) - datetime.fromisoformat(as_of) > recommend.MAX_DATA_AGE:
+        as_of, listed = None, []
     equity = account.cash + sum(p.shares * prices[ticker].price for ticker, p in account.positions.items())
     for row in [row for row in listed if row["ticker"] not in held][:MAX_CANDIDATES]:
         weight = min(RULE.max_weight or 1, (account.cash - account.reserved()) / equity)

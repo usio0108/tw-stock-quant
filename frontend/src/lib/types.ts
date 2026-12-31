@@ -384,10 +384,40 @@ export interface TickerSearchResult {
 }
 
 // ─── /api/screening ──────────────────────────────────────────────────────────────
-// [mock] 選股評分、進場/停損、投組配置——這些是「計算」的結果，理論上是後端（隊友開發中）
-// 的工作範圍，不是中台該抓的 raw 資料，所以現在整支 mock，等後端做完再換成真資料。
+// [真實] 每天凌晨掃描後算好的買賣推薦（backend/screening/recommend.py）；和模擬交易帳戶無關
 
-// ─── /api/screening/technical ───────────────────────────────────────────────────
+export interface BuyRecommendation {
+  ticker: string
+  name: string
+  industry: string | null
+  score: number // 技術分數 0–100，只用來排序，不是勝率
+  close: number // 元；還原收盤
+  max_price: number // 元；收盤加 2%，向下對齊跳動單位
+  turnover: number // 元，近似成交值
+  volume_ratio: number
+  rsi: number | null
+  roe: number // %
+  revenue_yoy: number[] // %，近三個月，舊到新
+  f_score: [number, number] // 可能的最低與最高分
+  chip: ChipSignal[] | null // 只供參考，不影響排名；null＝籌碼還沒同步過
+}
+
+export interface SellRecommendation {
+  ticker: string
+  name: string
+  close: number
+  sma20: number
+  recommended_on: string // YYYY-MM-DD；這一輪第一次推薦買進的日期
+}
+
+export interface Recommendations {
+  as_of: string | null // 收盤資料日期；null＝還沒算過
+  computed_at: string | null
+  buys: BuyRecommendation[] // 依推薦順序
+  sells: SellRecommendation[] // 以前推薦過、這天收盤跌破 20 日均線；只列一次
+}
+
+// ─── 中台 /screening/technical ───────────────────────────────────────────────────
 // [真實] 每天凌晨用 technical-v1 規則掃描全市場普通股的結果
 
 export interface TechnicalScan {
@@ -408,7 +438,7 @@ export interface TechnicalScan {
   }[] // 四項必要條件全部符合，成交值大的在前
 }
 
-// ─── /api/screening/fundamental ─────────────────────────────────────────────────
+// ─── 中台 /screening/fundamental ─────────────────────────────────────────────────
 // [真實] 每天凌晨用四項基本面門檻掃描全市場普通股的結果，數字取自觀測站財報彙總與月營收
 
 export type FundamentalScanStatus = "passed" | "failed" | "unknown"
@@ -447,31 +477,6 @@ export interface ChipSignals {
   as_of: string | null // null＝還沒同步過
   stocks: Record<string, ChipSignal[]>
   names: Record<string, string> // 有訊號的股票名稱
-}
-
-export interface ScreeningResult {
-  rank: number
-  ticker: string
-  name: string
-  score: number // 0–100
-  reasons: { institutional: string; technical: string; fundamental: string } // 三層白話理由
-  entry_low: number
-  entry_high: number
-  stop_loss: number
-  stop_loss_pct: number // 相對進場價的跌幅 %，負數
-  allocation_pct: number // 建議配置比例 %
-}
-
-export interface PortfolioAllocationItem {
-  name: string // 股票名稱或「現金」
-  pct: number
-}
-
-export interface ScreeningData {
-  updated_at: string // ISO 8601
-  market_environment: MarketEnvironment
-  results: ScreeningResult[]
-  allocation: PortfolioAllocationItem[]
 }
 
 // [真實] 管理頁：同步任務狀態與最近 100 筆抓取紀錄
