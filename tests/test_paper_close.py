@@ -195,3 +195,33 @@ def test_curve_starts_at_the_first_purchase_and_stop_is_optional(env):
     [result] = main.get_admin_paper()["accounts"]
     assert [point["date"] for point in result["curve"]] == ["2026-12-29", "2026-12-30"]
     assert result["holdings"][0]["stop_distance_pct"] is None and result["max_weight"] is None
+
+
+def test_holdings_use_todays_live_price_and_fall_back_to_the_last_close(env, monkeypatch):
+    conn, market = env
+    bought(conn)
+    prices(market, 30, 11000)
+    live = {"date": "2026-12-31", "bar": {"close": 90.0}, "book": {"quoted_at": "2026-12-31T10:00:00+08:00"}}
+    monkeypatch.setattr(main.adjusted, "quote", lambda ticker: live)
+    [account] = main.get_admin_paper()["accounts"]
+    [held] = account["holdings"]
+    # 19 股 × 90 元 − 成本 1,902 元
+    assert (held["price"], held["is_live"], held["value"], held["profit"], account["unrealized_cents"]) == (90, True, 1710, -192, -19_200)
+    assert account["priced_at"] == "2026-12-31T10:00:00+08:00"
+
+    def fail(ticker):
+        raise main.adjusted.SourceError("429")
+    for broken in (fail, lambda ticker: live | {"date": "2026-12-30"}, lambda ticker: live | {"bar": None}):
+        monkeypatch.setattr(main.adjusted, "quote", broken)
+        [account] = main.get_admin_paper()["accounts"]
+        assert (account["holdings"][0]["price"], account["holdings"][0]["is_live"], account["priced_at"]) == (110, False, None)
+
+
+def test_partial_fills_of_one_order_are_one_event(env):
+    conn, _ = env
+    account = db.open_account(conn, "a", "agent", PLAN, at("08:00", 28), initial_cents=300_000_000)
+    [order] = db.submit_decision(conn, account, "k", "計畫", [buy(0.1)], MARKET, at("08:30", 28))["order_ids"]
+    db.fill_order(conn, order, quote("09:01", ask=9900, size=1000, board="lot", day=28))
+    db.fill_order(conn, order, quote("09:02", ask=10000, size=1000, board="lot", day=28))
+    [event, _decision] = main.get_admin_paper()["accounts"][0]["events"]
+    assert (event["shares"], event["price"], event["at"]) == (2000, 99.5, "2026-12-28T09:02:00+08:00")

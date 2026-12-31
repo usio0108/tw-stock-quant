@@ -512,7 +512,10 @@ export interface PaperHolding {
   name: string
   shares: number
   average_cost: number // 含買進手續費
-  price: number | null // 最近一次官方收盤價，不是盤中價
+  price: number | null
+  is_live: boolean // true＝今天的即時價；false＝最近一次官方收盤價
+  value: number | null // 市值（元）
+  profit: number | null // 未實現賺賠（元）
   return_pct: number | null
   weight_pct: number | null
   stop_distance_pct: number | null // 再跌多少 % 碰到停損；負數＝已跌破；策略沒有固定停損時為 null
@@ -553,7 +556,8 @@ export interface PaperAccount {
   as_of: string | null // null＝還沒結算過，以下數字也是 null
   days: number // 已結算的交易日數
   cash_cents: number // 戶頭裡的現金，已含已實現的賺賠
-  holdings_cents: number | null // 持股市值（最近收盤價）；null＝有持股沒有收盤價
+  holdings_cents: number | null // 持股市值（今天的即時價，沒有就用最近收盤價）；null＝有持股沒有價格
+  priced_at: string | null // 即時價的報價時間；null＝用的是收盤價
   unrealized_cents: number | null // 未實現損益：持股市值減成本
   unrealized_pct: number | null
   equity_cents: number | null // 結算日的總資產（現金＋持股）

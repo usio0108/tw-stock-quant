@@ -69,7 +69,7 @@ function registerPaperTools(server: McpServer) {
   const accountId = z.number().int().positive().describe("帳戶編號，從 get_paper_account 取得")
 
   server.registerTool("get_paper_account", {
-    description: "模擬交易帳戶。不給 account_id：列出全部帳戶的現金、報酬率與能不能操作。給 account_id：再加上買賣邏輯、停損、持股、今天的委託、最近的決策理由與成交。金額是元。持股的 price 是最近一次官方收盤價，盤中現價用 get_paper_watch。",
+    description: "模擬交易帳戶。不給 account_id：列出全部帳戶的現金、報酬率與能不能操作。給 account_id：再加上買賣邏輯、停損、持股、今天的委託、最近的決策理由與成交。金額是元。持股的 is_live 是 true 代表今天的即時價，false 是最近一次收盤價；要看走勢用 get_paper_watch。",
     inputSchema: { account_id: accountId.optional() }, annotations: readOnly,
   }, async ({ account_id }) => {
     const report = await load("模擬帳戶", fetchFromDataService<PaperReport>("/admin/paper"))

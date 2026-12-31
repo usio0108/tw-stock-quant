@@ -63,7 +63,7 @@ export function Balance({ account, initial }: { account?: PaperAccount; initial:
 export function Totals({ account }: { account: PaperAccount }) {
   return (
     <>
-      <Stat name="持股市值" help="手上股票用最近一次收盤價計算的價值。">{account.holdings_cents == null ? "—" : `${money(account.holdings_cents / 100)} 元`}</Stat>
+      <Stat name="持股市值" help="手上股票現在值多少錢。開盤後用即時價，沒有即時價時用最近一次收盤價。">{account.holdings_cents == null ? "—" : `${money(account.holdings_cents / 100)} 元`}</Stat>
       <Stat name="總報酬率" help="現金加持股，和起始資金相比。已實現和未實現的賺賠、費用都算在內，每天收盤後更新。"><span className={changeColor(account.return_pct)}>{percent(account.return_pct)}</span></Stat>
       <Stat name="和大盤差距" help="總報酬率減掉同期間一直持有 0050 的報酬率，單位是百分點。正數代表贏過大盤。">
         {account.return_pct == null || account.market_pct == null ? "—" : <span className={changeColor(account.return_pct - account.market_pct)}>{signed(account.return_pct - account.market_pct)}</span>}

@@ -1,12 +1,16 @@
 """管理者介面要的整包資料：各帳戶的報酬率、持股與紀錄。唯讀。"""
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta
 
 from backend.data import market_db
 from backend.data.universe import security
+from backend.data_service.sources import adjusted
 from backend.paper import db, rules
 from backend.paper.close import close_price
+
+Price = tuple[int, str]  # (價格, 日期或報價時間)
 
 EVENT_LIMIT = 40
 ENGINE_SILENT = timedelta(minutes=5)
@@ -36,7 +40,26 @@ def _market_curve(market: sqlite3.Connection, days: list[str]) -> list[dict]:
     return [{"date": day, "return_pct": _pct(closes[day] / base[0] - 1)} for day in days if day in closes] if base else []
 
 
-def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.Row) -> dict:
+def _live(tickers: set[str]) -> dict[str, Price]:
+    """今天有成交的即時價；抓不到或還沒有成交的不列。中台快取 30 秒，頁面每分鐘更新一次。"""
+    now = market_db.now()
+    if now.weekday() > 4 or now.time() < rules.OPEN:
+        return {}
+
+    def fetch(ticker: str) -> tuple[str, Price] | None:
+        try:
+            quote = adjusted.quote(ticker)
+        except adjusted.SourceError:
+            return None
+        if quote is None or quote["bar"] is None or quote["date"] != now.date().isoformat():
+            return None
+        return ticker, (round(quote["bar"]["close"] * 100), quote["book"]["quoted_at"] or quote["date"])
+
+    with ThreadPoolExecutor(4) as pool:
+        return dict(found for found in pool.map(fetch, sorted(tickers)) if found)
+
+
+def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.Row, live: dict[str, Price]) -> dict:
     account_id, now = row["id"], market_db.now()
     initial = conn.execute("SELECT cash_delta FROM ledger WHERE account_id=? AND kind='initial'", (account_id,)).fetchone()[0]
     days = conn.execute("SELECT trade_date, cash_cents, cash_cents + holdings_cents AS equity FROM daily_equity"
@@ -51,9 +74,11 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
                              (account_id,)).fetchone()[0]
     last = days[-1] if days else None
     state = db.load_account(conn, account_id, now)
-    priced = {ticker: state.frozen.get(ticker) or close_price(market, ticker, now.date().isoformat()) for ticker in state.positions}
+    priced = {ticker: state.frozen.get(ticker) or (live[ticker][0] if ticker in live else close_price(market, ticker, now.date().isoformat()))
+              for ticker in state.positions}
+    times = [live[ticker][1] for ticker in state.positions if ticker in live and ticker not in state.frozen]
     cost = sum(held.cost for held in state.positions.values())
-    # 少一檔收盤價就算不出來，回 None 而不是當成 0
+    # 少一檔價格就算不出來，回 None 而不是當成 0
     value = None if None in priced.values() else sum(held.shares * (priced[ticker] or 0) for ticker, held in state.positions.items())
     hold = _market_curve(market, [day["trade_date"] for day in days])
     previous = days[-2]["equity"] if len(days) > 1 else initial
@@ -62,6 +87,7 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
         "buy_logic": row["buy_logic"], "sell_logic": row["sell_logic"], "max_weight": row["max_weight"], "stop_loss": row["stop_loss"],
         "started_at": row["started_at"], "initial_cents": initial, "as_of": last and last["trade_date"], "days": len(days),
         "cash_cents": state.cash, "holdings_cents": value,
+        "priced_at": min(times) if times else None,
         "unrealized_cents": None if value is None else value - cost,
         "unrealized_pct": None if value is None else _pct(value / cost - 1) if cost > 0 else 0.0,
         "equity_cents": last and last["equity"],
@@ -74,14 +100,14 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
         "cost_pct": _pct(totals[0] / initial), "trades": totals[1],
         "curve": [{"date": day["trade_date"], "return_pct": _pct(day["equity"] / initial - 1)} for day in days
                   if first_buy and day["trade_date"] >= first_buy],  # 從第一次買進開始畫
-        "holdings": _holdings(state, priced, row["stop_loss"]), "events": _events(conn, account_id), "orders": _orders(conn, account_id, now.date().isoformat()),
+        "holdings": _holdings(state, priced, set(live), row["stop_loss"]), "events": _events(conn, account_id), "orders": _orders(conn, account_id, now.date().isoformat()),
         "frozen": [{"ticker": f["ticker"], "name": _name(f["ticker"]), "since": f["frozen_on"], "reason": f["reason"]} for f in conn.execute(
             "SELECT * FROM frozen WHERE account_id=? AND resolved_at IS NULL ORDER BY frozen_on", (account_id,))],
     }
 
 
-def _holdings(state: rules.Account, prices: dict[str, int | None], stop_loss: float | None) -> list[dict]:
-    """持股用最近一次官方收盤價；不是盤中價。"""
+def _holdings(state: rules.Account, prices: dict[str, int | None], live: set[str], stop_loss: float | None) -> list[dict]:
+    """is_live 是今天的即時價；其他是最近一次官方收盤價，凍結的持股是凍結時的估價。"""
     priced = [(ticker, held, prices[ticker]) for ticker, held in state.positions.items()]
     equity = state.cash + sum(held.shares * (price or 0) for _, held, price in priced)
     result = []
@@ -89,7 +115,8 @@ def _holdings(state: rules.Account, prices: dict[str, int | None], stop_loss: fl
         average = held.cost / held.shares
         result.append({
             "ticker": ticker, "name": _name(ticker), "shares": held.shares, "average_cost": round(average / 100, 2),
-            "price": price and price / 100, "return_pct": price and _pct(price / average - 1),
+            "price": price and price / 100, "is_live": ticker in live and ticker not in state.frozen,
+            "value": price and held.shares * price / 100, "profit": price and (held.shares * price - held.cost) / 100, "return_pct": price and _pct(price / average - 1),
             "weight_pct": price and _pct(held.shares * price / equity),
             # 現價還要再跌多少 % 才會碰到停損；負數代表已經跌破
             "stop_distance_pct": price and stop_loss and _pct(1 - average * (1 - stop_loss) / price),
@@ -108,15 +135,17 @@ def _orders(conn: sqlite3.Connection, account_id: int, today: str) -> list[dict]
 
 
 def _events(conn: sqlite3.Connection, account_id: int) -> list[dict]:
-    """決策、成交、股利與調整，新到舊。"""
+    """決策、成交、股利與調整，新到舊；同一筆委託分幾次成交合成一列，價格是平均。"""
     events = [{"at": r["decided_at"], "kind": "decision", "phase": r["phase"], "text": r["summary"], "rejected": r["rejected"],
                "thesis_holds": None if r["thesis_holds"] is None else bool(r["thesis_holds"])} for r in conn.execute(
         "SELECT * FROM decisions WHERE account_id=? ORDER BY id DESC LIMIT ?", (account_id, EVENT_LIMIT))]
     events += [{"at": r["occurred_at"], "kind": r["kind"], "ticker": r["ticker"], "name": _name(r["ticker"]),
-                "shares": abs(r["shares_delta"]), "price": r["price_cents"] and r["price_cents"] / 100,
-                "cash": r["cash_delta"] / 100, "text": r["note"] or r["reason"]} for r in conn.execute(
-        "SELECT l.*, o.reason FROM ledger l LEFT JOIN orders o ON o.id = l.order_id"
-        " WHERE l.account_id=? AND l.kind != 'initial' ORDER BY l.id DESC LIMIT ?", (account_id, EVENT_LIMIT))]
+                "shares": r["shares"], "price": r["price"] and round(r["price"] / 100, 2),
+                "cash": r["cash"] / 100, "text": r["note"] or r["reason"]} for r in conn.execute(
+        "SELECT l.kind, l.ticker, l.note, o.reason, MAX(l.occurred_at) AS occurred_at, SUM(ABS(l.shares_delta)) AS shares, SUM(l.cash_delta) AS cash,"
+        " SUM(ABS(l.shares_delta) * l.price_cents) * 1.0 / SUM(ABS(l.shares_delta)) AS price"
+        " FROM ledger l LEFT JOIN orders o ON o.id = l.order_id WHERE l.account_id=? AND l.kind != 'initial'"
+        " GROUP BY COALESCE(l.order_id, -l.id) ORDER BY MAX(l.id) DESC LIMIT ?", (account_id, EVENT_LIMIT))]
     return sorted(events, key=lambda event: event["at"], reverse=True)[:EVENT_LIMIT]
 
 
@@ -136,5 +165,7 @@ def build() -> dict:
         return {"rules": RULES, "accounts": [], "engine_alert": None}
     with closing(db.connect()) as conn, closing(market_db.connect()) as market:
         rows = conn.execute("SELECT * FROM accounts WHERE active=1 ORDER BY id").fetchall()
-        return {"rules": RULES, "accounts": [_account(conn, market, row) for row in rows],
+        now = market_db.now()
+        live = _live({ticker for row in rows for ticker in db.load_account(conn, row["id"], now).positions})
+        return {"rules": RULES, "accounts": [_account(conn, market, row, live) for row in rows],
                 "engine_alert": _engine_alert(conn) if rows else None}
