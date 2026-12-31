@@ -6,7 +6,7 @@ import { ArrowDownRight, ArrowUpRight, Ban, ChevronDown, ChevronLeft, Coins, Not
 import { Panel } from "@/components/panel"
 import { requireAdmin } from "@/lib/admin-auth"
 import { fetchFromDataService } from "@/lib/data-service-client"
-import type { PaperAccount, PaperEvent, PaperHolding, PaperReport } from "@/lib/types"
+import type { PaperAccount, PaperEvent, PaperHolding, PaperOrder, PaperReport } from "@/lib/types"
 import { changeColor, cn, formatDate, formatTimeShort } from "@/lib/utils"
 import { AdminHeader } from "../../admin-header"
 import { AutoRefresh } from "../../auto-refresh"
@@ -103,6 +103,32 @@ function Timeline({ events }: { events: PaperEvent[] }) {
   )
 }
 
+const ORDER_STATUS: Record<PaperOrder["status"], { label: string; tone: string }> = {
+  pending: { label: "掛單中", tone: "bg-sky-400/12 text-sky-300" }, filled: { label: "已成交", tone: "bg-white/10 text-zinc-100" },
+  cancelled: { label: "已取消", tone: "bg-zinc-400/10 text-zinc-400" }, expired: { label: "收盤失效", tone: "bg-zinc-400/10 text-zinc-400" },
+}
+
+function Orders({ orders, automatic }: { orders: PaperOrder[]; automatic: boolean }) {
+  if (!orders.length) return <p className="px-4 pb-5 pt-2 text-sm text-zinc-400">今天還沒有委託。{automatic && "這個帳戶每個交易日 09:05 自動決定，沒有要買賣時，原因會寫在交易紀錄。"}</p>
+  return (
+    <ul className="divide-y divide-white/6 px-4 pb-2">
+      {orders.map((order) => (
+        <li key={order.id} className="py-3">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+            <span className="font-medium text-zinc-100">{order.side === "buy" ? "買進" : "賣出"} {order.name}<span className="ml-1.5 text-[0.8125rem] font-normal text-zinc-400">{order.ticker}</span></span>
+            <span className="tabular-nums text-zinc-200">{order.board === "lot" ? `${order.shares / 1000} 張` : `${order.shares} 股（零股）`}</span>
+            <span className="tabular-nums text-zinc-300">{order.side === "buy" ? "最高" : "最低"} {order.limit} 元</span>
+            <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-[0.8125rem]", ORDER_STATUS[order.status].tone)}>
+              {ORDER_STATUS[order.status].label}{order.filled > 0 && order.filled < order.shares && `，已成交 ${order.filled.toLocaleString()} 股`}
+            </span>
+          </div>
+          <p className="mt-1 text-[0.8125rem] leading-relaxed text-zinc-400">{order.reason}</p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Logic({ account }: { account?: PaperAccount }) {
   if (!account) return <p className="px-4 pb-5 pt-2 text-sm leading-relaxed text-zinc-300">策略還沒決定。開戶時會寫下買進邏輯、賣出邏輯、停損與單股上限，之後要改就開新帳戶，成績才不會混在一起。</p>
   const blocks: [string, ReactNode][] = [
@@ -173,6 +199,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
               </dl>
             </section>
             <Panel title="買賣邏輯" note={account ? `${item.how}・版本 ${account.strategy_version}` : item.how}><Logic account={account} /></Panel>
+            {account && <Panel title="今日委託" note="價格到了才會成交，當天有效"><Orders orders={account.orders} automatic={item.kind === "rule" || item.kind === "benchmark"} /></Panel>}
             {own.length > 0 && <Panel title="總報酬率" note="從第一次買進開始"><PaperChart lines={own} /></Panel>}
             {account && (
               <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
