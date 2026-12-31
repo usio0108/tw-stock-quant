@@ -29,7 +29,7 @@
 
 之後用 `stop.cmd` 停止、`update.cmd` 更新，資料都會保留。
 
-**完整步驟看[使用手冊](docs/manual.md)**：Mac 與 Linux 安裝、第一次要等多久、更新、在網站裡問 AI、接到 Claude 或 ChatGPT、常見問題。
+**完整步驟看[使用手冊](docs/manual.md)**：Mac 與 Linux 安裝、第一次要等多久、更新、在網站裡問 AI、常見問題。
 
 - **不要執行 `docker compose down -v`，它會刪掉全部歷史資料。**
 - 金鑰存在 `.env`，不要傳給別人，也不要把網站開放給別人看：Fugle 與 FinMind 不允許轉散布資料。
@@ -48,14 +48,9 @@ npm --prefix frontend ci
 
 合併到 `main` 並通過測試後，會自動部署到 server。部署與歷史資料回補見 [維護文件](docs/MAINTAINERS.md)。
 
-## 用 AI 查資料
+## 在網站裡問 AI
 
-| 在哪裡用 | 怎麼接 |
-|---|---|
-| 網站裡的「問 AI」 | 左下角「設定 → AI agent」，用自己的 API key、本機模型，或這台電腦上已登入的 Claude Code、Codex（按「尋找」） |
-| Claude Code、Codex、Claude、ChatGPT | 自己把網站的 MCP 接口 `/mcp` 加進去 |
-
-步驟見[使用手冊](docs/manual.md#4-在網站裡問-ai)。看盤與選股的工具全部唯讀；只有外部連線能操作 AI 模擬帳戶，那是假錢，不會真的下單。
+左下角「設定 → AI agent」，用自己的 API key、本機模型，或這台電腦上已登入的 Claude Code、Codex（按「尋找」）。AI 只能查網站的資料，不能下單。步驟見[使用手冊](docs/manual.md#4-在網站裡問-ai)。
 
 ## 怎麼運作
 

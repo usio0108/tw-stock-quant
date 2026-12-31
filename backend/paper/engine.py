@@ -1,4 +1,4 @@
-"""模擬交易盤中引擎：交易時間每分鐘撮合委託、檢查停損，並執行不需要 agent 的策略。
+"""模擬交易引擎：交易時間每分鐘撮合委託、檢查停損；開盤前執行不需要 agent 的策略。
 
 python -m backend.paper.engine
 還沒有帳戶時不發任何請求。重啟後從 paper.db 接著做；停機期間不事後補成交。
@@ -9,12 +9,13 @@ import time
 from collections.abc import Callable
 from contextlib import closing
 from datetime import datetime
+from typing import Literal
 
 from backend.data import market_db
 from backend.data_service.sources import adjusted
 from backend.paper import db, rules, strategy, wake
 from backend.paper.close import _dividends
-from backend.paper.rules import Board, Quote
+from backend.paper.rules import Board, Quote, Security
 
 INTERVAL = 60  # 秒
 MAX_QUOTES = 20  # 每分鐘；Fugle 免費版 60 次，和看盤頁共用
@@ -22,6 +23,7 @@ EXPLAINED_GAP = 0.005  # 參考價與「前收減股利」的差距在這以內�
 
 logger = logging.getLogger("paper.engine")
 Fetch = Callable[[str, bool], dict | None]
+AUTOMATIC = {"benchmark": (strategy.benchmark, strategy.BENCHMARK), "rule": (strategy.rule, strategy.RULE)}
 
 
 class _Quotes:
@@ -62,15 +64,15 @@ class _Quotes:
 
 class Engine:
     def __init__(self, conn: sqlite3.Connection, fetch: Fetch = adjusted.board_quote,
-                 dividends: Callable[[str], list[dict]] = _dividends):
-        self.conn, self.fetch, self.dividends = conn, fetch, dividends
+                 dividends: Callable[[str], list[dict]] = _dividends, reference: Callable[[str], dict | None] = adjusted.reference):
+        self.conn, self.fetch, self.dividends, self.reference = conn, fetch, dividends, reference
         self.checked: dict[tuple[str, int, str], int] = {}  # (日期, 帳戶, 股票) → 今天除息的每股金額
 
     def tick(self, now: datetime) -> list[str]:
         """跑一分鐘；回傳錯誤訊息。"""
         day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         db.expire_orders(self.conn, now if now.time() >= rules.LAST_MATCH else day_start)
-        if now.weekday() > 4 or not rules.OPEN <= now.time() < rules.LAST_MATCH:
+        if now.weekday() > 4 or not strategy.DECIDE_FROM <= now.time() < rules.LAST_MATCH:
             return []
         quotes = _Quotes(self.fetch, now.date().isoformat())
         errors: list[str] = []
@@ -85,17 +87,16 @@ class Engine:
     def _account(self, row: sqlite3.Row, quotes: _Quotes, now: datetime) -> None:
         account_id = row["id"]
         account = db.load_account(self.conn, account_id, now)
+        if now.time() < rules.OPEN:
+            self._decide(row, quotes, now)
+            return
         ready = {ticker for ticker in account.positions
                  if ticker not in account.frozen and self._check_reference(account_id, ticker, quotes)}
         if row["stop_loss"] is not None:
             for ticker in sorted(ready):
                 self._stop(account_id, account, ticker, row["stop_loss"], quotes, now)
-        decide = {"benchmark": (strategy.benchmark, strategy.BENCHMARK), "rule": (strategy.rule, strategy.RULE)}.get(row["kind"])
-        outdated = decide and decide[1].version != row["strategy_version"]
-        if decide and not outdated and ready == set(account.positions) - set(account.frozen):
-            with closing(market_db.connect()) as market:
-                market.row_factory = sqlite3.Row
-                decide[0](self.conn, market, account_id, db.load_account(self.conn, account_id, now), quotes, now)
+        if ready == set(account.positions) - set(account.frozen):
+            self._decide(row, quotes, now)
         for order in self.conn.execute("SELECT id, ticker, board FROM orders WHERE account_id=? AND status='pending' ORDER BY id",
                                        (account_id,)).fetchall():
             if order["ticker"] in account.positions and order["ticker"] not in ready:
@@ -103,8 +104,30 @@ class Engine:
             quote = quotes.live(order["ticker"], order["board"])
             if quote:
                 db.fill_order(self.conn, order["id"], quote)
-        if outdated:
+        if self._outdated(row):
             raise RuntimeError("策略已經換版，這個帳戶不再下新單；請停用後重新開戶")
+
+    @staticmethod
+    def _outdated(row: sqlite3.Row) -> bool:
+        return row["kind"] in AUTOMATIC and AUTOMATIC[row["kind"]][1].version != row["strategy_version"]
+
+    def _decide(self, row: sqlite3.Row, quotes: _Quotes, now: datetime) -> None:
+        """自動執行的帳戶每天決策一次；開盤前就能做，不需要盤中報價。"""
+        if row["kind"] not in AUTOMATIC or self._outdated(row):
+            return
+        kind: Literal["stock", "etf"] = "etf" if row["kind"] == "benchmark" else "stock"
+
+        def opening(ticker: str) -> Security | None:
+            try:
+                data = self.reference(ticker)
+            except adjusted.SourceError as error:
+                quotes.errors.append(f"{ticker} {error}")
+                return None
+            return Security(kind, data["reference"], data["limit_up"], data["limit_down"]) if data and data["date"] == quotes.today else None
+
+        with closing(market_db.connect()) as market:
+            market.row_factory = sqlite3.Row
+            AUTOMATIC[row["kind"]][0](self.conn, market, row["id"], db.load_account(self.conn, row["id"], now), opening, now)
 
     def _check_reference(self, account_id: int, ticker: str, quotes: _Quotes) -> bool:
         """每天第一次交易前，確認昨天到今天的價格基準沒有變，或能用現金股利解釋；否則凍結。"""

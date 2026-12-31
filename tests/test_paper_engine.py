@@ -22,6 +22,12 @@ class Market:
         self.day, self.clock, self.price, self.reference, self.previous = 30, "09:01", {"0050": 9000, "2330": 10000}, {}, {}
         self.extra, self.asked, self.fails = {}, [], False
 
+    def opening(self, ticker):
+        if self.fails:
+            raise adjusted.SourceError("HTTP 429")
+        price = self.reference.get(ticker, self.previous.get(ticker, self.price[ticker]))
+        return {"date": self.extra.get("date", f"2026-12-{self.day}"), "reference": price, "limit_up": price * 11 // 10, "limit_down": price * 9 // 10}
+
     def fetch(self, ticker, odd):
         self.asked.append((ticker, odd))
         if self.fails:
@@ -57,7 +63,7 @@ def history(last, usual=80, until=date(2026, 12, 29), days=60):
 
 
 def run(engine, market, *clocks, day=30):
-    market.day = day
+    market.day, engine.reference = day, market.opening
     for clock in clocks:
         market.clock = clock
         errors = engine.tick(at(clock, day))
@@ -81,11 +87,11 @@ def state(conn, account, day=30):
 def test_0050_account_buys_everything_above_the_60_day_average(conn, market):
     account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29), initial_cents=10_000_000)
     engine = Engine(conn, market.fetch)
-    run(engine, market, "09:01", "09:05")
-    assert state(conn, account).positions == {}  # 委託剛送出，要等下一個報價
-    run(engine, market, "09:06", "09:07", "10:00")
+    run(engine, market, "08:44", "08:45", "08:46")
+    assert state(conn, account).positions == {} and market.asked == []  # 開盤前掛好單，不需要盤中報價
+    run(engine, market, "09:01", "09:02", "10:00")
     result = state(conn, account)
-    assert result.positions["0050"].shares == 1104 and result.cash < 9000 * 100  # 整張加零股，幾乎買滿
+    assert result.positions["0050"].shares == 1087  # 整張加零股；限價多留的 2% 隔天再補
     assert conn.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 1
 
 
@@ -94,7 +100,15 @@ def test_a_restart_continues_without_buying_twice(conn, market):
     run(Engine(conn, market.fetch), market, "09:05")
     for clock in ("09:06", "09:06", "09:07"):
         run(Engine(conn, market.fetch), market, clock)
-    assert state(conn, account).positions["0050"].shares == 1104
+    assert state(conn, account).positions["0050"].shares == 1087
+
+
+@pytest.mark.parametrize("price, bought", [(9180, True), (9185, False)])
+def test_an_opening_more_than_2_percent_higher_is_not_chased(conn, market, price, bought):
+    account = db.open_account(conn, "b", "benchmark", strategy.BENCHMARK, at("20:00", 29))
+    market.previous["0050"], market.price["0050"] = 9000, price
+    run(Engine(conn, market.fetch), market, "08:45", "09:01", "09:02")
+    assert ("0050" in state(conn, account).positions) == bought
 
 
 @pytest.mark.parametrize("extra", [{"trial": True}, {"halted": True}, {"closed": True}, {"date": "2026-12-29"}, {"ask": None}])

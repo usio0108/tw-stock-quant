@@ -6,8 +6,7 @@
 2. [第一次使用](#2-第一次使用)
 3. [平常的操作](#3-平常的操作)
 4. [在網站裡問 AI](#4-在網站裡問-ai)
-5. [在網站外面的 AI 使用](#5-在網站外面的-ai-使用)
-6. [遇到問題](#6-遇到問題)
+5. [遇到問題](#5-遇到問題)
 
 ## 1. 安裝
 
@@ -52,7 +51,7 @@ cp .env.example .env
 | `FUGLE_API_KEY` | Fugle 金鑰，必填 |
 | `FINMIND_TOKEN` | FinMind 金鑰 |
 | `ADMIN_PASSWORD` | 自己取一組管理頁密碼，至少 12 個英文字母與數字 |
-| `MCP_TOKEN` | 給 AI 連線用，執行 `openssl rand -hex 32` 產生 |
+| `MCP_TOKEN` | 聊天使用 Claude Code、Codex 時要有，執行 `openssl rand -hex 32` 產生 |
 
 啟動：
 
@@ -141,62 +140,7 @@ key 只存在你的瀏覽器。用 `http://` 從別台電腦連進來時沒有�
 - 網站不在這台電腦上時，先把這台電腦 `.env` 的 `MCP_TOKEN` 改成和網站相同，再執行一次 `chat.cmd 網址`，例如 `chat.cmd http://localhost:3000`。
 - Anthropic 沒有明確說明訂閱帳號能不能這樣使用，請先確認[使用條款](https://code.claude.com/docs/en/legal-and-compliance)。
 
-## 5. 在網站外面的 AI 使用
-
-第 4 節的設定只對網站裡的聊天有效。這裡的指令在「設定 → AI agent」最下面也有，網址會自動填好。想在 Claude Code、Codex、Claude 或 ChatGPT 裡直接查資料，要自己把網站的 MCP 接口加進去。
-
-需要兩樣東西：
-
-- **網址**：網站網址後面加 `/mcp`，例如 `http://localhost:3000/mcp`。
-- **金鑰**：`.env` 裡 `MCP_TOKEN=` 後面那一串。`install.cmd` 已經幫你產生。
-
-### 同一台電腦的 Claude Code、Codex
-
-把「你的金鑰」換成自己的，執行一次就好：
-
-```bash
-claude mcp add --scope user --transport http tw-stock http://localhost:3000/mcp --header "Authorization: Bearer 你的金鑰"
-codex mcp add tw-stock --url http://localhost:3000/mcp/你的金鑰
-```
-
-之後直接問「用 tw-stock 查台積電最近的籌碼」。
-
-### Claude、ChatGPT 的網頁與手機 App
-
-它們從雲端連過來，連不到你電腦上的 `localhost`，所以要先有公開的 HTTPS 網址。以下用免費的 [Tailscale](https://tailscale.com/download) 只公開 `/mcp`，網站的其他頁面不會公開。
-
-1. 在執行網站的電腦安裝 Tailscale 並登入。
-2. 執行下面這行。網站不是用 3000 埠時，換成你的：
-
-   ```bash
-   tailscale funnel --bg --https=443 --set-path=/mcp http://127.0.0.1:3000/mcp
-   ```
-
-   第一次會給一個連結，打開後同意啟用 Funnel 與 HTTPS，再執行一次。
-3. 執行 `tailscale funnel status`，會看到 `https://電腦名稱.xxxx.ts.net`。電腦名稱會出現在公開的憑證紀錄，不想公開就先在 Tailscale 後台改名。
-4. 確認其他頁面沒有公開：用瀏覽器打開 `https://電腦名稱.xxxx.ts.net/admin`，應該打不開。
-5. 加到你的 AI：
-
-| AI | 在哪裡加 | 網址 | 驗證 |
-|---|---|---|---|
-| Claude | 設定 → 連接器 → 新增自訂連接器 | `https://電腦名稱.xxxx.ts.net/mcp` | 標頭 `Authorization`，值 `Bearer 你的金鑰` |
-| ChatGPT | 新增自訂 MCP 伺服器；有些方案沒有這個功能 | `https://電腦名稱.xxxx.ts.net/mcp/你的金鑰` | 無 |
-
-電腦關機或睡眠時就連不到。要停止公開，執行 `tailscale funnel --https=443 --set-path=/mcp off`。
-
-### 能查什麼
-
-股票搜尋、股價與技術指標、基本面、籌碼、股利、重大訊息與新聞、選股名單、大盤、排行榜，以及某檔為什麼沒進名單、選股規則過去有沒有用。
-
-也能看模擬交易的帳戶與盤中行情。想讓 AI 操作假錢帳戶，直接跟它說，例如「幫我開一個模擬帳戶，叫動能，買進站上月線且法人連買的股票，跌破月線就賣，停損 8%」。最多 6 個，策略開戶後不能改。說「關閉動能這個帳戶」就會停用，紀錄會保留。這些都不會碰到真錢。
-
-### 注意安全
-
-- **金鑰等於密碼。** 放了金鑰的網址也一樣，不要截圖或貼給別人。
-- 外流時換一組：編輯 `.env` 的 `MCP_TOKEN`（至少 32 個字元），再執行 `install.cmd`。舊金鑰會失效，已經加好的 AI 也要改成新的。
-- AI 查到的資料會送到它的公司。
-
-## 6. 遇到問題
+## 5. 遇到問題
 
 | 狀況 | 怎麼做 |
 |---|---|
@@ -206,6 +150,3 @@ codex mcp add tw-stock --url http://localhost:3000/mcp/你的金鑰
 | 選股名單是空的 | 第一次還在抓資料，到管理頁看進度 |
 | 設定頁找不到 CLI | 再執行一次 `install.cmd`，並確認有安裝 Node.js、網站是用 `http://localhost` 打開 |
 | 聊天說 CLI 沒有回答 | 在終端機執行一次 `claude` 或 `codex`，確認已經登入 |
-| 外部 AI 回 401 | 金鑰不對，或 `Bearer` 後面少了空格 |
-| 外部 AI 回 404 | 網址少了 `/mcp`，或 `.env` 沒有 `MCP_TOKEN` |
-| 外部 AI 回 503 | `MCP_TOKEN` 少於 32 個字元，請換一組 |

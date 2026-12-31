@@ -49,20 +49,9 @@ Open http://localhost:3000. The market and stock pages work at once. The first s
 
 For development, install [uv](https://docs.astral.sh/uv/), Python 3.12 or later, and Node.js 22, then run `uv sync`, `npm --prefix frontend ci`, and `./scripts/dev.sh`. This does not run the daily sync.
 
-## Connect your own AI agent
+## Ask AI in the website
 
-The website has an MCP endpoint at `/mcp`. Set `MCP_TOKEN` in `.env` (at least 32 characters; create one with `openssl rand -hex 32`), restart the website, and set the same variable on your computer. Then add the endpoint:
-
-```bash
-claude mcp add --scope user --transport http tw-stock http://localhost:3000/mcp --header "Authorization: Bearer $MCP_TOKEN"
-codex mcp add tw-stock --url http://localhost:3000/mcp --bearer-token-env-var MCP_TOKEN
-```
-
-ChatGPT cannot send a custom header. Use `https://<your-host>/mcp/<your-token>` with no authentication instead. That URL is a secret: if it leaks, change `MCP_TOKEN`. Claude and ChatGPT chats connect from the cloud, so the website needs a public HTTPS address.
-
-All stock tools are read-only. The paper-trading tools can place and cancel orders in the AI paper accounts only. That is fake money, and nothing reaches a broker. Your agent sends the data it reads to its AI provider. Do not share the token, because Fugle and FinMind do not allow redistribution.
-
-To chat inside the website, open Settings → AI agent. Choose a cloud model with your own API key (Claude, OpenAI, Gemini, Grok, DeepSeek, or OpenRouter), a local model (Ollama or LM Studio), or your local CLI. For the CLI option, sign in to Claude Code or Codex, then choose the local CLI option and click the search button (尋找). On Mac and Linux, run `node scripts/agent-bridge.mjs` first. This needs Node.js 22. Set `AI_CHAT=off` in `.env` to turn the chat off for everyone.
+Open Settings → AI agent. Choose a cloud model with your own API key (Claude, OpenAI, Gemini, Grok, DeepSeek, or OpenRouter), a local model (Ollama or LM Studio), or your local CLI. For the CLI option, sign in to Claude Code or Codex, then choose the local CLI option and click the search button (尋找). On Mac and Linux, run `node scripts/agent-bridge.mjs` first. This needs Node.js 22. The AI can only read the website's data. `MCP_TOKEN` must be set in `.env` for the CLI option; `install.cmd` creates it. Set `AI_CHAT=off` in `.env` to turn the chat off for everyone.
 
 The full [user manual](docs/manual.md) is in Traditional Chinese.
 
