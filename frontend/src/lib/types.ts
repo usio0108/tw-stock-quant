@@ -493,6 +493,15 @@ export interface AdminStatus {
   database_bytes: number
 }
 
+// ─── /api/version ───────────────────────────────────────────────────────────────
+// [真實] 比對 GitHub main 的版本號
+
+export interface VersionStatus {
+  current: string
+  latest: string | null // null＝這次查不到
+  update_available: boolean
+}
+
 // ─── 中台 /admin/paper ──────────────────────────────────────────────────────────
 // [真實] data/paper.db 的模擬交易；沒有帳戶時 accounts 是空的，不放假資料
 

@@ -25,7 +25,7 @@ This project provides the code and the screening strategy, not the data. Each pe
 2. Clone the project with Git, or download the ZIP from GitHub and extract it.
 3. Double-click `install.cmd` and follow the prompts, which are in Chinese. It asks for your keys and tests them, creates the passwords, starts the website, and offers to open the paper trading accounts.
 
-`update.cmd` gets the new version and needs a Git clone. `stop.cmd` stops the app. Both keep your data. Your keys are in `.env`. Do not share that file.
+The website checks GitHub for a new version every six hours and shows a notice. It does not update by itself. `update.cmd` gets the new version and needs a Git clone. `stop.cmd` stops the app. Both keep your data. Your keys are in `.env`. Do not share that file.
 
 ### Mac and Linux
 

@@ -32,7 +32,7 @@
 | [Fugle](https://developer.fugle.tw) | 必填，免費 | 看不到個股 K 線，沒有技術面名單，模擬交易不會動 |
 | [FinMind](https://finmindtrade.com) | 建議填，免費 | 第一次補財報會從約 9 小時變成約 16 小時 |
 
-- 更新：雙擊 `update.cmd`（要用 Git 下載的才行）。停止：雙擊 `stop.cmd`，要再啟動就執行 `install.cmd`。資料都會保留。
+- 停止：雙擊 `stop.cmd`，資料會保留。要再啟動就執行 `install.cmd`。
 - Windows 跳出安全性警告時，可以先用記事本打開 `install.cmd` 和 `scripts/windows.ps1` 看內容再決定。
 - 金鑰存在 `.env`，是你個人的，不要傳給別人，也不要把網站開放給別人看：Fugle 與 FinMind 不允許轉散布資料。
 
@@ -68,6 +68,16 @@ docker compose -p tw-stock-quant up -d --build --wait
 補歷史會在凌晨 1 點暫停，隔天接著補，不用手動處理。之後每天凌晨 02:00 自動更新。進度可以看管理頁，或執行 `docker compose -p tw-stock-quant logs --tail 20 securities-sync`。
 
 資料存在 Docker 的 `stock-data` volume。**不要執行 `docker compose down -v`，它會刪掉全部歷史資料。**
+
+### 更新
+
+網站會定期檢查 GitHub，有新版時在頁面最上方提醒，不會自動更新。更新時資料都會保留：
+
+- **Windows，用 Git 下載的**：雙擊 `update.cmd`。
+- **下載 ZIP 的**：重新下載並解壓縮，把舊資料夾的 `.env` 複製過去，再執行 `install.cmd`。
+- **Mac、Linux**：`git pull --ff-only`，再執行上面的啟動指令。
+
+模擬交易有掛單時，建議收盤後再更新，更新期間不會撮合。
 
 ### 開發
 
