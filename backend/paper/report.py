@@ -29,12 +29,17 @@ def _pct(value: float) -> float:
     return round(value * 100, 2)
 
 
-def _market_curve(market: sqlite3.Connection, days: list[str]) -> list[dict]:
-    """同一段期間一直持有 0050 的報酬率（還原價，含股利、不含費用）；從第一天的前一個收盤算起。"""
+def _market_curve(market: sqlite3.Connection, days: list[str], started_at: str) -> list[dict]:
+    """同一段期間一直持有 0050 的報酬率（還原價，含股利、不含費用）。
+
+    從第一天的前一個收盤算起；當天收盤後才開的帳戶買不到那天的漲跌，從當天收盤算起。
+    """
     if not days:
         return []
-    base = market.execute("SELECT close_cents FROM daily_prices_adjusted WHERE ticker=? AND trade_date<? ORDER BY trade_date DESC LIMIT 1",
-                          (rules.BENCHMARK, days[0])).fetchone()
+    opened = datetime.fromisoformat(started_at)
+    missed = opened.date().isoformat() == days[0] and opened.time() >= rules.LAST_MATCH
+    base = market.execute("SELECT close_cents FROM daily_prices_adjusted WHERE ticker=? AND (trade_date<? OR (? AND trade_date=?))"
+                          " ORDER BY trade_date DESC LIMIT 1", (rules.BENCHMARK, days[0], missed, days[0])).fetchone()
     closes = dict(market.execute("SELECT trade_date, close_cents FROM daily_prices_adjusted WHERE ticker=? AND trade_date BETWEEN ? AND ?",
                                  (rules.BENCHMARK, days[0], days[-1])).fetchall())
     return [{"date": day, "return_pct": _pct(closes[day] / base[0] - 1)} for day in days if day in closes] if base else []
@@ -80,7 +85,7 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
     cost = sum(held.cost for held in state.positions.values())
     # 少一檔價格就算不出來，回 None 而不是當成 0
     value = None if None in priced.values() else sum(held.shares * (priced[ticker] or 0) for ticker, held in state.positions.items())
-    hold = _market_curve(market, [day["trade_date"] for day in days])
+    hold = _market_curve(market, [day["trade_date"] for day in days], row["started_at"])
     previous = days[-2]["equity"] if len(days) > 1 else initial
     return {
         "id": account_id, "name": row["name"], "kind": row["kind"], "strategy_version": row["strategy_version"],

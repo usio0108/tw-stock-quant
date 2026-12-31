@@ -300,3 +300,12 @@ def test_report_compares_with_simply_holding_0050(conn):
         conn.execute("INSERT INTO daily_equity VALUES (?, '2026-12-29', 101000000, 0)", (account,))
     [result] = report.build()["accounts"]
     assert (result["return_pct"], result["market_pct"]) == (1.0, 12.5)
+
+
+@pytest.mark.parametrize("started_at, expected", [("2026-12-30T08:30:00+08:00", 0.77), ("2026-12-30T17:21:00+08:00", 0.0)])
+def test_an_account_opened_after_the_close_is_not_compared_with_that_day(tmp_path, monkeypatch, started_at, expected):
+    monkeypatch.setattr(market_db, "DB_PATH", tmp_path / "market.db")
+    with closing(market_db.connect()) as market:
+        market.executemany("INSERT INTO daily_prices_adjusted(ticker, trade_date, open_cents, high_cents, low_cents, close_cents, volume_shares)"
+                           " VALUES ('0050',?,1,1,1,?,1)", [("2026-12-29", 9080), ("2026-12-30", 9150)])
+        assert report._market_curve(market, ["2026-12-30"], started_at) == [{"date": "2026-12-30", "return_pct": expected}]
