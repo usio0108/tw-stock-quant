@@ -23,10 +23,10 @@ function Verdict({ views, started }: { views: View[]; started: boolean }) {
     return (
       <section aria-labelledby="verdict" className="surface px-5 py-5 md:px-6">
         <h2 id="verdict" className="flex items-center gap-2.5 text-xl font-semibold text-white">
-          <CircleDashed size={20} aria-hidden="true" className="text-sky-400" />{opened ? "等第一次收盤結算" : "還沒開始交易"}
+          <CircleDashed size={20} aria-hidden="true" className="text-sky-400" />{opened ? "還沒有第一筆收盤成績" : "還沒開始交易"}
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
-          {opened ? "隔天凌晨會算出第一筆報酬率。" : "每個帳戶各用 100 萬元開始。開始買進後，這裡會畫出報酬率曲線。"}
+          {opened ? "每個交易日收盤後約 13:35 結算。第一次買進那天結算後，這裡會比較各帳戶的報酬率。" : "每個帳戶各用 100 萬元開始。開始買進後，這裡會畫出報酬率曲線。"}
         </p>
       </section>
     )
@@ -41,7 +41,7 @@ function Verdict({ views, started }: { views: View[]; started: boolean }) {
       </h2>
       <p className="mt-1.5 text-sm text-zinc-400">
         {account.days < TRIAL_DAYS ? `這個帳戶第 ${account.days} 個交易日，滿 ${TRIAL_DAYS} 日前只檢查系統，還不能判斷好壞。` : `已經 ${account.days} 個交易日。幾個月的成績仍可能只是運氣。`}
-        {account.as_of && `　收盤資料 ${formatDate(account.as_of)}`}
+        {account.as_of && `　收盤資料 ${formatDate(account.as_of)}${account.provisional ? "（暫定，下次開盤前用官方資料校正）" : ""}`}
       </p>
     </section>
   )

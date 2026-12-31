@@ -559,6 +559,7 @@ export interface PaperAccount {
   started_at: string
   initial_cents: number
   as_of: string | null // null＝還沒結算過，以下數字也是 null
+  provisional: boolean // 最近一天是收盤後的暫定成績，開盤前會用官方收盤價校正
   days: number // 已結算的交易日數
   cash_cents: number // 戶頭裡的現金，已含已實現的賺賠
   holdings_cents: number | null // 持股市值（今天的即時價，沒有就用最近收盤價）；null＝有持股沒有價格

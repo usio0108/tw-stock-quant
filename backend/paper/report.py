@@ -29,15 +29,29 @@ def _pct(value: float) -> float:
     return round(value * 100, 2)
 
 
-def _market_curve(market: sqlite3.Connection, days: list[str]) -> list[dict]:
-    """同一段期間一直持有 0050 的報酬率（還原價，含股利、不含費用）；從第一天的前一個收盤算起。"""
+def _benchmark_closes(conn: sqlite3.Connection, market: sqlite3.Connection) -> dict[str, float]:
+    """0050 每天的還原收盤；當天的還原價要到凌晨才同步，先用結算時記下的漲跌接上去。"""
+    closes: dict[str, float] = dict(market.execute(
+        "SELECT trade_date, close_cents FROM daily_prices_adjusted WHERE ticker=? ORDER BY trade_date", (rules.BENCHMARK,)).fetchall())
+    for day, change in conn.execute("SELECT trade_date, MAX(market_change) FROM equity_estimates GROUP BY trade_date ORDER BY trade_date").fetchall():
+        if closes and day > (last := max(closes)):
+            before = market.execute("SELECT MAX(trade_date) FROM daily_prices_raw WHERE trade_date<?", (day,)).fetchone()[0]
+            if before is None or before <= last:  # 中間缺一天就接不上，寧可不顯示
+                closes[day] = closes[last] * change
+    return closes
+
+
+def _market_curve(closes: dict[str, float], days: list[str], started_at: str) -> list[dict]:
+    """同一段期間一直持有 0050 的報酬率（還原價，含股利、不含費用）。
+
+    從第一天的前一個收盤算起；當天收盤後才開的帳戶買不到那天的漲跌，從當天收盤算起。
+    """
     if not days:
         return []
-    base = market.execute("SELECT close_cents FROM daily_prices_adjusted WHERE ticker=? AND trade_date<? ORDER BY trade_date DESC LIMIT 1",
-                          (rules.BENCHMARK, days[0])).fetchone()
-    closes = dict(market.execute("SELECT trade_date, close_cents FROM daily_prices_adjusted WHERE ticker=? AND trade_date BETWEEN ? AND ?",
-                                 (rules.BENCHMARK, days[0], days[-1])).fetchall())
-    return [{"date": day, "return_pct": _pct(closes[day] / base[0] - 1)} for day in days if day in closes] if base else []
+    opened = datetime.fromisoformat(started_at)
+    missed = opened.date().isoformat() == days[0] and opened.time() >= rules.LAST_MATCH
+    base = max((day for day in closes if day < days[0] or (missed and day == days[0])), default=None)
+    return [{"date": day, "return_pct": _pct(closes[day] / closes[base] - 1)} for day in days if day in closes] if base else []
 
 
 def _live(tickers: set[str]) -> dict[str, Price]:
@@ -59,11 +73,14 @@ def _live(tickers: set[str]) -> dict[str, Price]:
         return dict(found for found in pool.map(fetch, sorted(tickers)) if found)
 
 
-def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.Row, live: dict[str, Price]) -> dict:
+def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.Row, live: dict[str, Price],
+             benchmark: dict[str, float]) -> dict:
     account_id, now = row["id"], market_db.now()
     initial = conn.execute("SELECT cash_delta FROM ledger WHERE account_id=? AND kind='initial'", (account_id,)).fetchone()[0]
-    days = conn.execute("SELECT trade_date, cash_cents, cash_cents + holdings_cents AS equity FROM daily_equity"
-                        " WHERE account_id=? ORDER BY trade_date", (account_id,)).fetchall()
+    days = conn.execute("SELECT trade_date, cash_cents, cash_cents + holdings_cents AS equity, 0 AS provisional FROM daily_equity WHERE account_id=:id"
+                        " UNION ALL SELECT trade_date, cash_cents, cash_cents + holdings_cents, 1 FROM equity_estimates WHERE account_id=:id"
+                        " AND trade_date > COALESCE((SELECT MAX(trade_date) FROM daily_equity WHERE account_id=:id), '')"
+                        " ORDER BY trade_date", {"id": account_id}).fetchall()
     peak, drawdown = initial, 0.0
     for day in days:
         peak = max(peak, day["equity"])
@@ -80,12 +97,12 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
     cost = sum(held.cost for held in state.positions.values())
     # 少一檔價格就算不出來，回 None 而不是當成 0
     value = None if None in priced.values() else sum(held.shares * (priced[ticker] or 0) for ticker, held in state.positions.items())
-    hold = _market_curve(market, [day["trade_date"] for day in days])
+    hold = _market_curve(benchmark, [day["trade_date"] for day in days], row["started_at"])
     previous = days[-2]["equity"] if len(days) > 1 else initial
     return {
         "id": account_id, "name": row["name"], "kind": row["kind"], "strategy_version": row["strategy_version"],
         "buy_logic": row["buy_logic"], "sell_logic": row["sell_logic"], "max_weight": row["max_weight"], "stop_loss": row["stop_loss"],
-        "started_at": row["started_at"], "initial_cents": initial, "as_of": last and last["trade_date"], "days": len(days),
+        "started_at": row["started_at"], "initial_cents": initial, "as_of": last and last["trade_date"], "provisional": bool(last and last["provisional"]), "days": len(days),
         "cash_cents": state.cash, "holdings_cents": value,
         "priced_at": min(times) if times else None,
         "unrealized_cents": None if value is None else value - cost,
@@ -167,5 +184,6 @@ def build() -> dict:
         rows = conn.execute("SELECT * FROM accounts WHERE active=1 ORDER BY id").fetchall()
         now = market_db.now()
         live = _live({ticker for row in rows for ticker in db.load_account(conn, row["id"], now).positions})
-        return {"rules": RULES, "accounts": [_account(conn, market, row, live) for row in rows],
+        benchmark = _benchmark_closes(conn, market)
+        return {"rules": RULES, "accounts": [_account(conn, market, row, live, benchmark) for row in rows],
                 "engine_alert": _engine_alert(conn) if rows else None}
