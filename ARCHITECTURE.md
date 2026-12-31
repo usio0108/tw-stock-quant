@@ -151,6 +151,7 @@ tw-stock-quant/
 | `filing_facts`（ticker, year, facts, fetched_at） | 年報解析出的長債與是否發行普通股，只有會影響 F-score 是否過關的公司才查 |
 | `fundamental_scan`（ticker, status, period, rules, scanned_at） | 最近一次全市場基本面掃描，每次整表替換 |
 | `chip_daily`（ticker, trade_date, foreign／trust／dealer_net, margin_balance, short_balance, fetched_at） | 每日法人買賣超（股）與融資融券餘額（張），`backend/data/chip_sync.py`；每次補最近 14 天，更早用 `--from` |
+| `daily_valuation`（ticker, trade_date, pe, pb, dividend_yield） | 每日本益比、淨值比、殖利率，`backend/data/valuation_sync.py` 從交易所整批寫入；NULL＝不計算 |
 | `big_holders`（ticker, as_of, ratio, fetched_at）、`issued_shares`（ticker, shares, fetched_at） | 每週千張大戶比例（官方只給最新一週，漏掉補不回來）與最新發行股數 |
 | `market_context`（trade_date, taiex, ma60, 四項風險讀值, raw_state, state, computed_at） | 每日市場環境，每次整表重算近一年 |
 | `securities-sync` 服務（`backend/data/securities_sync.py`） | docker-compose 內於啟動時與每天台北 02:00 同步；任一市場抓取或解析失敗、某市場零股票列、或單市場將下架超過 5% 皆整批中止 |
