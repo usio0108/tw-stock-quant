@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowDownRight, ArrowUpRight, Ban, ChevronDown, ChevronLeft, Coins, NotebookPen, Wrench, type LucideIcon } from "lucide-react"
+import { ArrowDownRight, ArrowUpRight, Ban, ChevronLeft, Coins, NotebookPen, Wrench, type LucideIcon } from "lucide-react"
 import { Panel } from "@/components/panel"
 import { requireAdmin } from "@/lib/admin-auth"
 import { fetchFromDataService } from "@/lib/data-service-client"
@@ -15,56 +15,48 @@ import { ACCOUNTS, Balance, bySlot, curves, EngineAlert, FOCUS, money, percent, 
 
 export const metadata: Metadata = { title: "模擬帳戶｜台股分析" }
 
-const CELL = "whitespace-nowrap px-2.5 py-3 text-right tabular-nums"
+const sharesText = (shares: number) => shares % 1000 ? `${shares.toLocaleString()} 股` : `${shares / 1000} 張`
+
+/** 上面是主要數字，下面是對照用的數字 */
+function Figure({ name, value, below, tone, className }: { name: string; value: string; below: string; tone?: string; className?: string }) {
+  return (
+    <div className={cn("whitespace-nowrap tabular-nums md:text-right", className)}>
+      <dt className="text-[0.8125rem] text-zinc-400">{name}</dt>
+      <dd className={cn("mt-0.5 text-base font-medium text-zinc-100", tone)}>{value}</dd>
+      <dd className={cn("text-[0.8125rem] text-zinc-400", tone)}>{below}</dd>
+    </div>
+  )
+}
 
 function Holdings({ rows }: { rows: PaperHolding[] }) {
   if (!rows.length) return <p className="px-4 pb-5 pt-3 text-sm text-zinc-400">目前全部是現金，沒有持股。</p>
   return (
-    <>
-      <ul className="divide-y divide-white/6 px-4 pb-2 md:hidden">
-        {rows.map((row) => (
-          <li key={row.ticker} className="py-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <Link href={`/stock/${row.ticker}`} className={cn("font-medium text-zinc-100 hover:underline", FOCUS)}>{row.name}<span className="ml-1.5 text-[0.8125rem] font-normal text-zinc-400">{row.ticker}</span></Link>
-              <span className={cn("tabular-nums", changeColor(row.return_pct))}>{percent(row.return_pct)}</span>
-            </div>
-            <p className="mt-1 text-[0.8125rem] tabular-nums text-zinc-400">{row.shares.toLocaleString()} 股・成本 {row.average_cost}・收盤 {row.price ?? "—"}・占 {row.weight_pct?.toFixed(1) ?? "—"}%</p>
-            <p className="mt-0.5 text-[0.8125rem] text-zinc-400"><StopText row={row} /></p>
-          </li>
-        ))}
-      </ul>
-      <div className="hidden overflow-x-auto md:block"><table className="w-full text-sm">
-        <thead className="text-[0.8125rem] text-zinc-400">
-          <tr className="border-b border-white/7">
-            <th scope="col" className="px-4 py-2 text-left font-normal">股票</th>
-            {["股數", "平均成本", "收盤價", "報酬率", "占比"].map((name) => <th key={name} scope="col" className="px-2.5 py-2 text-right font-normal">{name}</th>)}
-            <th scope="col" className="px-4 py-2 text-right font-normal">狀態</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-white/6">
-          {rows.map((row) => (
-            <tr key={row.ticker} className="hover:bg-white/3">
-              <th scope="row" className="whitespace-nowrap px-4 py-3 text-left font-medium text-zinc-100"><Link href={`/stock/${row.ticker}`} className={cn("hover:underline", FOCUS)}>{row.name}</Link><span className="ml-1.5 text-[0.8125rem] font-normal text-zinc-400">{row.ticker}</span></th>
-              <td className={CELL}>{row.shares.toLocaleString()}</td>
-              <td className={CELL}>{row.average_cost.toFixed(2)}</td>
-              <td className={CELL}>{row.price?.toFixed(2) ?? "—"}</td>
-              <td className={cn(CELL, "font-medium", changeColor(row.return_pct))}>{percent(row.return_pct)}</td>
-              <td className={CELL}>{row.weight_pct?.toFixed(1) ?? "—"}%</td>
-              <td className="whitespace-nowrap px-4 py-3 text-right text-[0.8125rem] text-zinc-400"><StopText row={row} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
-    </>
+    <ul className="divide-y divide-white/6 px-4 pb-2">
+      {rows.map((row) => (
+        <li key={row.ticker} className="grid gap-x-6 gap-y-3 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:items-center">
+          <div>
+            <Link href={`/stock/${row.ticker}`} className={cn("text-base font-medium text-zinc-100 hover:underline", FOCUS)}>{row.name}<span className="ml-1.5 text-[0.8125rem] font-normal text-zinc-400">{row.ticker}</span></Link>
+            <p className="mt-0.5 text-sm tabular-nums text-zinc-200">{sharesText(row.shares)}</p>
+            <Status row={row} />
+          </div>
+          <dl className="grid grid-cols-3 gap-x-3">
+            <Figure name={row.is_live ? "現價" : row.frozen ? "估價" : "收盤價"} value={row.price?.toFixed(2) ?? "—"} below={`成本 ${row.average_cost.toFixed(2)}`} />
+            <Figure name="市值" value={row.value == null ? "—" : money(row.value)} below={row.weight_pct == null ? "—" : `占 ${row.weight_pct.toFixed(1)}%`} />
+            <Figure name="賺賠" value={row.profit == null ? "—" : `${row.profit > 0 ? "+" : row.profit < 0 ? "−" : ""}${money(Math.abs(row.profit))}`} below={percent(row.return_pct)} tone={changeColor(row.return_pct)} className="text-right" />
+          </dl>
+        </li>
+      ))}
+    </ul>
   )
 }
 
-function StopText({ row }: { row: PaperHolding }) {
-  if (row.frozen) return <span className="text-amber-300">暫停買賣</span>
-  const wait = row.sellable === 0 ? "今天不能賣・" : ""
-  if (row.price == null) return `${wait}沒有收盤價`
-  if (row.stop_distance_pct == null) return row.sellable === 0 ? "今天不能賣" : "可以賣"
-  return row.stop_distance_pct <= 0 ? <span className="text-amber-300">{wait}已跌破停損價</span> : `${wait}再跌 ${row.stop_distance_pct.toFixed(1)}% 停損`
+function Status({ row }: { row: PaperHolding }) {
+  const stop = row.stop_distance_pct
+  const lines: [string, boolean][] = row.frozen ? [["暫停買賣，等人工確認", true]] : [
+    ...(stop == null ? [] : [[stop <= 0 ? "已跌破停損價" : `再跌 ${stop.toFixed(1)}% 自動停損`, stop <= 0] as [string, boolean]]),
+    ...(row.sellable === 0 ? [["今天買的，下個交易日才能賣", false] as [string, boolean]] : []),
+  ]
+  return lines.map(([text, warn]) => <p key={text} className={cn("text-[0.8125rem]", warn ? "text-amber-300" : "text-zinc-400")}>{text}</p>)
 }
 
 const EVENTS: Record<Exclude<PaperEvent["kind"], "decision">, { label: string; icon: LucideIcon }> = {
@@ -81,7 +73,7 @@ function Timeline({ events }: { events: PaperEvent[] }) {
         const Icon = decision ? (event.rejected ? Ban : NotebookPen) : EVENTS[event.kind].icon
         const title = decision
           ? `${event.phase === "preopen" ? "開盤前計畫" : "盤中決策"}${event.rejected ? "被拒絕" : ""}`
-          : `${EVENTS[event.kind].label} ${event.name}${event.shares ? ` ${event.shares.toLocaleString()} 股` : ""}`
+          : `${EVENTS[event.kind].label} ${event.name}${event.shares ? ` ${sharesText(event.shares)}` : ""}`
         return (
           <li key={index} className="relative flex gap-3 pb-4 last:pb-0">
             {index < events.length - 1 && <span aria-hidden="true" className="absolute left-[0.8125rem] top-8 h-[calc(100%-2rem)] w-px bg-white/8" />}
@@ -91,8 +83,14 @@ function Timeline({ events }: { events: PaperEvent[] }) {
                 <span className="font-medium text-zinc-100">{title}{!decision && event.price != null && <span className="ml-1.5 font-normal tabular-nums text-zinc-300">@ {event.price}</span>}</span>
                 <time dateTime={event.at} className="text-[0.8125rem] tabular-nums text-zinc-400">{event.kind === "dividend" ? formatDate(event.at.slice(5, 10)) : formatTimeShort(event.at)}</time>
               </p>
-              {decision && event.thesis_holds != null && <p className="mt-0.5 text-[0.8125rem] text-zinc-300">早上的理由{event.thesis_holds ? "仍成立" : "不成立了"}</p>}
-              {event.text && <p className="mt-0.5 text-[0.8125rem] leading-relaxed text-zinc-400">{event.text}</p>}
+              {decision && event.thesis_holds === false && <p className="mt-0.5 text-[0.8125rem] text-zinc-300">早上的理由不成立了</p>}
+              {event.text && (
+                <details className="group mt-0.5">
+                  <summary title="點一下看完整理由" className={cn("cursor-pointer list-none rounded text-[0.8125rem] leading-relaxed text-zinc-400 hover:text-zinc-200 [&::-webkit-details-marker]:hidden", FOCUS)}>
+                    <span className="line-clamp-1 group-open:line-clamp-none">{event.text}</span>
+                  </summary>
+                </details>
+              )}
               {event.kind === "dividend" && <p className="mt-0.5 text-[0.8125rem] tabular-nums text-zinc-400">{money(event.cash)} 元</p>}
               {decision && event.rejected && <p className="mt-0.5 text-[0.8125rem] text-amber-300">{event.rejected}</p>}
             </div>
@@ -103,59 +101,41 @@ function Timeline({ events }: { events: PaperEvent[] }) {
   )
 }
 
-const ORDER_STATUS: Record<PaperOrder["status"], { label: string; tone: string }> = {
-  pending: { label: "掛單中", tone: "bg-sky-400/12 text-sky-300" }, filled: { label: "已成交", tone: "bg-white/10 text-zinc-100" },
-  cancelled: { label: "已取消", tone: "bg-zinc-400/10 text-zinc-400" }, expired: { label: "收盤失效", tone: "bg-zinc-400/10 text-zinc-400" },
-}
-
-function Orders({ orders, automatic }: { orders: PaperOrder[]; automatic: boolean }) {
-  if (!orders.length) return <p className="px-4 pb-5 pt-2 text-sm text-zinc-400">今天還沒有委託。{automatic && "這個帳戶每個交易日 09:05 自動決定，沒有要買賣時，原因會寫在交易紀錄。"}</p>
+function Waiting({ orders }: { orders: PaperOrder[] }) {
   return (
     <ul className="divide-y divide-white/6 px-4 pb-2">
       {orders.map((order) => (
-        <li key={order.id} className="py-3">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-            <span className="font-medium text-zinc-100">{order.side === "buy" ? "買進" : "賣出"} {order.name}<span className="ml-1.5 text-[0.8125rem] font-normal text-zinc-400">{order.ticker}</span></span>
-            <span className="tabular-nums text-zinc-200">{order.board === "lot" ? `${order.shares / 1000} 張` : `${order.shares} 股（零股）`}</span>
-            <span className="tabular-nums text-zinc-300">{order.side === "buy" ? "最高" : "最低"} {order.limit} 元</span>
-            <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-[0.8125rem]", ORDER_STATUS[order.status].tone)}>
-              {ORDER_STATUS[order.status].label}{order.filled > 0 && order.filled < order.shares && `，已成交 ${order.filled.toLocaleString()} 股`}
-            </span>
-          </div>
-          <p className="mt-1 text-[0.8125rem] leading-relaxed text-zinc-400">{order.reason}</p>
+        <li key={order.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-3 text-sm">
+          <span className="font-medium text-zinc-100">{order.side === "buy" ? "買進" : "賣出"} {order.name}<span className="ml-1.5 text-[0.8125rem] font-normal text-zinc-400">{order.ticker}</span></span>
+          <span className="tabular-nums text-zinc-200">{sharesText(order.shares)}{order.filled > 0 && <span className="text-zinc-400">，已成交 {sharesText(order.filled)}</span>}</span>
+          <span className="ml-auto tabular-nums text-zinc-200">{order.limit} 元{order.side === "buy" ? "以下買" : "以上賣"}</span>
         </li>
       ))}
     </ul>
   )
 }
 
-function Logic({ account }: { account?: PaperAccount }) {
-  if (!account) return <p className="px-4 pb-5 pt-2 text-sm leading-relaxed text-zinc-300">策略還沒決定。開戶時會寫下買進邏輯、賣出邏輯、停損與單股上限，之後要改就開新帳戶，成績才不會混在一起。</p>
-  const blocks: [string, ReactNode][] = [
+function Logic({ account, rules }: { account?: PaperAccount; rules: PaperReport["rules"] }) {
+  const blocks: [string, ReactNode][] = account ? [
     ["什麼時候買", account.buy_logic], ["什麼時候賣", account.sell_logic],
     ["停損", account.stop_loss == null ? "沒有固定停損，由策略決定" : `跌破平均成本 ${+(account.stop_loss * 100).toFixed(1)}% 自動賣出`],
     ["單股上限", account.max_weight == null ? "不設上限" : `總資產的 ${+(account.max_weight * 100).toFixed(1)}%`],
-  ]
+  ] : []
   return (
-    <dl className="grid gap-x-8 gap-y-4 px-4 pb-5 pt-2 text-sm leading-relaxed md:grid-cols-2">
-      {blocks.map(([name, text]) => <div key={name}><dt className="text-[0.8125rem] text-zinc-400">{name}</dt><dd className="mt-0.5 whitespace-pre-line text-zinc-100">{text}</dd></div>)}
-    </dl>
-  )
-}
-
-function Rules({ rules }: { rules: PaperReport["rules"] }) {
-  return (
-    <details className="surface group">
-      <summary className={cn("flex min-h-12 cursor-pointer list-none items-center rounded-2xl px-4 text-[0.9375rem] font-semibold text-zinc-100 [&::-webkit-details-marker]:hidden", FOCUS)}>
-        共同交易規則<ChevronDown size={16} aria-hidden="true" className="ml-auto text-zinc-400 transition-transform group-open:rotate-180" />
-      </summary>
-      <ul className="list-disc space-y-1.5 pb-5 pl-9 pr-4 pt-1 text-sm leading-relaxed text-zinc-300">
+    <div className="px-4 pb-5 pt-2 text-sm leading-relaxed">
+      {account ? (
+        <dl className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+          {blocks.map(([name, text]) => <div key={name}><dt className="text-[0.8125rem] text-zinc-400">{name}</dt><dd className="mt-0.5 whitespace-pre-line text-zinc-100">{text}</dd></div>)}
+        </dl>
+      ) : <p className="text-zinc-300">策略還沒決定。開戶時會寫下買進邏輯、賣出邏輯、停損與單股上限，之後要改就開新帳戶，成績才不會混在一起。</p>}
+      <h3 className="mt-5 border-t border-white/7 pt-4 text-[0.8125rem] text-zinc-400">四個帳戶共同的規則</h3>
+      <ul className="mt-1.5 list-disc space-y-1 pl-5 text-zinc-300">
         <li>每個帳戶 {money(rules.initial_cents / 100)} 元開始，中途不加錢。</li>
         <li>錢夠買一張就只買整張，不夠才買零股。整張不限檔數，零股最多 {rules.max_odd_tickers} 檔。只買 0050 的帳戶會連零股一起買滿。</li>
-        <li>當天買進的股票，當天不能賣。</li>
+        <li>當天買進的股票，當天不能賣。掛單只有當天有效，沒成交就在收盤後取消。</li>
         <li>手續費買賣各 {rules.commission_ppm / 10_000}%，最低 {rules.min_fee_cents / 100} 元；賣出再收證交稅 {rules.tax_ppm / 10_000}%。</li>
       </ul>
-    </details>
+    </div>
   )
 }
 
@@ -167,6 +147,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
   const report = await fetchFromDataService<PaperReport>("/admin/paper").catch(() => null)
   const accounts = bySlot(report?.accounts)
   const account = accounts.get(item.kind)
+  const waiting = account?.orders.filter((order) => order.status === "pending") ?? []
   const own = curves(accounts, [item.kind])
   const Icon = item.icon
 
@@ -198,16 +179,17 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ k
                 <Stat name="開始日">{account ? formatDate(account.started_at.slice(0, 10)) : "—"}</Stat>
               </dl>
             </section>
-            <Panel title="買賣邏輯" note={account ? `${item.how}・版本 ${account.strategy_version}` : item.how}><Logic account={account} /></Panel>
-            {account && <Panel title="今日委託" note="價格到了才會成交，當天有效"><Orders orders={account.orders} automatic={item.kind === "rule" || item.kind === "benchmark"} /></Panel>}
             {own.length > 0 && <Panel title="總報酬率" note="從第一次買進開始"><PaperChart lines={own} /></Panel>}
             {account && (
               <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-                <Panel title="目前持股"><Holdings rows={account.holdings} /></Panel>
-                <Panel title="交易紀錄" note="含每次決策的理由"><Timeline events={account.events} /></Panel>
+                <div className="space-y-4">
+                  <Panel title="目前持股" note={account.holdings.length === 0 ? null : account.priced_at ? "即時價，每分鐘更新" : "用最近一次收盤價計算"} updated={account.priced_at}><Holdings rows={account.holdings} /></Panel>
+                  {waiting.length > 0 && <Panel title="掛單中" note="還沒成交，今天收盤前有效"><Waiting orders={waiting} /></Panel>}
+                </div>
+                <Panel title="交易紀錄" note="點文字看完整理由"><Timeline events={account.events} /></Panel>
               </div>
             )}
-            <Rules rules={report.rules} />
+            <Panel title="交易邏輯" note={account ? `${item.how}・版本 ${account.strategy_version}` : item.how}><Logic account={account} rules={report.rules} /></Panel>
           </>
         )}
       </div>

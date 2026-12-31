@@ -13,7 +13,6 @@ import { ACCOUNTS, Balance, bySlot, curves, EngineAlert, FOCUS, percent, Problem
 
 export const metadata: Metadata = { title: "模擬交易｜台股分析" }
 
-const ORDER_STATUS = { pending: "（掛單中）", filled: "（已成交）", cancelled: "（已取消）", expired: "（沒買賣到）" }
 const TRIAL_DAYS = 20 // 前 20 個交易日只檢查系統，不判斷好壞
 
 function Verdict({ accounts, started }: { accounts: Map<Slot, PaperAccount>; started: boolean }) {
@@ -55,6 +54,7 @@ function AccountCard({ item, account, initial }: {
 }) {
   const Icon = item.icon
   const settled = account?.return_pct != null
+  const waiting = account?.orders.filter((order) => order.status === "pending") ?? []
   return (
     <article className="surface group relative flex flex-col px-5 pb-4 pt-4 transition-[filter] hover:brightness-115">
       <div className="flex items-center gap-2.5">
@@ -66,10 +66,10 @@ function AccountCard({ item, account, initial }: {
       </div>
       <Balance account={account} initial={initial} />
       {account && <dl className="relative mt-5 space-y-2 border-t border-white/7 pt-4"><Totals account={account} /></dl>}
-      {account && account.orders.length > 0 && (
+      {waiting.length > 0 && (
         <p className="mt-4 text-[0.8125rem] leading-relaxed text-zinc-300">
-          <span className="text-zinc-400">今日委託　</span>
-          {account.orders.map((order) => `${order.side === "buy" ? "買" : "賣"}${order.name}${ORDER_STATUS[order.status]}`).join("、")}
+          <span className="text-zinc-400">掛單中　</span>
+          {waiting.map((order) => `${order.side === "buy" ? "買" : "賣"}${order.name}`).join("、")}
         </p>
       )}
       <div className="mt-auto pt-5"><p className="flex items-center gap-1 border-t border-white/7 pt-3.5 text-[0.8125rem] text-zinc-400 group-hover:text-zinc-100">
