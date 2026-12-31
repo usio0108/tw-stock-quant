@@ -64,14 +64,23 @@ export function MarketContextCard({ refreshKey = 0 }: { refreshKey?: number }) {
               </div>
             ))}
           </dl>
-          <p className="mt-3 max-w-[70ch] text-[0.8125rem] leading-relaxed text-zinc-400">
-            看的是最近一季的趨勢，不是今天的漲跌：加權指數收盤 {data.taiex!.toLocaleString()}，季線（60 日均線）{Math.round(data.ma60!).toLocaleString()}。
-            在季線上、風險不超過 1 項是多頭；在季線下、風險 2 項以上是空頭；其餘是盤整。
-            {data.since && `目前狀態從 ${formatDate(data.since)} 開始。`}
-            {data.pending && `最近一天的條件是「${data.pending}」，連續 3 天才會切換。`}
-            這是風險提醒，不是漲跌預測：約 9 年試算中，多頭以外的時期跌起來約深一倍，但之後的平均漲跌差不多。站上季線的比例只有不到一年資料，還沒長期驗證。
-            它不會自動改變選股名單。
-          </p>
+          <div className="mt-3 grid gap-x-8 gap-y-3 text-[0.8125rem] leading-relaxed text-zinc-400 sm:grid-cols-2">
+            <div>
+              <h3 className="font-medium text-zinc-200">多頭、空頭怎麼分</h3>
+              <p>
+                加權指數收盤 {data.taiex!.toLocaleString()}，季線（60 日均線）{Math.round(data.ma60!).toLocaleString()}。
+                在季線上、風險不超過 1 項是多頭；在季線下、風險 2 項以上是空頭；其餘是盤整。
+                {data.since && `目前狀態從 ${formatDate(data.since)} 開始。`}
+                {data.pending && `最近一天的條件是「${data.pending}」，連續 3 天才會切換。`}
+              </p>
+            </div>
+            <div>
+              <h3 className="font-medium text-zinc-200">看的時候要注意</h3>
+              <p>
+                看的是最近一季的趨勢，不是今天的漲跌。這是風險提醒，不是漲跌預測：約 9 年試算中，多頭以外的時期跌起來約深一倍，但之後的平均漲跌差不多。站上季線的比例只有不到一年資料，還沒長期驗證。它不會自動改變選股名單。
+              </p>
+            </div>
+          </div>
         </div>
       </details>
     </section>
