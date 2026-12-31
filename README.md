@@ -21,6 +21,23 @@
 
 這個專案只提供程式與選股策略，不提供資料。每個人在自己的電腦執行，用自己的金鑰抓資料。
 
+### Windows：雙擊安裝
+
+1. 安裝 [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/)，裝完可能要重新開機。
+2. 下載專案：有 Git 就用 `git clone https://github.com/usio0108/tw-stock-quant.git`；沒有就在 GitHub 按 Code → Download ZIP 並解壓縮。
+3. 雙擊 `install.cmd`，照畫面貼上金鑰。它會測試金鑰、產生密碼、啟動網站，並問你要不要開模擬交易帳戶。
+
+| 金鑰 | 需要嗎 | 沒有的話 |
+|---|---|---|
+| [Fugle](https://developer.fugle.tw) | 必填，免費 | 看不到個股 K 線，沒有技術面名單，模擬交易不會動 |
+| [FinMind](https://finmindtrade.com) | 建議填，免費 | 第一次補財報會從約 9 小時變成約 16 小時 |
+
+- 更新：雙擊 `update.cmd`（要用 Git 下載的才行）。停止：雙擊 `stop.cmd`，要再啟動就執行 `install.cmd`。資料都會保留。
+- Windows 跳出安全性警告時，可以先用記事本打開 `install.cmd` 和 `scripts/windows.ps1` 看內容再決定。
+- 金鑰存在 `.env`，是你個人的，不要傳給別人，也不要把網站開放給別人看：Fugle 與 FinMind 不允許轉散布資料。
+
+### Mac、Linux
+
 需要 Git 與 [Docker](https://docs.docker.com/get-docker/)。
 
 ```bash
@@ -35,7 +52,11 @@ cp .env.example .env
 docker compose -p tw-stock-quant up -d --build --wait
 ```
 
-打開 http://localhost:3000 。第一次啟動會自動開始抓全市場資料，電腦要保持開機：
+打開 http://localhost:3000 。
+
+### 第一次啟動
+
+第一次啟動會自動開始抓全市場資料，電腦要保持開機：
 
 | 內容 | 什麼時候能用 |
 |---|---|

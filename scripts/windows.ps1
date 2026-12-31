@@ -102,7 +102,9 @@ function Select-Port {
 
 function Start-App {
     Write-Step '建立並啟動（第一次約 5 到 10 分鐘，請不要關掉視窗）'
-    docker compose -p $Project up -d --build --wait
+    # 先建置再啟動；合在一起時會先嘗試下載不存在的映像，跳出嚇人但無害的錯誤
+    docker compose -p $Project build
+    if ($LASTEXITCODE -eq 0) { docker compose -p $Project up -d --no-build --wait }
     if ($LASTEXITCODE -ne 0) { Stop-Setup "啟動失敗，錯誤在上面。修正後再執行一次，已填的設定會保留。" }
     $port = Read-EnvValue 'PORT'
     if (-not $port) { $port = '3000' }

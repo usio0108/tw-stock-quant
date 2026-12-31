@@ -19,6 +19,16 @@ A personal website for viewing and screening Taiwan stocks (TWSE and TPEx). It s
 
 This project provides the code and the screening strategy, not the data. Each person runs it on their own computer and fetches data with their own keys.
 
+### Windows
+
+1. Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/). You may need to restart the computer.
+2. Clone the project with Git, or download the ZIP from GitHub and extract it.
+3. Double-click `install.cmd` and follow the prompts, which are in Chinese. It asks for your keys and tests them, creates the passwords, starts the website, and offers to open the paper trading accounts.
+
+`update.cmd` gets the new version and needs a Git clone. `stop.cmd` stops the app. Both keep your data. Your keys are in `.env`. Do not share that file.
+
+### Mac and Linux
+
 You need Git and [Docker](https://docs.docker.com/get-docker/).
 
 ```bash
