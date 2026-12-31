@@ -528,6 +528,24 @@ export interface PaperHolding {
   frozen: boolean
 }
 
+/** 買賣頻率；天數都是交易日，買進隔天賣是 1 天 */
+export interface PaperActivity {
+  stocks: {
+    ticker: string
+    name: string
+    buys: number // 有成交的買進委託數
+    sells: number
+    since: string | null // 目前這一輪的買進日；null＝已經全部賣出
+    held_days: number | null // 目前這一輪已持有幾天
+    rounds: number // 買進到全部賣出完成幾輪
+    average_days: number | null // 完成的各輪平均持有幾天
+  }[]
+  buys: number
+  sells: number
+  average_days: number | null // null＝還沒有全部賣出過
+  per_week: number | null // 平均每 5 個交易日買賣幾次；未滿 5 個交易日是 null
+}
+
 export interface PaperOrder {
   id: number
   ticker: string
@@ -577,6 +595,7 @@ export interface PaperAccount {
   trades: number
   curve: { date: string; return_pct: number }[] // 從第一次買進開始，最前面是前一個交易日的 0%
   holdings: PaperHolding[]
+  activity: PaperActivity
   events: PaperEvent[] // 新到舊
   orders: PaperOrder[] // 今天的委託
   frozen: { ticker: string; name: string; since: string; reason: string }[]
