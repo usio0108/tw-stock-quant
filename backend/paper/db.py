@@ -113,6 +113,11 @@ CREATE TABLE IF NOT EXISTS engine_status(
     beat_at TEXT NOT NULL,
     error   TEXT
 );
+-- 已經叫醒過外部 AI 的時段（2027-01-04-0840），重啟後不重複叫
+CREATE TABLE IF NOT EXISTS wakeups(
+    slot     TEXT PRIMARY KEY,
+    fired_at TEXT NOT NULL
+);
 CREATE TRIGGER IF NOT EXISTS ledger_no_update BEFORE UPDATE ON ledger
     BEGIN SELECT RAISE(ABORT, 'ledger 只能新增'); END;
 CREATE TRIGGER IF NOT EXISTS ledger_no_delete BEFORE DELETE ON ledger

@@ -12,7 +12,7 @@ from datetime import datetime
 
 from backend.data import market_db
 from backend.data_service.sources import adjusted
-from backend.paper import db, rules, strategy
+from backend.paper import db, rules, strategy, wake
 from backend.paper.close import _dividends
 from backend.paper.rules import Board, Quote
 
@@ -154,7 +154,7 @@ def main() -> None:
             if engine is None and db.DB_PATH.exists():
                 engine = Engine(db.connect())
             if engine:
-                errors = engine.tick(market_db.now())
+                errors = engine.tick(market_db.now()) + wake.run(engine.conn, market_db.now())
                 db.beat(engine.conn, market_db.now(), "；".join(errors) or None)
                 if errors:
                     logger.warning("；".join(errors))
