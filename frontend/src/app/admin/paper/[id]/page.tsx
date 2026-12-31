@@ -165,7 +165,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ i
                   <span className="flex size-8 items-center justify-center rounded-lg" style={{ background: `${item.color}26`, color: item.color }}><item.icon size={17} aria-hidden="true" /></span>{item.label}
                 </h1>
                 <Balance account={account} initial={account?.initial_cents ?? report.rules.initial_cents} />
-                <p className="mt-2.5 text-sm text-zinc-400">{account ? account.as_of ? `收盤資料 ${formatDate(account.as_of)}` : "等第一次收盤結算" : "還沒開戶"}</p>
+                <p className="mt-2.5 text-sm text-zinc-400">{account ? account.as_of ? `收盤資料 ${formatDate(account.as_of)}${account.provisional ? "（暫定）" : ""}` : "等第一次收盤結算" : "還沒開戶"}</p>
               </div>
               <dl className="grid content-center gap-x-10 gap-y-2.5 sm:grid-cols-2">
                 {account && <Totals account={account} />}

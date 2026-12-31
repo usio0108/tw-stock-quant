@@ -1,4 +1,5 @@
-"""模擬交易每日結算：股利入帳、股本變動凍結持股、用官方收盤價算淨值。
+"""模擬交易每日結算。收盤後先用報價來源的收盤價算一版暫定成績；隔天開盤前再用官方收盤價校正，
+股利入帳與股本變動凍結持股也在那時做。
 
 python -m backend.paper.close                      # 補齊所有還沒結算的交易日
 python -m backend.paper.close --resolve 帳戶編號 股票 股數差 現金差（元） 原因
@@ -11,14 +12,16 @@ from collections.abc import Callable
 from contextlib import closing
 from datetime import datetime, time, timedelta
 
-from backend.data import daily_prices_sync, market_db
+from backend.data import market_db
 from backend.data_service.sources import adjusted
 from backend.paper import db, rules
 from backend.paper.rules import Position
 
 PRICE_LIMIT = 0.105  # 一天漲跌超過 10%（加捨入誤差），代表不是單純的買賣
 FACTOR_GAP = 0.01
-CHECK_FROM, CHECK_EVERY = time(14, 30), 10  # 收盤後每幾分鐘看一次官方收盤價公布了沒，到午夜為止；漏掉的下個交易日一起補
+CLOSED_FROM = time(13, 35)  # 暫緩收盤的股票最晚 13:33 才有收盤價
+CORRECT_FROM = time(6)  # 凌晨同步完官方行情與還原價之後
+RETRY_MINUTES = 5
 
 
 def _dividends(ticker: str) -> list[dict]:
@@ -40,9 +43,9 @@ def close_price(market: sqlite3.Connection, ticker: str, day: str) -> int | None
 
 def _pending_days(conn: sqlite3.Connection, market: sqlite3.Connection, account: sqlite3.Row, today: str) -> list[str]:
     last = conn.execute("SELECT MAX(trade_date) FROM daily_equity WHERE account_id=?", (account["id"],)).fetchone()[0]
-    # 兩個市場都公布收盤行情才結算，當天也可以
+    # 兩個市場都有官方行情才算正式成績；當天的可能還沒公布完，隔天才算
     return [row[0] for row in market.execute(
-        "SELECT trade_date FROM daily_prices_raw WHERE trade_date >= ? AND trade_date > ? AND trade_date <= ?"
+        "SELECT trade_date FROM daily_prices_raw WHERE trade_date >= ? AND trade_date > ? AND trade_date < ?"
         " GROUP BY trade_date HAVING COUNT(DISTINCT source) >= 2 ORDER BY trade_date",
         (account["started_at"][:10], last or "", today))]
 
@@ -115,23 +118,60 @@ def settle(conn: sqlite3.Connection, market: sqlite3.Connection, today: str,
     return {"status": "error" if errors else "ok", "days": days, "errors": errors}
 
 
-def after_close(conn: sqlite3.Connection, now: datetime, dividends: Callable[[str], list[dict]] = _dividends) -> list[str]:
-    """收盤後抓當天官方收盤價並結算；引擎每分鐘呼叫，回傳錯誤訊息。還沒公布不算錯誤，下次再看。"""
+def _estimate(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, day: str, change: float,
+              dividends: Callable[[str], list[dict]]) -> None:
+    """只記一筆暫定成績，不動帳本；當天除息的股利先加進現金，免得看起來像虧損。"""
+    at = datetime.fromisoformat(f"{day}T00:00:00+08:00")
+    entitled, state = db.load_account(conn, account_id, at - timedelta(days=1)), db.load_account(conn, account_id, at)
+    cash, holdings = state.cash, 0
+    for ticker, held in entitled.positions.items():
+        if ticker not in entitled.frozen:
+            per_share = sum(r["cash"] for r in dividends(ticker) if r["ex_cash_date"] == day)
+            cash += int(round(held.shares * per_share, 6)) * 100
+    for ticker, held in state.positions.items():
+        price = state.frozen.get(ticker)
+        if price is None:
+            quote = adjusted.quote(ticker)
+            if quote and quote["date"] == day and quote["bar"]:
+                if not quote["book"]["is_close"]:
+                    raise RuntimeError(f"{ticker} 還沒有收盤價")
+                price = round(quote["bar"]["close"] * 100)
+            else:
+                price = close_price(market, ticker, day)  # 今天沒有成交，沿用前一次
+        if price is None:
+            raise RuntimeError(f"{ticker} 沒有收盤價")
+        holdings += held.shares * price
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO equity_estimates VALUES (?,?,?,?,?)", (account_id, day, cash, holdings, change))
+
+
+def daily(conn: sqlite3.Connection, now: datetime, dividends: Callable[[str], list[dict]] = _dividends) -> list[str]:
+    """引擎每分鐘呼叫：開盤前後校正前幾天的成績，收盤後算今天的暫定成績。已經算好就不發請求；回傳錯誤訊息。"""
     today = now.date().isoformat()
-    if now.weekday() > 4 or now.time() < CHECK_FROM or now.minute % CHECK_EVERY:
+    if now.minute % RETRY_MINUTES or now.time() < CORRECT_FROM:
         return []
-    if not conn.execute("SELECT 1 FROM accounts a WHERE active=1 AND NOT EXISTS"
-                        " (SELECT 1 FROM daily_equity e WHERE e.account_id=a.id AND e.trade_date=?)", (today,)).fetchone():
-        return []
-    try:
-        if adjusted.limits(rules.BENCHMARK)["limit_date"] != today:
-            return []  # 休市
-    except adjusted.SourceError as error:
-        return [f"還不能結算：{error}"]
     with closing(market_db.connect()) as market:
-        daily_prices_sync.sync_days(market, [now.date()])
-        result = settle(conn, market, today, dividends)
-    return [f"{name} 結算失敗：{error}" for name, error in result["errors"].items()]
+        if now.time() < CLOSED_FROM:
+            return [f"{name} 校正失敗：{error}" for name, error in settle(conn, market, today, dividends)["errors"].items()]
+        waiting = conn.execute("SELECT id, name FROM accounts a WHERE active=1 AND NOT EXISTS (SELECT 1 FROM equity_estimates e"
+                               " WHERE e.account_id=a.id AND e.trade_date=?) ORDER BY id", (today,)).fetchall()
+        if now.weekday() > 4 or not waiting:
+            return []
+        try:
+            index = adjusted.quote(rules.BENCHMARK)
+        except adjusted.SourceError as error:
+            return [f"還不能結算：{error}"]
+        if index is None or index["date"] != today or not index["bar"]:
+            return []  # 休市
+        if not index["book"]["is_close"]:
+            return ["還不能結算：0050 還沒有收盤價"]
+        errors = []
+        for account in waiting:
+            try:
+                _estimate(conn, market, account["id"], today, index["bar"]["close"] / index["reference"], dividends)
+            except Exception as error:
+                errors.append(f"{account['name']} 結算失敗：{type(error).__name__}: {error}")
+        return errors
 
 
 def main() -> int:

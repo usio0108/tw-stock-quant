@@ -65,33 +65,56 @@ def test_equity_uses_official_closes_and_reruns_change_nothing(env):
     assert settle(env) == {"status": "ok", "days": 0, "errors": {}}
 
 
-def test_days_with_only_one_market_are_not_settled(env):
+def test_today_and_days_with_only_one_market_are_not_settled(env):
     conn, market = env
     bought(conn)
     prices(market, 28, 10000)
     prices(market, 29, 10000, sources=("twse",))
-    settle(env)
+    prices(market, 30, 10000)
+    settle(env, today=30)
     assert list(equity(conn)) == ["28"]
 
 
-def test_settles_the_same_day_once_both_markets_publish(env, monkeypatch):
+def test_provisional_result_after_the_close_is_corrected_before_the_next_open(env, monkeypatch):
     conn, market = env
-    bought(conn, day=31)
-    limits, asked = {"limit_date": "2026-12-31"}, []
-    monkeypatch.setattr(close.adjusted, "limits", lambda ticker: limits)
-    monkeypatch.setattr(close.daily_prices_sync, "sync_days", lambda conn, days: asked.append(days))
+    bought(conn, day=30)
+    live = {"date": "2026-12-30", "reference": 100.0, "bar": {"close": 105.0}, "book": {"is_close": True, "quoted_at": None}}
+    asked = []
+    monkeypatch.setattr(close.adjusted, "quote", lambda ticker: asked.append(ticker) or live)
+    with market:
+        market.execute("INSERT INTO daily_prices_adjusted(ticker, trade_date, open_cents, high_cents, low_cents, close_cents, volume_shares)"
+                       " VALUES ('0050','2026-12-29',1,1,1,8000,1)")
 
-    def check(clock):
-        return close.after_close(conn, at(clock, 31), lambda ticker: [])
-    assert check("14:20") == check("14:35") == [] and not asked  # 還沒到時間、不是每 10 分鐘
-    limits["limit_date"] = "2026-12-30"
-    assert check("14:30") == [] and not asked  # 休市
-    limits["limit_date"] = "2026-12-31"
-    assert check("14:30") == [] and len(asked) == 1 and equity(conn) == {}  # 還沒公布
-    prices(market, 31, 10500)
-    assert check("14:40") == [] and equity(conn) == {"31": 1_000_000 - 200 + 9500}
-    check("14:50")
-    assert len(asked) == 2  # 結算完就不再抓
+    def check(clock, day=30):
+        return close.daily(conn, at(clock, day), lambda ticker: [])
+
+    def shown():
+        [account] = main.get_admin_paper()["accounts"]
+        return account["as_of"], account["provisional"], account["equity_cents"], account["market_pct"]
+    assert check("13:30") == check("13:36") == [] and not asked  # 還沒收盤、不是每 5 分鐘
+    live["date"] = "2026-12-29"
+    assert check("13:35") == [] and shown()[0] is None  # 休市
+    live["date"], live["book"]["is_close"] = "2026-12-30", False
+    assert "還沒有收盤價" in check("13:35")[0]
+    live["book"]["is_close"] = True
+    assert check("13:40") == []
+    assert shown() == ("2026-12-30", True, 1_000_000 - 200 + 9500, 5.0)
+    asked.clear()
+    assert check("13:45") == [] and not asked  # 算好就不再抓
+    prices(market, 30, 10400)
+    assert check("08:40", 31) == []
+    assert shown()[:3] == ("2026-12-30", False, 1_000_000 - 200 + 7600)
+
+
+def test_provisional_result_counts_todays_dividend_without_touching_the_ledger(env, monkeypatch):
+    conn, _ = env
+    bought(conn, day=29)
+    live = {"date": "2026-12-30", "reference": 95.0, "bar": {"close": 95.0}, "book": {"is_close": True}}
+    monkeypatch.setattr(close.adjusted, "quote", lambda ticker: live)
+    assert close.daily(conn, at("13:35", 30), lambda ticker: [cash_dividend(30, 5)]) == []
+    [row] = conn.execute("SELECT * FROM equity_estimates")
+    assert row["cash_cents"] + row["holdings_cents"] == 1_000_000 - 200 - 9500 + 19 * 500
+    assert conn.execute("SELECT COUNT(*) FROM ledger WHERE kind='dividend'").fetchone()[0] == 0
 
 
 def test_past_days_do_not_see_later_trades(env):

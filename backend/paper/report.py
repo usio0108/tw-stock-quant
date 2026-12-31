@@ -29,21 +29,15 @@ def _pct(value: float) -> float:
     return round(value * 100, 2)
 
 
-def _benchmark_closes(market: sqlite3.Connection) -> dict[str, float]:
-    """0050 每天的還原收盤。今天的要到凌晨才同步，先用「今天收盤 ÷ 今天參考價」推算；參考價已扣掉股利，除息日也正確。"""
+def _benchmark_closes(conn: sqlite3.Connection, market: sqlite3.Connection) -> dict[str, float]:
+    """0050 每天的還原收盤；當天的還原價要到凌晨才同步，先用結算時記下的漲跌接上去。"""
     closes: dict[str, float] = dict(market.execute(
         "SELECT trade_date, close_cents FROM daily_prices_adjusted WHERE ticker=? ORDER BY trade_date", (rules.BENCHMARK,)).fetchall())
-    today = market_db.now().date().isoformat()
-    raw = dict(market.execute("SELECT trade_date, close_cents FROM daily_prices_raw WHERE ticker=? AND close_cents IS NOT NULL"
-                              " ORDER BY trade_date DESC LIMIT 2", (rules.BENCHMARK,)).fetchall())
-    # 前一個交易日的還原價也缺時，今天的漲跌接不上去
-    if today in raw and today not in closes and closes and max(closes) == min(raw):
-        try:
-            found = adjusted.reference(rules.BENCHMARK)
-        except adjusted.SourceError:
-            found = None
-        if found and found["date"] == today:
-            closes[today] = closes[max(closes)] * raw[today] / found["reference"]
+    for day, change in conn.execute("SELECT trade_date, MAX(market_change) FROM equity_estimates GROUP BY trade_date ORDER BY trade_date").fetchall():
+        if closes and day > (last := max(closes)):
+            before = market.execute("SELECT MAX(trade_date) FROM daily_prices_raw WHERE trade_date<?", (day,)).fetchone()[0]
+            if before is None or before <= last:  # 中間缺一天就接不上，寧可不顯示
+                closes[day] = closes[last] * change
     return closes
 
 
@@ -83,8 +77,10 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
              benchmark: dict[str, float]) -> dict:
     account_id, now = row["id"], market_db.now()
     initial = conn.execute("SELECT cash_delta FROM ledger WHERE account_id=? AND kind='initial'", (account_id,)).fetchone()[0]
-    days = conn.execute("SELECT trade_date, cash_cents, cash_cents + holdings_cents AS equity FROM daily_equity"
-                        " WHERE account_id=? ORDER BY trade_date", (account_id,)).fetchall()
+    days = conn.execute("SELECT trade_date, cash_cents, cash_cents + holdings_cents AS equity, 0 AS provisional FROM daily_equity WHERE account_id=:id"
+                        " UNION ALL SELECT trade_date, cash_cents, cash_cents + holdings_cents, 1 FROM equity_estimates WHERE account_id=:id"
+                        " AND trade_date > COALESCE((SELECT MAX(trade_date) FROM daily_equity WHERE account_id=:id), '')"
+                        " ORDER BY trade_date", {"id": account_id}).fetchall()
     peak, drawdown = initial, 0.0
     for day in days:
         peak = max(peak, day["equity"])
@@ -106,7 +102,7 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
     return {
         "id": account_id, "name": row["name"], "kind": row["kind"], "strategy_version": row["strategy_version"],
         "buy_logic": row["buy_logic"], "sell_logic": row["sell_logic"], "max_weight": row["max_weight"], "stop_loss": row["stop_loss"],
-        "started_at": row["started_at"], "initial_cents": initial, "as_of": last and last["trade_date"], "days": len(days),
+        "started_at": row["started_at"], "initial_cents": initial, "as_of": last and last["trade_date"], "provisional": bool(last and last["provisional"]), "days": len(days),
         "cash_cents": state.cash, "holdings_cents": value,
         "priced_at": min(times) if times else None,
         "unrealized_cents": None if value is None else value - cost,
@@ -188,6 +184,6 @@ def build() -> dict:
         rows = conn.execute("SELECT * FROM accounts WHERE active=1 ORDER BY id").fetchall()
         now = market_db.now()
         live = _live({ticker for row in rows for ticker in db.load_account(conn, row["id"], now).positions})
-        benchmark = _benchmark_closes(market)
+        benchmark = _benchmark_closes(conn, market)
         return {"rules": RULES, "accounts": [_account(conn, market, row, live, benchmark) for row in rows],
                 "engine_alert": _engine_alert(conn) if rows else None}

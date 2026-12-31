@@ -97,6 +97,15 @@ CREATE TABLE IF NOT EXISTS daily_equity(
     holdings_cents INTEGER NOT NULL,  -- 官方收盤價；凍結的持股用凍結時的估價
     PRIMARY KEY(account_id, trade_date)
 );
+-- 收盤後先算的暫定成績；daily_equity 有同一天的正式成績後就不再使用
+CREATE TABLE IF NOT EXISTS equity_estimates(
+    account_id     INTEGER NOT NULL REFERENCES accounts(id),
+    trade_date     TEXT NOT NULL,
+    cash_cents     INTEGER NOT NULL,
+    holdings_cents INTEGER NOT NULL,  -- 報價來源的收盤價
+    market_change  REAL NOT NULL,     -- 0050 當天收盤 ÷ 參考價；參考價已扣掉股利
+    PRIMARY KEY(account_id, trade_date)
+);
 -- 配股、減資、分割，或價格變動無法用股利解釋的持股；人工確認後才恢復買賣
 CREATE TABLE IF NOT EXISTS frozen(
     account_id  INTEGER NOT NULL REFERENCES accounts(id),
