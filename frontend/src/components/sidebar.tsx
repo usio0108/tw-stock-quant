@@ -9,7 +9,7 @@ const navItems = [
   { label: "市場總覽", href: "/market",     match: "/market",    icon: BarChart2 },
   { label: "個股分析", href: "/stock",      match: "/stock",     icon: LineChart },
   { label: "自選股",   href: "/watchlist",  match: "/watchlist", icon: Star },
-  { label: "每週選股", href: "/screening",  match: "/screening", icon: ListFilter },
+  { label: "每日選股", href: "/screening",  match: "/screening", icon: ListFilter },
 ]
 const adminItem = { label: "管理", href: "/admin", match: "/admin", icon: Lock }
 

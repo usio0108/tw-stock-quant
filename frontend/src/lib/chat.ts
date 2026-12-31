@@ -15,7 +15,7 @@ export const MAX_CHARS = 20_000 // 單則上限
 
 export const TOOL_LABELS: Record<string, string> = {
   search_stocks: "搜尋股票", get_stock_price: "查股價與技術指標", get_stock_fundamentals: "查基本面", get_stock_chip: "查籌碼",
-  get_stock_dividends: "查股利", get_stock_news: "查公告與新聞", get_rankings: "查排行榜", get_screening: "查選股名單",
+  get_stock_dividends: "查股利", get_stock_news: "查公告與新聞", get_rankings: "查排行榜", get_recommendations: "查每日推薦", get_screening: "查選股名單",
   check_stock_rules: "檢查選股規則", get_strategy: "讀策略與驗證結果", get_market: "查大盤",
 }
 

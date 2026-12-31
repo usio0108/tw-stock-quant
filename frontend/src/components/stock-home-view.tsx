@@ -6,13 +6,12 @@ import Link from "next/link"
 import { LoadError, Panel } from "@/components/panel"
 import { TickerSearch } from "@/components/ticker-search"
 import { Skeleton } from "@/components/ui/skeleton"
-import { buildCandidates, selectCandidates } from "@/lib/candidates"
 import { HELP } from "@/lib/help"
 import { clearRecent, readRecent, type RecentStock } from "@/lib/recent"
 import type { HomeCard } from "@/lib/settings"
 import { openSettings } from "@/lib/settings-dialog"
 import { institutionalStreaks, marginSurges } from "@/lib/stock-lists"
-import type { ChipSignals, FundamentalScan, MarketRankings, RankedItem, StockData, TechnicalScan } from "@/lib/types"
+import type { ChipSignals, MarketRankings, RankedItem, Recommendations, StockData } from "@/lib/types"
 import { useApi } from "@/lib/use-api"
 import { changeColor, cn } from "@/lib/utils"
 import { useWatchlist } from "@/lib/watchlist"
@@ -28,20 +27,11 @@ export function StockHomeView({ cards }: { cards: HomeCard[] }) {
   const [falling, setFalling] = useState(false)
   const rankings = useApi<MarketRankings>("/api/market/rankings")
   const chip = useApi<ChipSignals>("/api/screening/chip")
-  const technical = useApi<TechnicalScan>("/api/screening/technical")
-  const fundamental = useApi<FundamentalScan>("/api/screening/fundamental")
+  const advice = useApi<Recommendations>("/api/screening")
 
   useEffect(() => setRecent(readRecent()), [])
 
   const markets = rankings.data && `${rankings.data.markets.join("、")}收盤`
-  const scans = {
-    data: technical.data && fundamental.data,
-    failed: technical.failed || fundamental.failed,
-    retry: () => { technical.retry(); fundamental.retry() },
-  }
-  const scanned = Boolean(technical.data?.as_of && fundamental.data?.scanned_at)
-  const picks = !scanned ? null : selectCandidates(buildCandidates(technical.data, fundamental.data, null),
-    { view: "both", query: "", industry: "", chipOnly: false, minTurnover: 0, sort: "turnover", desc: true })
   const ranked = (items: RankedItem[] | undefined, color?: boolean) => items?.slice(0, TOP).map((item) => (
     <StockRow key={item.ticker} {...item} className={color ? changeColor(item.value) : undefined}>
       {color ? percent(item.value) : `${item.value.toFixed(1)} 億`}
@@ -70,10 +60,10 @@ export function StockHomeView({ cards }: { cards: HomeCard[] }) {
         ))} />
     ),
     picks: (
-      <ListCard title="今日選股" help={HELP.picks} note={picks ? `兩面都符合 ${picks.length} 檔` : undefined} updated={technical.data?.as_of} source={scans} more={["看選股", "/screening"]}
-        empty={scanned ? "最近一次掃描，沒有技術面和基本面都符合的股票。" : NOT_READY}
-        rows={picks?.slice(0, TOP).map((stock) => (
-          <StockRow key={stock.ticker} ticker={stock.ticker} name={stock.name} sub={`ROE ${stock.fund!.roe.toFixed(1)}%`}>{stock.tech!.close.toLocaleString()} 元</StockRow>
+      <ListCard title="今日推薦" help={HELP.picks} note={advice.data?.as_of ? `買進 ${advice.data.buys.length} 檔` : undefined} updated={advice.data?.as_of} source={advice} more={["看選股", "/screening"]}
+        empty={advice.data?.as_of ? "最近一次掃描，沒有技術面和基本面都符合的股票。" : NOT_READY}
+        rows={advice.data?.buys.slice(0, TOP).map((stock) => (
+          <StockRow key={stock.ticker} ticker={stock.ticker} name={stock.name} sub={`ROE ${stock.roe.toFixed(1)}%`}>{stock.close.toLocaleString()} 元</StockRow>
         ))} />
     ),
     margin: (

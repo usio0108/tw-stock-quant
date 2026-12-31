@@ -27,7 +27,7 @@
 1. 前端元件（`*-view.tsx`）只透過 `fetch('/api/...')` 拿資料，不 import mock 物件、不直接呼叫 Python。
 2. **Route Handler 回傳的 JSON 形狀＝未來後端 API 的合約**，單一定義來源在 `frontend/src/lib/types.ts`（每個 interface 上方標註「[真實]/[mock]」＋資料來源）。
 3. 換資料來源（mock → 真後端）只改 Route Handler 內部，JSON 形狀不變，前端元件零改動。
-4. 選股結果（`/api/screening`）**不經過中台**：評分／進場停損／配置% 是計算產出（後端工作範圍），不是中台該抓的 raw 資料。
+4. 每日推薦（`/api/screening`）由排程算好存進 market.db，中台只讀出來。推薦不看任何帳戶（2026-12-31 使用者決定）：帳戶來讀推薦再決定交易，不要反過來拿帳戶的決策當推薦。
 5. 中台 HTTP contract 是給後端隊友的穩定介面，改 endpoint 或回傳格式前一律先問使用者。中台只回 raw，不算指標。
 6. 個股 JSON 合約擴充：新增 `kd`、`atr14`、`stale_adjust`；中台回 `stale_adjust:true` 時 wrapper 只回錯誤與旗標，Route Handler 回 503；成功回應帶 `stale_adjust:false`。
 
@@ -35,7 +35,7 @@
 
 改動 mock 相關畫面時照這個做（2026-07-29 稽核後定案）：
 
-1. **畫面上每個 mock 區塊都要掛視覺標記**，用共用元件 `frontend/src/components/mock-badge.tsx` 的 `<MockNotice>` 橫幅。現在只剩每週選股頁是 mock。
+1. **畫面上每個 mock 區塊都要掛視覺標記**，在整區最上面放醒目的橫幅，寫明哪些是假的。2026-12-31 起畫面上沒有 mock。
 2. **抓不到資料就回 `null`，不要回 `0` 或任何「看起來合法」的預設值**——呼叫端負責顯示成「—」。捏造的 0 比空白危險得多（櫃買指數就是踩過這個坑；`fetch_profile()` 缺值 `0` 也已改 `None`）。
 3. **不要生成假的「訊號」或「判斷」**。純數字佔位加標記還能接受，但「錘子線／偏多」這種會被當成建議的假結論一律不做，寧可空白（K 線型態辨識就是為此改成沒訊號回空陣列）。
 
@@ -196,7 +196,6 @@
 
 **開發環境**
 - Turbopack persistent cache（Next 16.1+ 預設開）：dev 時出現詭異 hydration 警告且 overlay 帶 `(stale)` 標籤 → 是快取跟編輯中程式碼對不上，`pkill -f "next dev"` + `rm -rf .next` 重開即可，不要在程式碼裡找 bug。
-- recharts `Pie` 要加 `isAnimationActive={false}`，否則 headless 截圖驗證會拍到動畫第一格（空圖）。
 
 ## 部署與流程備忘
 

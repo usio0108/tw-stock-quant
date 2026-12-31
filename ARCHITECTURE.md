@@ -113,19 +113,21 @@ tw-stock-quant/
 
 **排除條件**：融資餘額佔流通股本 > 5%（過度散戶化，籌碼不穩定）。
 
-✅ 訊號由 `backend/screening/chip.py` 計算，顯示在每週選股頁，尚未用來排除股票。五年資料驗證後，法人買進的效果太小、不夠付成本，融資大增也沒有比較差，所以評分時不應給高權重（見 [訊號驗證](docs/reference/event-study.md)）。
+✅ 訊號由 `backend/screening/chip.py` 計算，顯示在每日選股頁，尚未用來排除股票。五年資料驗證後，法人買進的效果太小、不夠付成本，融資大增也沒有比較差，所以評分時不應給高權重（見 [訊號驗證](docs/reference/event-study.md)）。
 
 ### 第四層：技術面擇時 🟡 — 什麼時候進？什麼時候出？
 
 **買進**：✅ 均線、MACD、動能、量能四項都要符合，規則見 [技術篩選規格](docs/reference/technical-screening.md)。五年資料驗證看不出效果（見 [訊號驗證](docs/reference/event-study.md)），只當作找股票的起點。
 
-**賣出**（後續持倉／回測模組 ⬜ 尚未實作；觸發任一）：
+**賣出**：✅ 推薦過的股票收盤跌破 20 日均線。⬜ 其他條件尚未實作（觸發任一）：
 - 止損（優先）：跌破進場價 7%；跌破 20MA 且放量；ATR 停損（進場價 − 2×ATR）
 - 獲利出場：RSI > 75 且回頭；MACD 死叉且放量；月營收連 3 個月 YoY 轉負
 
-### 輸出 ⬜
+### 輸出 🟡
 
-每週一份清單：排名、買進理由、建議進場區間、停損、配置比例，並推播 Telegram。配置預計用 `pyportfolioopt`。
+✅ `backend/screening/recommend.py` 每天凌晨產生一份推薦，存 `recommendations`（一天一列，保留歷史）：買進是技術面與基本面都合格、依技術分數排序；賣出是推薦過的股票收盤跌破 20 日均線。推薦和帳戶無關；每日選股頁、`rule` 帳戶與 AI（`get_recommendations`）讀同一份，買多少與停損由帳戶決定。規則見 [每日推薦](docs/reference/technical-screening.md#每日推薦)。
+
+⬜ 綜合評分、配置比例（預計用 `pyportfolioopt`）與 Telegram 推播。
 
 ## 三、資料儲存與資料表
 
@@ -184,6 +186,6 @@ tw-stock-quant/
 | 新聞（個股／大盤） | ✅ 真實 | FinMind 媒體新聞；中央社財經 RSS |
 | 操作強度 | ⬜ 未提供 | 判斷規則未定義 |
 | 市場環境（`/api/market/context`） | ✅ 真實 | 每天凌晨計算，只供顯示 |
-| 全市場技術掃描（`/api/screening/technical`） | ✅ 真實 | `technical-v1` 每天凌晨掃描全部普通股；只有技術條件，驗證後看不出效果 |
-| 全市場基本面掃描（`/api/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自交易所 OpenAPI；金融業不適用 F-score、不會入選，尚未回測 |
-| 選股結果、投組配置（`/api/screening`） | ⬜ mock | 等綜合評分與投組配置完成 |
+| 全市場技術掃描（中台 `/screening/technical`） | ✅ 真實 | `technical-v1` 每天凌晨掃描全部普通股；只有技術條件，驗證後看不出效果 |
+| 全市場基本面掃描（中台 `/screening/fundamental`） | ✅ 真實 | 四項門檻，數字取自交易所 OpenAPI；金融業不適用 F-score、不會入選，尚未回測 |
+| 每日推薦（`/api/screening`） | ✅ 真實 | 每天凌晨掃描後計算；還沒驗證有效 |

@@ -29,6 +29,7 @@ COMPUTED = {
     "fundamental_scan": ("基本面掃描", "SELECT MAX(scanned_at) FROM fundamental_scan", "SELECT MAX(period) FROM fundamental_scan"),
     "adjusted": ("還原日 K", "SELECT MAX(fetched_at) FROM adjusted_history", "SELECT MAX(trade_date) FROM daily_prices_adjusted WHERE ticker='2330'"),
     "technical_scan": ("技術面掃描", "SELECT MAX(scanned_at) FROM technical_scan", "SELECT MAX(as_of) FROM technical_scan"),
+    "recommendations": ("每日推薦", "SELECT MAX(computed_at) FROM recommendations", "SELECT MAX(as_of) FROM recommendations"),
     "market_context": ("市場環境", "SELECT MAX(computed_at) FROM market_context", "SELECT MAX(trade_date) FROM market_context"),
 }
 

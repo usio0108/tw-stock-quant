@@ -23,14 +23,12 @@ def env(tmp_path, monkeypatch):
 
 
 def listed(data, market, *stocks, as_of="2026-12-29"):
-    """stocks：(代碼, 分數, 價格元, 技術合格, 基本面狀態)"""
+    """每日推薦買進，依推薦順序；stocks：(代碼, 分數, 價格元)"""
+    for ticker, _, price in stocks:
+        market.price[ticker] = price * 100
     with data:
-        data.execute("DELETE FROM technical_scan")
-        data.execute("DELETE FROM fundamental_scan")
-        for ticker, score, price, passed, status in stocks:
-            market.price[ticker] = price * 100
-            data.execute("INSERT INTO technical_scan VALUES (?,?,'evaluated',?,?,?,1000,'[]',NULL,'x')", (ticker, as_of, passed, score, price * 100))
-            data.execute("INSERT INTO fundamental_scan VALUES (?,?,NULL,?,'x')", (ticker, status, json.dumps({})))
+        data.execute("INSERT OR REPLACE INTO recommendations VALUES (?,?,'[]','x')",
+                     (as_of, json.dumps([{"ticker": ticker, "score": score} for ticker, score, _ in stocks])))
 
 
 def closes(data, ticker, last, usual=100):
@@ -55,10 +53,10 @@ def holding(conn, engine, market):
     return acc
 
 
-def test_buys_only_stocks_on_both_lists_best_score_first(env):
+def test_buys_the_daily_recommendations_in_order(env):
     conn, data, market, engine = env
     acc = account(conn)
-    listed(data, market, ("1101", 60, 15, 1, "passed"), ("2002", 90, 18, 1, "passed"), ("2303", 95, 16, 1, "failed"), ("2409", 99, 12, 0, "passed"))
+    listed(data, market, ("2002", 90, 18), ("1101", 60, 15))
     run(engine, market, "08:44")
     assert decisions(conn) == []
     run(engine, market, "08:45")
@@ -71,7 +69,7 @@ def test_buys_only_stocks_on_both_lists_best_score_first(env):
 def test_decides_once_a_day_even_after_a_restart(env):
     conn, data, market, engine = env
     account(conn)
-    listed(data, market, ("2002", 90, 18, 1, "passed"))
+    listed(data, market, ("2002", 90, 18))
     run(engine, market, "09:05", "09:06")
     run(Engine(conn, market.fetch, lambda ticker: []), market, "09:07", "10:00")
     assert len(decisions(conn)) == 1
@@ -80,14 +78,14 @@ def test_decides_once_a_day_even_after_a_restart(env):
 def test_a_second_odd_lot_is_skipped_but_a_cheaper_stock_is_still_bought(env):
     conn, data, market, engine = env
     acc = account(conn)
-    listed(data, market, ("2330", 90, 2000, 1, "passed"), ("2454", 80, 1400, 1, "passed"), ("1101", 70, 15, 1, "passed"))
+    listed(data, market, ("2330", 90, 2000), ("2454", 80, 1400), ("1101", 70, 15))
     run(engine, market, "09:05", "09:06")
     assert {ticker: held.shares for ticker, held in state(conn, acc).positions.items()} == {"2330": 9, "1101": 1000}
     [decision] = decisions(conn)
     assert decision["rejected"] is None and "跳過：2454 零股最多 1 檔" in decision["summary"]
 
 
-@pytest.mark.parametrize("stocks, as_of", [((), "2026-12-29"), ((("2002", 90, 18, 1, "passed"),), "2026-12-10")])
+@pytest.mark.parametrize("stocks, as_of", [((), "2026-12-29"), ((("2002", 90, 18),), "2026-12-10")])
 def test_an_empty_or_outdated_list_buys_nothing_but_leaves_a_record(env, stocks, as_of):
     conn, data, market, engine = env
     acc = account(conn)
@@ -118,7 +116,7 @@ def test_holds_above_the_average_and_when_history_is_missing(env):
 def test_waits_when_the_market_is_closed_or_quotes_fail(env):
     conn, data, market, engine = env
     account(conn)
-    listed(data, market, ("2002", 90, 18, 1, "passed"))
+    listed(data, market, ("2002", 90, 18))
     market.extra = {"date": "2026-12-29"}
     run(engine, market, "09:05")
     market.extra, market.fails = {}, True
@@ -137,7 +135,7 @@ def test_buy_limits_stay_on_a_valid_tick_and_below_limit_up(price, up, limit):
 def test_a_missing_reference_price_waits_before_the_open_but_is_skipped_after(env):
     conn, data, market, engine = env
     account(conn)
-    listed(data, market, ("2002", 90, 18, 1, "passed"), ("1101", 60, 15, 1, "passed"))
+    listed(data, market, ("2002", 90, 18), ("1101", 60, 15))
     known = market.opening
     market.opening = lambda ticker: None if ticker == "2002" else known(ticker)
     run(engine, market, "08:45", "08:59")

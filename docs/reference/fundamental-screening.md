@@ -3,7 +3,7 @@
 四項門檻都要符合：近四季 EPS 為正、ROE > 12%、近三個月營收年增、F-score ≥ 6。還沒有回測驗證，不是買進建議。
 
 - 單股：個股頁的「基本面」，用 FinMind 財報計算，並和官方數字核對。
-- 全市場：每週選股頁的「基本面合格」，每晚用交易所 OpenAPI 的整批財報掃描。
+- 全市場：每日選股頁推薦買進的條件之一，每晚用交易所 OpenAPI 的整批財報掃描。
 
 程式在 `backend/indicators/fundamental.py`（公式）與 `backend/screening/fundamental.py`（門檻）。
 
@@ -58,7 +58,7 @@ calculated_unverified 只表示已依公式計算，未全面驗證來源。各 
 
 ## 全市場掃描
 
-`backend/screening/fundamental_scan.py` 對全部普通股套用同樣四項門檻，結果存 `fundamental_scan`，顯示在每週選股頁。單股研究用 FinMind，全市場改用交易所 OpenAPI 的整批財報（`t187ap06`、`t187ap07`），因為一頁就有整個市場，逐檔查 FinMind 要約 8,000 次請求。
+`backend/screening/fundamental_scan.py` 對全部普通股套用同樣四項門檻，結果存 `fundamental_scan`，供[每日推薦](technical-screening.md#每日推薦)使用。單股研究用 FinMind，全市場改用交易所 OpenAPI 的整批財報（`t187ap06`、`t187ap07`），因為一頁就有整個市場，逐檔查 FinMind 要約 8,000 次請求。
 
 - 彙總表沒有現金流量表，年度現金流向 FinMind 逐檔查。
 - 損益是年初起累計，單季由相鄰兩季相減。
