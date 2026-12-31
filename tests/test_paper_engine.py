@@ -302,7 +302,8 @@ def test_report_compares_with_simply_holding_0050(conn):
     assert (result["return_pct"], result["market_pct"]) == (1.0, 12.5)
 
 
-@pytest.mark.parametrize("started_at, expected", [("2026-12-30T08:30:00+08:00", 0.77), ("2026-12-30T17:21:00+08:00", 0.0)])
+@pytest.mark.parametrize("started_at, expected", [("2026-12-30T08:30:00+08:00", [("2026-12-29", 0.0), ("2026-12-30", 0.77)]),
+                                                  ("2026-12-30T17:21:00+08:00", [("2026-12-30", 0.0)])])
 def test_an_account_opened_after_the_close_is_not_compared_with_that_day(started_at, expected):
     closes = {"2026-12-29": 9080, "2026-12-30": 9150}
-    assert report._market_curve(closes, ["2026-12-30"], started_at) == [{"date": "2026-12-30", "return_pct": expected}]
+    assert [(p["date"], p["return_pct"]) for p in report._market_curve(closes, ["2026-12-30"], started_at)] == expected

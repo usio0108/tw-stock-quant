@@ -14,6 +14,7 @@ Price = tuple[int, str]  # (價格, 日期或報價時間)
 
 EVENT_LIMIT = 40
 ENGINE_SILENT = timedelta(minutes=5)
+WEEK = 5  # 交易日；未滿一週就不換算每週買賣幾次
 RULES = {
     "initial_cents": db.INITIAL_CENTS, "max_odd_tickers": rules.MAX_ODD_TICKERS, "commission_ppm": db.DEFAULT_FEES.ppm,
     "min_fee_cents": db.DEFAULT_FEES.minimum, "tax_ppm": rules.TAX_PPM["stock"],
@@ -41,6 +42,12 @@ def _benchmark_closes(conn: sqlite3.Connection, market: sqlite3.Connection) -> d
     return closes
 
 
+def _with_start(points: list[dict], closes: dict[str, float]) -> list[dict]:
+    """前面補上前一個交易日的 0%，每條線才會從同一個起點出發。"""
+    start = max((day for day in closes if points and day < points[0]["date"]), default=None)
+    return [{"date": start, "return_pct": 0.0}, *points] if start else points
+
+
 def _market_curve(closes: dict[str, float], days: list[str], started_at: str) -> list[dict]:
     """同一段期間一直持有 0050 的報酬率（還原價，含股利、不含費用）。
 
@@ -51,7 +58,10 @@ def _market_curve(closes: dict[str, float], days: list[str], started_at: str) ->
     opened = datetime.fromisoformat(started_at)
     missed = opened.date().isoformat() == days[0] and opened.time() >= rules.LAST_MATCH
     base = max((day for day in closes if day < days[0] or (missed and day == days[0])), default=None)
-    return [{"date": day, "return_pct": _pct(closes[day] / closes[base] - 1)} for day in days if day in closes] if base else []
+    if base is None:
+        return []
+    points = [{"date": day, "return_pct": _pct(closes[day] / closes[base] - 1)} for day in days if day in closes]
+    return points if missed else _with_start(points, closes)
 
 
 def _live(tickers: set[str]) -> dict[str, Price]:
@@ -115,9 +125,10 @@ def _account(conn: sqlite3.Connection, market: sqlite3.Connection, row: sqlite3.
         "market_pct": hold[-1]["return_pct"] if hold and hold[-1]["date"] == days[-1]["trade_date"] else None,
         "market_curve": hold,
         "cost_pct": _pct(totals[0] / initial), "trades": totals[1],
-        "curve": [{"date": day["trade_date"], "return_pct": _pct(day["equity"] / initial - 1)} for day in days
-                  if first_buy and day["trade_date"] >= first_buy],  # 從第一次買進開始畫
+        "curve": _with_start([{"date": day["trade_date"], "return_pct": _pct(day["equity"] / initial - 1)} for day in days
+                              if first_buy and day["trade_date"] >= first_buy], benchmark),  # 從第一次買進開始畫
         "holdings": _holdings(state, priced, set(live), row["stop_loss"]), "events": _events(conn, account_id), "orders": _orders(conn, account_id, now.date().isoformat()),
+        "activity": _activity(conn, market, account_id, [day["trade_date"] for day in days]),
         "frozen": [{"ticker": f["ticker"], "name": _name(f["ticker"]), "since": f["frozen_on"], "reason": f["reason"]} for f in conn.execute(
             "SELECT * FROM frozen WHERE account_id=? AND resolved_at IS NULL ORDER BY frozen_on", (account_id,))],
     }
@@ -140,6 +151,38 @@ def _holdings(state: rules.Account, prices: dict[str, int | None], live: set[str
             "sellable": state.sellable(ticker), "frozen": ticker in state.frozen,
         })
     return sorted(result, key=lambda item: -(item["weight_pct"] or 0))
+
+
+def _activity(conn: sqlite3.Connection, market: sqlite3.Connection, account_id: int, settled: list[str]) -> dict:
+    """每檔持有幾個交易日、買賣幾次。從第一次買進到全部賣出算一輪，買進隔天賣是 1 天；同一筆委託分批成交算一次。"""
+    entries = conn.execute("SELECT kind, order_id, ticker, shares_delta, substr(occurred_at, 1, 10) AS day FROM ledger"
+                           " WHERE account_id=? AND shares_delta != 0 ORDER BY id", (account_id,)).fetchall()
+    if not entries:
+        return {"stocks": [], "buys": 0, "sells": 0, "average_days": None, "per_week": None}
+    sessions = {row[0] for row in market.execute("SELECT DISTINCT trade_date FROM daily_prices_raw WHERE trade_date >= ?", (entries[0]["day"],))}
+    sessions |= {*settled, *(entry["day"] for entry in entries)}  # 今天的官方行情要到凌晨才有
+
+    def held(start: str, end: str) -> int:
+        return sum(start < day <= end for day in sessions)
+    stocks: dict[str, dict] = {}
+    for entry in entries:
+        stock = stocks.setdefault(entry["ticker"], {"shares": 0, "since": None, "finished": [], "buy": set(), "sell": set()})
+        if entry["kind"] in ("buy", "sell"):
+            stock[entry["kind"]].add(entry["order_id"])
+        stock["since"] = stock["since"] or entry["day"]
+        stock["shares"] += entry["shares_delta"]
+        if stock["shares"] == 0:
+            stock["finished"].append(held(stock["since"], entry["day"]))
+            stock["since"] = None
+    finished = [days for stock in stocks.values() for days in stock["finished"]]
+    buys, sells = (sum(len(stock[side]) for stock in stocks.values()) for side in ("buy", "sell"))
+    rows = [{"ticker": ticker, "name": _name(ticker), "buys": len(stock["buy"]), "sells": len(stock["sell"]), "since": stock["since"],
+             "held_days": held(stock["since"], max(sessions)) if stock["since"] else None, "rounds": len(stock["finished"]),
+             "average_days": round(sum(stock["finished"]) / len(stock["finished"]), 1) if stock["finished"] else None}
+            for ticker, stock in stocks.items()]
+    return {"stocks": sorted(rows, key=lambda row: (row["since"] is None, -(row["held_days"] or 0))), "buys": buys, "sells": sells,
+            "average_days": round(sum(finished) / len(finished), 1) if finished else None,
+            "per_week": round((buys + sells) / len(settled) * WEEK, 1) if len(settled) >= WEEK else None}
 
 
 def _orders(conn: sqlite3.Connection, account_id: int, today: str) -> list[dict]:

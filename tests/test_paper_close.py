@@ -99,6 +99,9 @@ def test_provisional_result_after_the_close_is_corrected_before_the_next_open(en
     live["book"]["is_close"] = True
     assert check("13:40") == []
     assert shown() == ("2026-12-30", True, 1_000_000 - 200 + 9500, 5.0)
+    [account] = main.get_admin_paper()["accounts"]  # 帳戶和大盤都從買進前一天的 0% 出發
+    assert [(p["date"], p["return_pct"]) for p in account["curve"]] == [("2026-12-29", 0.0), ("2026-12-30", 0.93)]
+    assert [(p["date"], p["return_pct"]) for p in account["market_curve"]] == [("2026-12-29", 0.0), ("2026-12-30", 5.0)]
     asked.clear()
     assert check("13:45") == [] and not asked  # 算好就不再抓
     prices(market, 30, 10400)
@@ -267,3 +270,28 @@ def test_partial_fills_of_one_order_are_one_event(env):
     db.fill_order(conn, order, quote("09:02", ask=10000, size=1000, board="lot", day=28))
     [event, _decision] = main.get_admin_paper()["accounts"][0]["events"]
     assert (event["shares"], event["price"], event["at"]) == (2000, 99.5, "2026-12-28T09:02:00+08:00")
+
+
+def test_activity_counts_trading_days_held_and_orders(env):
+    conn, market = env
+    account = bought(conn, day=24)  # 25–27 日休市
+    for day in (24, 28, 29, 30):
+        prices(market, day, 10000)
+
+    def activity():
+        return main.get_admin_paper()["accounts"][0]["activity"]
+    [stock_row] = activity()["stocks"]
+    assert (stock_row["since"], stock_row["held_days"], stock_row["average_days"]) == ("2026-12-24", 3, None)
+    [order] = db.submit_decision(conn, account, "s", "計畫", [Intent("2330", "sell", 9900, "理由")], MARKET, at("08:30", 29))["order_ids"]
+    db.fill_order(conn, order, quote("09:01", bid=10000, size=9, day=29))  # 分兩次賣完，算一次賣出
+    assert activity()["stocks"][0]["rounds"] == 0
+    db.fill_order(conn, order, quote("09:02", bid=10000, day=29))
+    result = activity()
+    [stock_row] = result["stocks"]
+    assert (stock_row["since"], stock_row["held_days"], stock_row["average_days"], stock_row["rounds"]) == (None, None, 2, 1)
+    assert (result["buys"], result["sells"], result["average_days"], result["per_week"]) == (1, 1, 2, None)
+    settle(env)
+    assert activity()["per_week"] is None  # 只結算 4 天
+    prices(market, 31, 10000)
+    close.settle(conn, market, "2027-01-01", lambda ticker: [])
+    assert activity()["per_week"] == 2

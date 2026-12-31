@@ -4,9 +4,10 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowDownRight, ArrowUpRight, Ban, ChevronDown, ChevronLeft, Coins, NotebookPen, Wrench, type LucideIcon } from "lucide-react"
 import { Panel } from "@/components/panel"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { requireAdmin } from "@/lib/admin-auth"
 import { fetchFromDataService } from "@/lib/data-service-client"
-import type { PaperAccount, PaperEvent, PaperHolding, PaperOrder, PaperReport } from "@/lib/types"
+import type { PaperAccount, PaperActivity, PaperEvent, PaperHolding, PaperOrder, PaperReport } from "@/lib/types"
 import { changeColor, cn, formatDate, formatTimeShort } from "@/lib/utils"
 import { AdminHeader } from "../../admin-header"
 import { AutoRefresh } from "../../auto-refresh"
@@ -101,6 +102,36 @@ function Timeline({ events }: { events: PaperEvent[] }) {
   )
 }
 
+function Activity({ activity }: { activity: PaperActivity }) {
+  const days = (value: number | null) => value == null ? "—" : value === 0 ? "當天買進" : `${value} 天`
+  return (
+    <>
+      <dl className="grid grid-cols-3 gap-x-3 px-4 pb-3 pt-2">
+        <Figure name="平均持有" value={days(activity.average_days)} below={activity.average_days == null ? "還沒有賣光過" : "已賣光的股票"} />
+        <Figure name="買賣次數" value={`${activity.buys + activity.sells} 次`} below={`買 ${activity.buys}、賣 ${activity.sells}`} />
+        <Figure name="每週買賣" value={activity.per_week == null ? "—" : `${activity.per_week} 次`} below={activity.per_week == null ? "滿 5 個交易日才算" : "每 5 個交易日"} />
+      </dl>
+      <Table>
+        <TableHeader>
+          <TableRow className="border-white/6 hover:bg-transparent">
+            {["股票", "目前持有", "平均持有", "買／賣"].map((name, i) => <TableHead key={name} className={cn("text-[0.8125rem] font-normal text-zinc-400", i ? "text-right" : "pl-4", i === 3 && "pr-4")}>{name}</TableHead>)}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {activity.stocks.map((stock) => (
+            <TableRow key={stock.ticker} className="border-white/6 tabular-nums">
+              <TableCell className="pl-4"><Link href={`/stock/${stock.ticker}`} className={cn("text-zinc-100 hover:underline", FOCUS)}>{stock.name}<span className="ml-1.5 text-[0.8125rem] text-zinc-400">{stock.ticker}</span></Link></TableCell>
+              <TableCell className="text-right">{stock.since ? days(stock.held_days) : <span className="text-zinc-400">已賣光</span>}</TableCell>
+              <TableCell className="text-right">{days(stock.average_days)}</TableCell>
+              <TableCell className="pr-4 text-right">{stock.buys}／{stock.sells}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </>
+  )
+}
+
 function Waiting({ orders }: { orders: PaperOrder[] }) {
   return (
     <ul className="divide-y divide-white/6 px-4 pb-2">
@@ -147,7 +178,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ i
   if (report && !item) notFound()
   const account = item?.account
   const waiting = account?.orders.filter((order) => order.status === "pending") ?? []
-  const own = item ? curves([item]) : []
+  const own = item ? curves([item]).filter((line) => line.id === item.id) : [] // 和大盤的比較在首頁，這裡只畫自己
 
   return (
     <>
@@ -182,6 +213,7 @@ export default async function PaperAccountPage({ params }: { params: Promise<{ i
               <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 <div className="space-y-4">
                   <Panel title="目前持股" note={account.holdings.length === 0 ? null : account.priced_at ? "即時價，每分鐘更新" : "用最近一次收盤價計算"} updated={account.priced_at}><Holdings rows={account.holdings} /></Panel>
+                  {account.activity.stocks.length > 0 && <Panel title="持有時間與買賣頻率" help="天數是交易日，不含假日。買進到全部賣出算一輪，平均只算已經賣光的。越常買賣，手續費與稅吃掉的報酬越多。"><Activity activity={account.activity} /></Panel>}
                   {waiting.length > 0 && <Panel title="掛單中" note="還沒成交，今天收盤前有效"><Waiting orders={waiting} /></Panel>}
                 </div>
                 <Panel title="交易紀錄" note="點文字看完整理由"><Timeline events={account.events} /></Panel>
