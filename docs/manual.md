@@ -143,7 +143,7 @@ key 只存在你的瀏覽器。用 `http://` 從別台電腦連進來時沒有�
 
 ## 5. 在網站外面的 AI 使用
 
-第 4 節的設定只對網站裡的聊天有效。這裡的指令在「設定 → AI agent」最下面也有，網址會自動填好。想在 Claude Code、Codex、Claude 或 ChatGPT 裡直接查資料，要自己把網站的 MCP 接口加進去。
+第 4 節的設定只對網站裡的聊天有效。想在 Claude Code、Codex、Claude 或 ChatGPT 裡直接查資料，要自己把網站的 MCP 接口加進去。
 
 需要兩樣東西：
 

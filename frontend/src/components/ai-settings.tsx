@@ -89,23 +89,6 @@ const noSubscribe = () => () => {}
 
 const useOrigin = () => useSyncExternalStore(noSubscribe, () => window.location.origin, () => "http://localhost:3000")
 const CODE = "overflow-x-auto rounded-lg bg-black/40 px-3 py-2.5 text-zinc-200"
-const MANUAL = "https://github.com/usio0108/tw-stock-quant/blob/main/docs/manual.md#5-在網站外面的-ai-使用"
-
-/** 金鑰不顯示在這裡：設定頁不用登入就能打開 */
-export function ExternalSetup() {
-  const origin = useOrigin()
-  return (
-    <div className="space-y-2 px-4 py-3 text-[0.8125rem] leading-normal text-zinc-400">
-      <p className="text-pretty">把網站加到你平常用的 AI，直接在那裡查資料。上面的設定不影響這裡。「你的金鑰」是專案 .env 裡的 MCP_TOKEN，等於密碼，不要給別人。</p>
-      <p className="pt-1 text-sm font-medium text-zinc-100">Claude Code</p>
-      <pre className={CODE}><code>{`claude mcp add --scope user --transport http tw-stock ${origin}/mcp --header "Authorization: Bearer 你的金鑰"`}</code></pre>
-      <p className="pt-1 text-sm font-medium text-zinc-100">Codex</p>
-      <pre className={CODE}><code>{`codex mcp add tw-stock --url ${origin}/mcp/你的金鑰`}</code></pre>
-      <p className="pt-1 text-sm font-medium text-zinc-100">Claude、ChatGPT 的網頁與手機 App</p>
-      <p className="text-pretty">它們從雲端連線，要先有公開的 HTTPS 網址。<a href={MANUAL} target="_blank" rel="noopener noreferrer" className={LINK}>看使用手冊的步驟</a></p>
-    </div>
-  )
-}
 
 type Cli = Settings["cli"]
 
