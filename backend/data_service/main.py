@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from backend.data import announcements_sync, monthly_revenue_sync
 from backend.data.universe import yahoo_symbol
-from backend.data_service import admin
+from backend.data_service import admin, version
 from backend.data_service.cache import ttl_cache
 from backend.data_service.sources import (
     adjusted,
@@ -203,6 +203,11 @@ def get_chip_signals():
 def get_stock_check(ticker: str):
     _stock_symbol(ticker)
     return stock_check.check(ticker, get_chip_signals())
+
+
+@app.get("/version")
+def get_version():
+    return version.status()
 
 
 @app.get("/admin/status")

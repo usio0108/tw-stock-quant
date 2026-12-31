@@ -3,6 +3,7 @@ import { Inter } from "next/font/google"
 import { ChatPanel } from "@/components/chat-panel"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { Sidebar } from "@/components/sidebar"
+import { UpdateNotice } from "@/components/update-notice"
 import { getAiStatuses } from "@/lib/ai-config"
 import { aiEnabled, getHomeCards, getSettings } from "@/lib/server-settings"
 import "./globals.css"
@@ -21,7 +22,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="zh-TW" className={`dark ${inter.variable} ${text === "large" ? "text-large" : ""}`}>
       <body className="flex h-screen bg-background text-foreground antialiased">
         <Sidebar />
-        <main className="flex-1 overflow-auto pb-14 md:pb-0">{children}</main>
+        <main className="flex-1 overflow-auto pb-14 md:pb-0"><UpdateNotice />{children}</main>
         {ai !== "off" && <ChatPanel via={ai} ready={ai === "cli" || aiStatuses[provider].ready} />}
         <SettingsDialog initial={settings} initialCards={cards} ai={aiStatuses} aiEnabled={aiEnabled()} />
       </body>
